@@ -1,0 +1,95 @@
+//! Opening by itself when the Mac starts. macOS keeps the list (System Settings > General > Login Items); it's only
+//! changed when the person turns it on or off in Settings.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    On,
+    Off,
+    /// Asked for, and turned off in System Settings: only turned on again there.
+    Blocked,
+}
+
+/// `None` outside the app bundle: a bare binary can't be opened at login.
+pub fn state() -> Option<State> {
+    crate::onboarding::bundle().map(|_| system::state())
+}
+
+pub fn set(on: bool) -> Result<(), String> {
+    system::set(on)
+}
+
+/// Whether macOS opened the app now because the Mac started, not the person. Only known while the app starts.
+pub fn opened_at_login() -> bool {
+    system::opened_at_login()
+}
+
+#[cfg(target_os = "macos")]
+mod system {
+    use super::State;
+    use objc2::{class, msg_send, rc::Retained, runtime::NSObject};
+    use objc2_foundation::NSError;
+
+    #[link(name = "ServiceManagement", kind = "framework")]
+    unsafe extern "C" {}
+
+    fn service() -> Retained<NSObject> {
+        // SAFETY: a class method of macOS 13 and later that returns the service for this app
+        unsafe { msg_send![class!(SMAppService), mainAppService] }
+    }
+
+    pub fn state() -> State {
+        // SAFETY: a property, an NSInteger: 0 never asked for, 1 on, 2 waiting for System Settings, 3 not found
+        let status: isize = unsafe { msg_send![&*service(), status] };
+        match status {
+            1 => State::On,
+            2 => State::Blocked,
+            _ => State::Off,
+        }
+    }
+
+    pub fn opened_at_login() -> bool {
+        let code = |text: &[u8; 4]| u32::from_be_bytes(*text);
+        // SAFETY: the event the app is being opened with, if any, and the reason in it: both may be missing. Four-letter
+        // codes are 32-bit numbers.
+        unsafe {
+            let manager: Option<Retained<NSObject>> = msg_send![class!(NSAppleEventManager), sharedAppleEventManager];
+            let event: Option<Retained<NSObject>> = manager.and_then(|m| msg_send![&*m, currentAppleEvent]);
+            let Some(event) = event else { return false };
+            let id: u32 = msg_send![&*event, eventID];
+            let why: Option<Retained<NSObject>> = msg_send![&*event, paramDescriptorForKeyword: code(b"prdt")];
+            let why: u32 = why.map_or(0, |why| msg_send![&*why, enumCodeValue]);
+            id == code(b"oapp") && why == code(b"lgit")
+        }
+    }
+
+    pub fn set(on: bool) -> Result<(), String> {
+        let service = service();
+        // SAFETY: both take where to put an error, and return whether it went well
+        let done: Result<(), Retained<NSError>> = unsafe {
+            if on {
+                msg_send![&*service, registerAndReturnError: _]
+            } else {
+                msg_send![&*service, unregisterAndReturnError: _]
+            }
+        };
+        done.map_err(|error| error.localizedDescription().to_string())
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+mod system {
+    use super::State;
+
+    // TODO(windows): the Run key in the registry
+    pub fn state() -> State {
+        State::Off
+    }
+
+    pub fn set(_on: bool) -> Result<(), String> {
+        Err("not built yet".into())
+    }
+
+    pub fn opened_at_login() -> bool {
+        false
+    }
+}

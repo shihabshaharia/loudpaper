@@ -1,0 +1,12 @@
+en-more.txt: English words, from Webster's Second International Dictionary (1934), whose copyright has lapsed: it is
+in the public domain. Taken from the word list macOS and FreeBSD ship as /usr/share/dict/web2 (its README: "The 1934
+copyright has lapsed, according to the supplier").
+
+Kept: words all in lowercase letters a-z (no names), six letters or more, and not already in en.txt; sorted, one a line.
+Made with:
+
+    python3 -c "
+    en = {l.split('\t')[0] for l in open('crates/core/words/en.txt')}
+    words = {w.strip() for w in open('/usr/share/dict/web2')}
+    keep = sorted(w for w in words if w.isascii() and w.isalpha() and w.islower() and len(w) >= 6 and w not in en)
+    open('crates/core/words/en-more.txt', 'w').write('\n'.join(keep) + '\n')"

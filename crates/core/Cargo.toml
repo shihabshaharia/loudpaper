@@ -1,0 +1,10 @@
+[package]
+name = "voice-core"
+description = "Platform-free logic: dictation session, text cleanup, command router, hands-free state"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]

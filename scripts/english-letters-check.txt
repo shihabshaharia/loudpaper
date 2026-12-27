@@ -1,0 +1,63 @@
+Hindi and Bangla in English letters: please check the spellings.
+For each line, mark any word that looks wrong or odd, and write how you'd type it.
+(The speech mistakes themselves don't matter here, only how the letters are spelled.)
+
+== Your Hinglish lines, as Loudpaper now types them
+ 1. I have finished the report tonight, lekin kal subah thoda late aaunga
+ 2. The meeting went really well. sabko hamara idea bahut pasand aaya
+ 3. Please send me the invoices by Friday varna payment agle mahine hoga
+ 4. main abhi ghar se nikal raha hoon i should be there in twenty minutes.
+ 5. aaj bahut zyada kaam tha So I couldn't reply you to your message.
+ 6. But let's ask the team once.
+ 7. mujhe lagta hai ki ye design theek hai but let's ask that van
+ 8. kya you check the server? kyunki site bahut slow And the users are complaining.
+ 9. mainne code pas kar diya hai the tests are passing na to aap app review kar sakte ho
+10. Let's grab lunch at once. phir uske baad hum klaait ko kal karenge okay
+11. kal ka meeting cancel ho gaya hai naya time main aapko baad mein bataunga
+12. mera laptop charge par laga hai kuch minutes main wapas aati hoon
+13. e baag bahut knowing hai isko aaj hi fix karna padega
+14. I'm going to check the numbers again before we should um we send the final version to the client.
+15. Can you move uh tomorrow's call to the afternoon? The morning is completely full for me.
+16. okay chalo shuru karte hain
+17. thank you bahut accha tha
+
+== Your Hindi recordings
+18. main ab hidi mein baat karoong hindi mein kaisa hai mujhe to hidi padhna nahi aata lekin mujhe bolna aata hai main sunke samajh bhi sakta hoon theek hai kyunki hum ek remote company mein kaam karte hain to idhar bahut saare bhaasha ke log kaam karte hain to hum chaahte hain ki ek aisa tool bane jo sabhi laingvejas ko aasani se dte kar sake ha zyaadatar meetings pa ya bahut accha rejalts laae aur hume bahut accha wala meeting notice mil jaae
+19. main hidi mein itna jaldi se baat nahi kar sakta lekin main koshish karta hoon ki thoda jaldi se baat kiya jaae taaki hum wo bhi chek kar saken ki hidi mein kitna ekrooreli ye dictate kar saken
+20. aayi mean kitna jaldi se ye addicted kar paa raha hai process kar paa raha hai
+21. mujhe kal subah jaldi office jaana hai
+22. ta yaar e baag bahut annoying hai lets fix it today
+
+== Hindi from a news-style test set
+23. skiing maarg ko ek hiking (lambi paidal yaatra) maarg jaisa hi sochen.
+24. wildlife haibitents ke roop mein kaam karne wali reti aur taton ko banane ke liye gaad zaroori thi.
+25. MS, beemari kendreey tantrika tantra par asar karti hai, jismen dimag, spinal cord aur optic narva shaamil hain.
+26. aktoobar mein shuru hue vyaapak shaasan virodhi pradarshanon ke liye aayog ka gathan maarteli ki pratikriya svaroop hua tha.
+27. roomaniyat mein saanskritik niytivad ka bada tatva tha, jo goethe, phichte aur shlegal jaise lekhkon se liya gaya.
+28. pradarshan chaalu hone ke paanch minute mein hava shuru ho jaati hai, lagbhag ek minute baad, hava 70 kimi/ghanta tak pahunch rahi hai... phir baarish aati hai, lekin itni tez aur itni badi boonden ki yeh aapki tvacha ko sui ki tarah chubhti hai, phir aakash se ole girte hain, log ghabrate hain, chillate hain aur aphrataphri mach jaati hai.
+
+== Your Bangla recordings
+29. ami ekhon banglay kotha bolchi amar kotha ki shona jachche
+30. ami ekhon banglay kotha boltechi amar kotha ki shona jachche
+31. o ekhon ami banglay kotha bolbo
+32. ho ag tate ami banglay kotha bolchi bot dhore niche je ami ingreji te kotha bolchi ar sorry ingreji na hindite kotha bolchi orkom kore kono kichu ekta likhche jeta ami bujhai a ami sondihan je etas sothik bhobe hindite dhorte parche kin
+33. amar mone hoy ektu taratari ektu banglay kotha bola uchiti inglishne bolchi onek kichu kotha bolchi kintu banglate temon ta bola hoy nai to banglate normally kothao u bola uchit beshi beshi kore bangla dikroton gulo der oneki amra korte pari thik ache jop no eta thar jonno
+34. ekhon kotha hocche ami kono kotha khujte parchi na tai kichu ajera kotha bola uchit jen a ponero minute record korar je kriteriya tumi diso plot seta ami puron korte pari oko aj ki kotha bolbo ami khuje paitechi na amar kotha shune shune amar ekhon nijer nij pag man ki kotha boltechi ami nije kechu bujhtechi na
+35. tobe ekta jinis kheyal korlam banglate onek bhul ache a thik moto tipi korte parteche na a amader mo amar mone hoy je shudhu diktoon ta moin jinis na banglate hocche spell joga lipi er kichu ekta amader lagano uchit jen hocche inikod ba ba onnanno par
+36. ajke office e onek kaj chilo tai bashay firte deri hoye gelo ammu bolche rate bhat ar macher torkari ranna korbe
+37. kalke shokal doshtay amader ekta meeting ache bhule jeo na
+38. dhakay jom ajke dui ghonta atkechilam
+39. ah tumi ki amake file ta abar pathate parbe
+40. bhai meeting ta ki posfon hoye geche
+41. ami laptop ta charge e diye ashchi five minutes lagbe
+42. obhinob ke bolo je deploi ta ajke rate korbo
+43. cult diye court riu kore nio tarpor march koro
+44. oka be ami go khule dichchi
+
+== Bangla from a news-style test set
+45. guruttopurno samrik ebong osamrik jogan bichchinno korar kousholti sofol hoyeche, jodio got dui shotke bibhinno antorratik chuktir madhdome aropit howa sadharonbhabe grohonjoggo antorratik niyomke ei obrodhti longghon koreche.
+46. iraq niye karrokortader bortoman nitir pray sobdik thekei kora somalochna koreche oi riporto. seisongge obilomme dik bodler kotha boleche.
+47. mohilader bose thaka doler charjon skichalok tader dour shesh korte bortho hoyechilo, ebong jayanto slalmer mot 117 jon skichalker modhde 45 jon doure sthan pete bortho hoyechilo.
+48. somponno kajtir beshirbhagoi chilo tatttik, tobe  kormosuchiti sagitariyas chayapther porrobekshonguli onukron korar jonno rochit hoyechilo.
+49. gotkal sondhday buenos irs theke 50 kilomitar (31 mail) durer ekti shohor la platate bortoman sinetor ebong argentina ro first lady christina farnandej di kirchonar tar rashtropti podoprarthi hooyar dabi ghoshna korechilen.
+50. ditiyo settir prothom dike del potro pradhanno peyechil, tobe 6-6 e pouchnor pore etir kshetreo tie brekarer proyojon hoy.

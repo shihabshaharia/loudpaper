@@ -1,0 +1,223 @@
+//! Ask: a question about one meeting, a folder of them, or all of them, answered by the model with the meetings it
+//! drew from. Across meetings the answer cites numbered parts; those become the meetings it names, in order.
+
+use std::path::PathBuf;
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+use crate::chat::{ANSWER_TOKENS, MARGIN_TOKENS};
+use crate::day::Day;
+use crate::engine::{Engine, Message};
+use crate::library::filters::{has_word, parse_filters};
+use crate::library::prompt::{by_meeting, cited_in, library_prompt_with, tidy_citations};
+use crate::library::retrieve::{Item, retrieve};
+use crate::meeting::{Meeting, meetings_in};
+use crate::{Answer, Error, Scope, chat};
+
+pub fn ask(engine: &mut dyn Engine, question: &str, scope: &Scope, today: Day) -> Result<Answer, Error> {
+    let (folder, scoped) = match scope {
+        Scope::Meeting(path) => {
+            let text = chat::answer(engine, &Meeting::read(path)?, question)?;
+            return Ok(Answer { text, sources: vec![path.clone()] });
+        }
+        Scope::Folder(folder) => (folder, true),
+        Scope::All(folder) => (folder, false),
+    };
+    let meetings = meetings_in(folder)?;
+    let mut ranked = retrieve(&meetings, question, today, scoped).items;
+    // date words ("Tuesday", "December") aren't names to look for
+    let missing = missing_names(&parse_filters(question, today, &[]).rest, &meetings);
+    // the parts that fit, best first, with room for the answer
+    let room = engine.context_size().saturating_sub(ANSWER_TOKENS + MARGIN_TOKENS);
+    let (items, prompt) = loop {
+        let items = by_meeting(ranked.clone());
+        let prompt = library_prompt_with(&items, question, &[], today, &missing);
+        if ranked.is_empty() || engine.count(&prompt) <= room {
+            break (items, prompt);
+        }
+        ranked.pop();
+    };
+    let raw = engine.chat(&[Message::user(prompt)], ANSWER_TOKENS)?;
+    Ok(cite_meetings(&tidy_citations(&raw, &items), &items))
+}
+
+/// Names in the question (capitalised past its first word, like "Acme") that no meeting searched says anywhere, nor
+/// what was typed in it, nor its summary.
+pub fn missing_names(question: &str, meetings: &[Meeting]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for word in question.split(|c: char| !c.is_alphanumeric() && c != '\'').skip(1) {
+        let word = word.trim_end_matches("'s").trim_matches('\'');
+        let named = word.chars().next().is_some_and(char::is_uppercase) && word.chars().count() > 1;
+        if !named || out.iter().any(|w| w == word) {
+            continue;
+        }
+        let said = meetings.iter().any(|m| {
+            has_word(&m.title, word, true)
+                || m.lines.iter().any(|l| has_word(&l.text, word, true) || has_word(&l.who, word, true))
+                || m.typed.iter().any(|line| has_word(line, word, true))
+                || m.summary.as_deref().is_some_and(|summary| has_word(summary, word, true))
+        });
+        if !said {
+            out.push(word.to_string());
+        }
+    }
+    out
+}
+
+static CITE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[(\d+(?:\s*,\s*\d+)*)\]").unwrap());
+
+/// The answer with its part numbers turned into meeting numbers: [1] is the first of `sources`, and so on.
+pub fn cite_meetings(answer: &str, items: &[Item]) -> Answer {
+    let mut sources: Vec<PathBuf> = Vec::new();
+    for n in cited_in(answer) {
+        if let Some(item) = n.checked_sub(1).and_then(|i| items.get(i))
+            && !sources.contains(&item.path)
+        {
+            sources.push(item.path.clone());
+        }
+    }
+    let text = CITE.replace_all(answer, |c: &regex::Captures| {
+        let mut ns: Vec<usize> = Vec::new();
+        for n in c[1].split(',').filter_map(|x| x.trim().parse::<usize>().ok()) {
+            let source =
+                n.checked_sub(1).and_then(|i| items.get(i)).and_then(|it| sources.iter().position(|s| *s == it.path));
+            if let Some(s) = source.map(|s| s + 1)
+                && !ns.contains(&s)
+            {
+                ns.push(s);
+            }
+        }
+        if ns.is_empty() {
+            String::new()
+        } else {
+            format!("[{}]", ns.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", "))
+        }
+    });
+    Answer { text: text.trim().to_string(), sources }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::Fake;
+    use crate::library::chunks::Part;
+    use std::path::Path;
+
+    fn fixtures() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/Meetings")
+    }
+    fn today() -> Day {
+        Day::from_civil(2026, 12, 12).unwrap()
+    }
+    fn item(path: &str, at_ms: u64) -> Item {
+        Item {
+            path: path.into(),
+            title: String::new(),
+            day: None,
+            at_ms: Some(at_ms),
+            part: Part::Said,
+            text: String::new(),
+        }
+    }
+
+    #[test]
+    fn part_numbers_become_meeting_numbers_in_the_order_they_are_cited() {
+        let items = [item("a", 0), item("a", 60), item("b", 0)];
+        let a = cite_meetings("Twenty four dollars [3], from January [1, 2]. Also [9].", &items);
+        assert_eq!(a.sources, [PathBuf::from("b"), PathBuf::from("a")]);
+        assert_eq!(a.text, "Twenty four dollars [1], from January [2]. Also .");
+    }
+
+    #[test]
+    fn across_meetings_the_prompt_holds_the_parts_found_and_the_answer_names_the_meeting_it_cites() {
+        let mut e = Fake::new(|m: &[Message]| {
+            let p = &m[0].content;
+            // cite the part that says the seats
+            let part = p.split("\n\n").find(|s| s.contains("four hundred ten seats")).unwrap();
+            let number = &part[part.find('[').unwrap()..=part.find(']').unwrap()];
+            format!("Acme renewed for **410 seats** {number}.")
+        });
+        let a = ask(&mut e, "How many seats did Acme renew for?", &Scope::All(fixtures()), today()).unwrap();
+        assert_eq!(a.sources, [fixtures().join("Clients/Meeting 2026-12-02 14.00.md")]);
+        assert_eq!(a.text, "Acme renewed for **410 seats** [1].");
+    }
+
+    #[test]
+    fn a_folder_is_searched_alone() {
+        let mut e = Fake::new(|m: &[Message]| {
+            assert!(!m[0].content.contains("Acme renews"), "a client meeting leaked into the team folder");
+            "I couldn't find anything about Acme's discount in your meetings.".into()
+        });
+        let a = ask(&mut e, "What discount did Acme get?", &Scope::Folder(fixtures().join("Team")), today()).unwrap();
+        assert!(e.seen[0][0].content.contains("Not said anywhere in the meetings searched: \"Acme\"."));
+        assert!(a.sources.is_empty());
+    }
+
+    #[test]
+    fn names_the_question_uses_that_no_meeting_says() {
+        let team = meetings_in(&fixtures().join("Team")).unwrap();
+        assert_eq!(missing_names("What discount did Acme's team get from Priya?", &team), ["Acme"]);
+        assert!(missing_names("When is the Postgres migration?", &team).is_empty());
+        assert!(missing_names("Acme?", &team).is_empty(), "the first word is capitalised anyway");
+        let mut typed = team.clone();
+        typed[0].typed = vec!["ask Acme first".into()];
+        assert!(missing_names("What about Acme?", &typed).is_empty(), "a name only typed is there too");
+        let rest = |q: &str| parse_filters(q, today(), &[]).rest;
+        assert!(missing_names(&rest("What did we decide on Tuesday?"), &team).is_empty(), "a day isn't a name");
+        assert!(missing_names(&rest("What came up in December?"), &team).is_empty(), "nor a month");
+    }
+
+    #[test]
+    fn nothing_found_says_so_to_the_model_and_cites_nothing() {
+        let mut e = Fake::new(|m: &[Message]| {
+            assert!(m[0].content.contains("No meetings matched this question."));
+            "I couldn't find anything about an office move to Lisbon in your meetings [1].".into()
+        });
+        let a = ask(&mut e, "What about the Lisbon relocation?", &Scope::All(fixtures()), today()).unwrap();
+        assert!(a.sources.is_empty() && !a.text.contains('['));
+    }
+
+    #[test]
+    fn one_meeting_is_answered_from_its_own_transcript() {
+        let path = fixtures().join("Team/Meeting 2026-12-08 09.15.md");
+        let mut e = Fake::new(|m: &[Message]| {
+            assert!(m[0].content.contains("Postgres seventeen migration"));
+            "Saturday, December 20th.".into()
+        });
+        let a = ask(&mut e, "When is the migration?", &Scope::Meeting(path.clone()), today()).unwrap();
+        assert_eq!((a.text.as_str(), a.sources), ("Saturday, December 20th.", vec![path]));
+    }
+
+    #[test]
+    fn parts_that_dont_fit_are_left_out_worst_first() {
+        let mut e = Fake::new(|_: &[Message]| "ok".into());
+        e.context = 2_500;
+        ask(&mut e, "what did we decide this week?", &Scope::All(fixtures()), today()).unwrap();
+        let p = &e.seen[0][0].content;
+        assert!(crate::engine::guess(p) <= 2_500 - ANSWER_TOKENS - MARGIN_TOKENS);
+    }
+
+    #[test]
+    fn an_answer_said_plainly_only_in_a_summary_finds_that_meeting_and_its_name_is_not_missing() {
+        let dir = std::env::temp_dir().join(format!("loudpaper-ask-summary-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let write = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
+        write("Meeting 2026-12-10 10.00.md", "# Design review\n\n**Mira** · 0:05\nLet's look at the form.\n");
+        write("Meeting 2026-12-10 10.00.summary.md", "## Booking page\n\n- Ravi owns the Kestrel checkout redesign\n");
+        write("Meeting 2026-12-11 09.00.md", "# Standup\n\n**You** · 0:01\nThe deploy went out.\n");
+        let mut e = Fake::new(|m: &[Message]| {
+            let p = &m[0].content;
+            assert!(!p.contains("Not said anywhere"), "a name only in a summary is there too");
+            let part = p.split("\n\n").find(|s| s.contains("Kestrel checkout")).unwrap();
+            assert!(part.contains("the meeting's summary"), "{part}");
+            let number = &part[part.find('[').unwrap()..=part.find(']').unwrap()];
+            format!("**Ravi** owns it {number}.")
+        });
+        let a = ask(&mut e, "Who owns the Kestrel checkout?", &Scope::All(dir.clone()), today()).unwrap();
+        assert_eq!(a.sources, [dir.join("Meeting 2026-12-10 10.00.md")]);
+        assert_eq!(a.text, "**Ravi** owns it [1].");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

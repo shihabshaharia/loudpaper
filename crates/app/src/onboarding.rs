@@ -1,0 +1,1337 @@
+//! The setup window: the two permissions the app needs, the 🌐 key, how long meetings' sound is kept, connecting AI
+//! apps, and a first dictation.
+
+use crate::{
+    ai_apps::{self, APPS, App as AiApp},
+    deliver, face,
+    fetch::{self, Pack},
+    gemini::{self, Adding},
+    kept_audio, login_item,
+    look::{
+        self, CARD, CLAY, FONT, HAIRLINE, INK, INK_BODY, INK_QUIET, Icon, LIGHT, LIGHT_QUIET, LINE, LINE_POINTED, PAGE,
+        RED, SIDE, SWITCH_OFF, VOICE, YOURS, app_icon, bars, button, dark, icon, logo, rgb, rgba, switch,
+    },
+    meetings_window::parts::{handle, title},
+    mic, settings,
+};
+use gpui::{
+    ActivationPolicy, App, Bounds, Context, Div, Entity, FocusHandle, FontWeight, KeyDownEvent, SharedString, Stateful,
+    Task, TitlebarOptions, Window, WindowBounds, WindowHandle, WindowKind, WindowOptions, div, point, prelude::*, px,
+    size,
+};
+use std::{
+    path::PathBuf,
+    sync::atomic::{AtomicBool, Ordering},
+    time::{Duration, Instant},
+};
+use voice_core::{
+    Language,
+    hold::TalkKey,
+    onboarding::{Checks, Permission, Step, done, steps},
+    settings::AUDIO_DAYS,
+};
+
+const WIDTH: f32 = 880.;
+const HEIGHT: f32 = 500.;
+/// The picture on the left.
+const ART: f32 = 400.;
+/// The face in it, at the first step.
+const FACE: f32 = 150.;
+/// After opening Accessibility, how long before offering a restart in case macOS doesn't tell the app it may paste.
+const RESTART_AFTER: Duration = Duration::from_secs(12);
+
+/// How long "Allowed" shows before going on by itself.
+const SEEN: Duration = Duration::from_millis(1200);
+
+pub const MICROPHONE_SETTINGS: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone";
+pub const ACCESSIBILITY_SETTINGS: &str =
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
+pub const KEYBOARD_SETTINGS: &str = "x-apple.systempreferences:com.apple.Keyboard-Settings.extension";
+
+pub struct Onboarding {
+    steps: Vec<Step>,
+    at: usize,
+    checks: Checks,
+    /// A permission was just given: goes on to the next step then, once they've seen that it was.
+    goes_on: Option<Instant>,
+    opened_accessibility: Option<Instant>,
+    /// It's been a while, and macOS still says no, or says yes only to a fresh copy.
+    offers_restart: bool,
+    /// Whether it's to open when the Mac starts, once they finish. None where it does already, or can't.
+    at_login: Option<bool>,
+    /// What the first dictations said, newest last.
+    tried: Vec<String>,
+    /// Which of the two ways to talk have been tried: held, and hands-free.
+    ways: [bool; 2],
+    /// The key held to talk, chosen here, and why Fn isn't the one suggested.
+    talk: TalkKey,
+    fn_taken: Option<String>,
+    /// That key was pressed at its step, and heard.
+    key_works: bool,
+    /// AI apps connected here, and the one being connected.
+    connected: Vec<AiApp>,
+    connecting: Option<AiApp>,
+    ai_problem: Option<String>,
+    /// Giving their own Gemini key, for the summaries: in place of the choices while they do.
+    adding: Adding,
+    /// How far the models have got, as last shown.
+    fetching: fetch::Status,
+    /// The languages ticked. Kept, and their models fetched, only when they go on: a wrong click downloads nothing.
+    speaks: Vec<Language>,
+    /// They set Loudpaper up before, and this copy lacks something: it says why it asks again.
+    again: bool,
+    finished: bool,
+    /// When the window opened: the first step's picture goes by it.
+    opened: Instant,
+    focus: FocusHandle,
+}
+
+/// What the Mac allows right now.
+pub fn checks() -> Checks {
+    Checks {
+        microphone: mic::permission(),
+        pasting: deliver::may_press_keys(),
+        // only Fn is also macOS's: another key held to talk needs nothing freed
+        fn_key_free: settings::load().talk_key != TalkKey::Fn || fn_key::free(),
+        key_chosen: settings::load().setup_done,
+        audio_chosen: settings::load().meeting_audio_days.is_some(),
+        ai_asked: settings::load().ai_asked,
+        models: fetch::can_read(settings::load().languages()),
+        summaries_asked: settings::load().summaries.is_some(),
+    }
+}
+
+/// The window is open, so the app is in the Dock: it can be found again behind another.
+static OPEN: AtomicBool = AtomicBool::new(false);
+/// Quit was chosen in the Dock, or Cmd-Q pressed: the window closes, and setup is offered again another time.
+static CLOSE: AtomicBool = AtomicBool::new(false);
+
+pub fn is_open() -> bool {
+    OPEN.load(Ordering::Relaxed)
+}
+
+pub fn close() {
+    CLOSE.store(is_open(), Ordering::Relaxed);
+}
+
+pub fn asked_to_close() -> bool {
+    CLOSE.swap(false, Ordering::Relaxed)
+}
+
+/// The window is gone. The app leaves the Dock, unless its main window is there.
+pub fn closed(cx: &mut App) {
+    OPEN.store(false, Ordering::Relaxed);
+    if !crate::meetings_window::is_open(cx) {
+        cx.set_activation_policy(ActivationPolicy::Accessory);
+    }
+}
+
+/// Whether setup is to open by itself.
+pub fn wanted() -> bool {
+    let saved = settings::load();
+    voice_core::onboarding::shows_at_launch(saved.setup_done, checks(), saved.without)
+}
+
+/// What they once went on without, and have allowed since, is asked for again if it's ever lost.
+pub fn note_allowed() {
+    let (mut saved, checks) = (settings::load(), checks());
+    let before = saved.without;
+    saved.without.microphone &= checks.microphone != Permission::Allowed;
+    saved.without.pasting &= !checks.pasting;
+    if saved.without != before
+        && let Err(error) = settings::save(&saved)
+    {
+        eprintln!("settings: {error}");
+    }
+}
+
+/// Opens the window, in front of every other app, and puts the app in the Dock while it's open.
+pub fn open(onboarding: Entity<Onboarding>, cx: &mut App) -> Task<gpui::Result<WindowHandle<Onboarding>>> {
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(WIDTH), px(HEIGHT)), cx))),
+        titlebar: Some(TitlebarOptions {
+            title: Some("Set up Loudpaper".into()),
+            appears_transparent: true,
+            traffic_light_position: Some(point(px(26.), px(26.))),
+        }),
+        focus: true,
+        show: true,
+        kind: WindowKind::Normal,
+        is_resizable: false,
+        is_minimizable: false,
+        ..Default::default()
+    };
+    look::load_fonts(cx);
+    OPEN.store(true, Ordering::Relaxed);
+    cx.set_activation_policy(ActivationPolicy::Regular);
+    cx.activate(true);
+    cx.open_window(options, |window, cx| {
+        window.focus(&onboarding.read(cx).focus.clone(), cx);
+        onboarding
+    })
+}
+
+impl Onboarding {
+    /// `everything` when opened from the menu: steps already done are shown too.
+    pub fn new(everything: bool, cx: &mut Context<Self>) -> Self {
+        let checks = checks();
+        let steps = steps(checks, everything);
+        let (saved, fn_taken) = (settings::load(), fn_key::taken());
+        // someone new starts with the one suggested
+        let talk = match fn_taken {
+            Some(_) if !saved.setup_done && saved.talk_key == TalkKey::Fn => TalkKey::RightOption,
+            _ => saved.talk_key,
+        };
+        let mut this = Self {
+            steps,
+            at: 0,
+            checks,
+            goes_on: None,
+            opened_accessibility: None,
+            offers_restart: false,
+            // offered once, ticked: a menu bar app that isn't there after a restart looks broken
+            at_login: (login_item::state() == Some(login_item::State::Off) && !settings::load().setup_done)
+                .then_some(true),
+            tried: Vec::new(),
+            ways: [false; 2],
+            talk,
+            fn_taken,
+            key_works: false,
+            connected: Vec::new(),
+            connecting: None,
+            ai_problem: None,
+            adding: Adding::No,
+            fetching: fetch::Status::default(),
+            speaks: settings::load().languages().to_vec(),
+            again: !everything && settings::load().setup_done,
+            finished: false,
+            opened: Instant::now(),
+            focus: cx.focus_handle(),
+        };
+        // opened there, as after a restart for Accessibility: the one shown as chosen is the one that's heard
+        if this.step() == Step::TalkKey {
+            this.talk_with(talk, cx);
+        }
+        this
+    }
+
+    pub fn is_finished(&self) -> bool {
+        self.finished
+    }
+
+    /// Looks again at what the Mac allows, as the person changes it in System Settings.
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        let checks = checks();
+        let given = matches!(self.step(), Step::Microphone | Step::Pasting)
+            && !done(self.step(), self.checks)
+            && done(self.step(), checks);
+        if given {
+            self.goes_on = Some(Instant::now() + SEEN);
+            if self.step() == Step::Pasting {
+                // System Settings is in front, where it was turned on
+                cx.activate(true);
+            }
+        } else if self.goes_on.is_some_and(|at| Instant::now() >= at) && done(self.step(), checks) {
+            self.checks = checks;
+            return self.next(cx);
+        }
+        let offers_restart = !deliver::may_press_keys_here()
+            && self.opened_accessibility.is_some_and(|at| at.elapsed() >= RESTART_AFTER);
+        let fetching = fetch::fetcher().map(fetch::Fetcher::status).unwrap_or_default();
+        if checks != self.checks || offers_restart != self.offers_restart || fetching != self.fetching {
+            self.checks = checks;
+            self.offers_restart = offers_restart;
+            self.fetching = fetching;
+            cx.notify();
+        }
+    }
+
+    /// At the try-it step, dictations are shown here instead of pasted: there's nowhere to type in this window.
+    pub fn wants_text(&self) -> bool {
+        self.step() == Step::TryIt
+    }
+
+    /// At the step for the key held to talk, it only shows that it's heard.
+    pub fn tries_key(&self) -> bool {
+        self.step() == Step::TalkKey
+    }
+
+    pub fn key_heard(&mut self, cx: &mut Context<Self>) {
+        self.key_works = true;
+        cx.notify();
+    }
+
+    /// Holds this key to talk from now on.
+    fn talk_with(&mut self, key: TalkKey, cx: &mut Context<Self>) {
+        self.talk = key;
+        self.key_works = false;
+        crate::shortcut::use_key(key);
+        let mut saved = settings::load();
+        saved.talk_key = key;
+        if let Err(error) = settings::save(&saved) {
+            eprintln!("settings: {error}");
+        }
+        self.checks = checks();
+        cx.notify();
+    }
+
+    pub fn show_text(&mut self, text: String, hands_free: bool, cx: &mut Context<Self>) {
+        self.tried.push(text);
+        self.ways[usize::from(hands_free)] = true;
+        cx.notify();
+    }
+
+    fn step(&self) -> Step {
+        self.steps[self.at]
+    }
+
+    fn next(&mut self, cx: &mut Context<Self>) {
+        if self.step() == Step::Languages {
+            let mut saved = settings::load();
+            saved.set_languages(&self.speaks);
+            if let Err(error) = settings::save(&saved) {
+                eprintln!("settings: {error}");
+            }
+            if let Some(fetcher) = fetch::fetcher() {
+                fetch::wanted(&saved).into_iter().for_each(|pack| fetcher.want(pack));
+            }
+            self.checks = checks();
+        }
+        if self.step() == Step::AiApps {
+            let mut saved = settings::load();
+            saved.ai_asked = true;
+            if let Err(error) = settings::save(&saved) {
+                eprintln!("settings: {error}");
+            }
+        }
+        self.goes_on = None;
+        self.adding = Adding::No;
+        if self.at + 1 < self.steps.len() {
+            self.at += 1;
+            if self.step() == Step::TalkKey {
+                // the one shown as chosen is the one that's heard
+                self.talk_with(self.talk, cx);
+            }
+        } else {
+            if self.at_login == Some(true)
+                && let Err(error) = login_item::set(true)
+            {
+                eprintln!("login item: {error}");
+            }
+            self.finished = true;
+        }
+        cx.notify();
+    }
+
+    /// Return is the main button.
+    fn key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if event.keystroke.key == "enter" && !event.keystroke.modifiers.modified() && !event.is_held {
+            cx.stop_propagation();
+            self.act(cx);
+        }
+    }
+
+    fn back(&mut self, cx: &mut Context<Self>) {
+        // from giving a key to the choices it's one of
+        if std::mem::take(&mut self.adding) == Adding::No {
+            self.at = self.at.saturating_sub(1);
+            self.goes_on = None;
+        }
+        cx.notify();
+    }
+
+    /// What this step is about is as it should be.
+    fn settled(&self) -> bool {
+        match self.step() {
+            Step::Languages => !self.speaks.is_empty(),
+            Step::Summaries if self.adding != Adding::No => false,
+            step => done(step, self.checks),
+        }
+    }
+
+    /// The main button: asks for what's missing, or moves on once it's there.
+    fn act(&mut self, cx: &mut Context<Self>) {
+        // what was allowed a moment ago counts at once
+        self.checks = checks();
+        let step = self.step();
+        if self.settled() {
+            return self.next(cx);
+        }
+        match step {
+            Step::Microphone if self.checks.microphone == Permission::NotAsked => mic::ask(),
+            Step::Microphone => open_settings(MICROPHONE_SETTINGS),
+            Step::Pasting => {
+                // allowed already, and only this running app wasn't told
+                if deliver::may_press_keys_now() {
+                    return self.refresh(cx);
+                }
+                deliver::ask_for_accessibility();
+                self.opened_accessibility = Some(Instant::now());
+            }
+            Step::Summaries if self.adding == Adding::Checking => {}
+            // first where to get one, then putting it in
+            Step::Summaries if self.adding == Adding::No => self.get_key(),
+            Step::Summaries => self.paste_key(cx),
+            // one of the choices is clicked first
+            Step::Languages | Step::Models | Step::TalkKey | Step::MeetingAudio | Step::AiApps | Step::TryIt => {}
+        }
+        cx.notify();
+    }
+
+    fn speak(&mut self, language: Language, cx: &mut Context<Self>) {
+        match self.speaks.iter().position(|l| *l == language) {
+            Some(at) => drop(self.speaks.remove(at)),
+            None => self.speaks.push(language),
+        }
+        cx.notify();
+    }
+
+    /// The languages, those they speak with a tick, and how much each is to download.
+    fn language_choices(&self, cx: &mut Context<Self>) -> Div {
+        let choices = Language::ALL.into_iter().enumerate().map(|(n, language)| {
+            let on = self.speaks.contains(&language);
+            let size = fetch::megabytes(Pack::adds(language, &self.speaks));
+            let size = if fetch::can_read(&[language]) && !(language == Language::Hindi && !fetch::here(Pack::Hinglish))
+            {
+                "On this Mac".to_string()
+            } else if language == Language::English && !on {
+                // the wake word and telling voices apart are in it
+                format!("{size}, always included")
+            } else {
+                size
+            };
+            div()
+                .id(("language", n))
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .h(px(44.))
+                .px(px(14.))
+                .rounded(px(12.))
+                .border_1()
+                .border_color(rgba(LINE))
+                .when(on, |d| d.bg(rgba(YOURS)).border_color(rgb(CLAY)))
+                .cursor_pointer()
+                // a box to tick, as more than one can be
+                .child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_center()
+                        .size(px(18.))
+                        .rounded(px(5.))
+                        .border_1()
+                        .border_color(rgba(LINE_POINTED))
+                        .when(on, |d| d.bg(rgb(CLAY)).border_color(rgb(CLAY)).child(icon(Icon::Check, 12., PAGE))),
+                )
+                .child(div().flex_1().font_weight(FontWeight::MEDIUM).child(language_name(language)))
+                .child(div().text_size(px(13.)).text_color(rgb(INK_QUIET)).child(size))
+                .on_click(cx.listener(move |this, _, _, cx| this.speak(language, cx)))
+        });
+        div().flex().flex_col().gap(px(8.)).children(choices)
+    }
+
+    /// Whether meetings get summaries by the model on this Mac: yes fetches it, after English.
+    fn choose_summaries(&mut self, yes: bool, cx: &mut Context<Self>) {
+        if settings::load().by_gemini
+            && let Err(error) = gemini::remove()
+        {
+            eprintln!("gemini: {error}");
+        }
+        let mut saved = settings::load();
+        saved.summaries = Some(yes);
+        self.adding = Adding::No;
+        if let Err(error) = settings::save(&saved) {
+            eprintln!("settings: {error}");
+        }
+        if yes && let Some(fetcher) = fetch::fetcher() {
+            fetcher.want(Pack::Summaries);
+        }
+        self.checks = checks();
+        cx.notify();
+    }
+
+    /// What Google gets, how far adding a key has got, and the two ways without one.
+    fn summary_choices(&self, cx: &mut Context<Self>) -> Div {
+        let saved = settings::load();
+        let line = |words: String, colour| div().text_size(px(13.)).text_color(rgb(colour)).child(words);
+        let said = match &self.adding {
+            Adding::Checking => Some(line("Asking Google whether the key works…".into(), INK_QUIET)),
+            Adding::Problem(why) => Some(line(why.clone(), RED)),
+            Adding::Asked => Some(line("Copied it? Click Paste the key.".into(), INK_BODY)),
+            Adding::No if saved.by_gemini => gemini::key().map(|key| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(CLAY))
+                    .child(icon(Icon::Check, 16., CLAY))
+                    .child(format!("Your key works. It ends in {}", key.tail()))
+            }),
+            Adding::No => None,
+        };
+        let chosen = saved.summaries.filter(|_| !saved.by_gemini && self.adding == Adding::No);
+        let without = [(true, "Use this Mac, 3.3 GB"), (false, "No summaries")].map(|(yes, label)| {
+            div()
+                .id(label)
+                .flex()
+                .items_center()
+                .h(px(32.))
+                .px(px(12.))
+                .gap(px(6.))
+                .rounded_full()
+                .border_1()
+                .border_color(rgba(LINE))
+                .when(chosen == Some(yes), picked)
+                .text_size(px(13.))
+                .cursor_pointer()
+                .child(label)
+                .on_click(cx.listener(move |this, _, _, cx| this.choose_summaries(yes, cx)))
+        });
+        // chosen otherwise before: a way back to a key
+        let key = chosen.is_some().then(|| {
+            button("use-key", "Use a key", false).on_click(cx.listener(|this, _, _, cx| {
+                this.adding = Adding::Asked;
+                cx.notify();
+            }))
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .child(line(gemini::WHAT_GOES.into(), INK_QUIET).line_height(px(18.)))
+            .children(said)
+            .child(div().flex().items_center().gap(px(6.)).children(without).children(key))
+    }
+
+    /// Opens Google's page for keys. From here on the main button puts in what they copied there.
+    fn get_key(&mut self) {
+        self.adding = Adding::Asked;
+        open_settings(gemini::GET_A_KEY);
+    }
+
+    /// The keys that can be held to talk, the suggested one marked, and what macOS does with Fn if that's the one.
+    fn key_choices(&self, cx: &mut Context<Self>) -> Div {
+        let suggested = if self.fn_taken.is_some() { TalkKey::RightOption } else { TalkKey::Fn };
+        let choices = TalkKey::ALL.into_iter().enumerate().map(|(n, talk)| {
+            div()
+                .id(("talk-key", n))
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .h(px(44.))
+                .px(px(14.))
+                .rounded(px(12.))
+                .border_1()
+                .border_color(rgba(LINE))
+                .cursor_pointer()
+                .child(look::key(talk.name()))
+                .when(talk == suggested, |d| {
+                    d.child(div().text_size(px(13.)).text_color(rgb(INK_QUIET)).child("Suggested"))
+                })
+                .child(div().flex_1())
+                .when(talk == self.talk, picked)
+                .on_click(cx.listener(move |this, _, _, cx| this.talk_with(talk, cx)))
+        });
+        let emoji = (self.talk == TalkKey::Fn && !self.checks.fn_key_free).then(|| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .text_size(px(13.))
+                .text_color(rgb(INK_QUIET))
+                .child(div().flex_1().child("If macOS also opens something, set “Press globe key to” to “Do Nothing”."))
+                .child(
+                    button("keyboard", "Keyboard settings", false).on_click(|_, _, _| open_settings(KEYBOARD_SETTINGS)),
+                )
+        });
+        div().flex().flex_col().gap(px(8.)).children(choices).children(emoji)
+    }
+
+    /// Holding the key, and hands-free: each with a tick once it's been tried, the next one marked.
+    fn ways_to_talk(&self) -> Div {
+        let (key, free) = (crate::shortcut::name(), crate::shortcut::hands_free());
+        let next = self.ways.iter().position(|tried| !tried);
+        let ways = [
+            (key, "Hold it, talk, let go".to_string()),
+            (free, format!("Hands-free: press both, let go, talk. Press {key} to stop")),
+        ];
+        let rows = ways.into_iter().enumerate().map(|(n, (keys, how))| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .min_h(px(48.))
+                .px(px(14.))
+                .py(px(8.))
+                .rounded(px(12.))
+                .border_1()
+                .border_color(rgba(LINE))
+                .when(next == Some(n) && self.checks.models, |d| d.border_color(rgb(CLAY)))
+                .child(look::key(keys))
+                .child(div().flex_1().min_w_0().text_size(px(13.)).child(how))
+                .when(self.ways[n], |d| d.child(icon(Icon::Check, 16., CLAY)))
+        });
+        div().flex().flex_col().gap(px(8.)).children(rows)
+    }
+
+    /// Whether Loudpaper opens when the Mac starts: it's set once they finish.
+    fn login_choice(&self, on: bool, cx: &mut Context<Self>) -> Div {
+        let change = cx.listener(move |this: &mut Self, _: &gpui::ClickEvent, _, cx| {
+            this.at_login = Some(!on);
+            cx.notify();
+        });
+        div()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .pt(px(8.))
+            .child(switch("at-login", on).on_click(change))
+            .child(div().text_size(px(14.)).child("Open Loudpaper when the Mac starts"))
+    }
+
+    /// How the models are coming, at the foot of the picture: they download while the steps go on.
+    fn coming(&self) -> Option<Div> {
+        let words = match self.fetching.line() {
+            _ if self.fetching.offline => "No internet. Your models go on downloading once it’s back".to_string(),
+            Some(line) => format!("Downloading {line}"),
+            None => return None,
+        };
+        let line = div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .text_size(px(13.))
+            .text_color(rgb(INK_QUIET))
+            .child(icon(Icon::Download, 14., CLAY))
+            .child(words);
+        Some(div().absolute().left_0().right_0().bottom(px(16.)).flex().justify_center().child(line))
+    }
+
+    /// Tries the key they copied, and keeps it if it works.
+    fn paste_key(&mut self, cx: &mut Context<Self>) {
+        let copied = cx.read_from_clipboard().and_then(|item| item.text()).unwrap_or_default();
+        if self.adding == Adding::Checking {
+            return;
+        }
+        self.adding = Adding::Checking;
+        let tried = cx.background_executor().spawn(async move { gemini::add(&copied) });
+        cx.spawn(async move |this, cx| {
+            let tried = tried.await;
+            let _ = this.update(cx, |this, cx| {
+                this.adding = tried.err().map_or(Adding::No, Adding::Problem);
+                this.checks = checks();
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// What went wrong with a download, with a way to try again. How far they are is in the picture.
+    fn models_status(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let line = |sign, words: String, colour| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(rgb(colour))
+                .child(icon(sign, 16., colour))
+                .child(div().flex_1().min_w_0().child(words))
+        };
+        if let Some((pack, why)) = self.fetching.failures.first().cloned() {
+            let again = button("again", "Try again", false).on_click(cx.listener(move |this, _, _, cx| {
+                if let Some(fetcher) = fetch::fetcher() {
+                    fetcher.again(pack);
+                }
+                this.refresh(cx);
+            }));
+            let said = format!("Couldn’t download {}: {why}", pack.name());
+            return Some(
+                div().flex().flex_col().gap(px(8.)).child(line(Icon::Warn, said, RED)).child(div().flex().child(again)),
+            );
+        }
+        None
+    }
+
+    /// For how many days meetings' sound is kept, from now on.
+    fn keep_audio(&mut self, days: u32, cx: &mut Context<Self>) {
+        let mut saved = settings::load();
+        saved.meeting_audio_days = Some(days);
+        if let Err(error) = settings::save(&saved) {
+            eprintln!("settings: {error}");
+        }
+        self.checks = checks();
+        cx.notify();
+    }
+
+    /// Connects an AI app in one click, as on the AI apps page.
+    fn connect(&mut self, app: AiApp, cx: &mut Context<Self>) {
+        let (Some(home), Some(server)) = (ai_apps::Home::find(), ai_apps::server()) else { return };
+        if self.connecting.is_some() || self.connected.contains(&app) {
+            return;
+        }
+        self.connecting = Some(app);
+        self.ai_problem = None;
+        let connecting = cx.background_executor().spawn(async move { home.connect(app, &server) });
+        cx.spawn(async move |this, cx| {
+            let done = connecting.await;
+            let _ = this.update(cx, |this, cx| {
+                this.connecting = None;
+                match done {
+                    Ok(()) => {
+                        this.connected.push(app);
+                        let mut saved = settings::load();
+                        (saved.ai_apps, saved.ai_asked) = (true, true);
+                        if let Err(error) = settings::save(&saved) {
+                            eprintln!("settings: {error}");
+                        }
+                        eprintln!("ai apps: connected {} in setup", app.name());
+                    }
+                    Err(error) => this.ai_problem = Some(error),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// The AI apps on this Mac, each connected in a click.
+    fn ai_choices(&self, cx: &mut Context<Self>) -> Div {
+        let Some(home) = ai_apps::Home::find() else { return div() };
+        let server = ai_apps::server();
+        let apps = APPS.into_iter().filter(|&app| home.has(app)).enumerate().map(|(n, app)| {
+            let done =
+                self.connected.contains(&app) || server.as_ref().is_some_and(|server| home.connected(app, server));
+            let label = match (done, self.connecting == Some(app)) {
+                (true, _) => format!("{} connected", app.name()),
+                (_, true) => format!("Connecting {}…", app.name()),
+                _ => format!("Connect {}", app.name()),
+            };
+            div()
+                .id(("ai-app", n))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .h(px(38.))
+                .px(px(16.))
+                .rounded_full()
+                .border_1()
+                .border_color(rgba(LINE))
+                .when(done, picked)
+                .font_weight(FontWeight::MEDIUM)
+                .cursor_pointer()
+                .child(logo(app.logo(), 16.))
+                .child(label)
+                .on_click(cx.listener(move |this, _, _, cx| this.connect(app, cx)))
+        });
+        let problem = self.ai_problem.clone().map(|why| div().text_size(px(13.)).text_color(rgb(RED)).child(why));
+        div().flex().flex_col().gap(px(8.)).child(div().flex().flex_wrap().gap(px(8.)).children(apps)).children(problem)
+    }
+
+    /// The choices of how long meetings' sound is kept, the one chosen with a tick.
+    fn audio_choices(&self, cx: &mut Context<Self>) -> Div {
+        let chosen = settings::load().meeting_audio_days;
+        let choices = AUDIO_DAYS.into_iter().map(|days| {
+            let on = chosen == Some(days);
+            div()
+                .id(("audio-days", days as usize))
+                .flex()
+                .items_center()
+                .h(px(38.))
+                .px(px(16.))
+                .rounded_full()
+                .gap(px(6.))
+                .border_1()
+                .border_color(rgba(LINE))
+                .when(on, picked)
+                .font_weight(FontWeight::MEDIUM)
+                .cursor_pointer()
+                .child(kept_audio::days_name(days))
+                .on_click(cx.listener(move |this, _, _, cx| this.keep_audio(days, cx)))
+        });
+        div().flex().gap(px(8.)).children(choices)
+    }
+
+    /// The step's heading and what it says, with the key held to talk.
+    fn words(&self) -> (&'static str, SharedString) {
+        let said: String = match self.step() {
+            Step::TryIt if !self.checks.models && !self.fetching.failures.is_empty() => {
+                "A speech model is missing. Once it’s in, try both ways to talk here.".into()
+            }
+            Step::TryIt if !self.checks.models => {
+                "Your speech models are still downloading. Once they’re in, try both ways to talk here.".into()
+            }
+            Step::TryIt if self.ways == [true; 2] => "Both work. Talk in any app, wherever the cursor is.".into(),
+            Step::TryIt => "There are two ways to talk. Try each one here.".into(),
+            Step::TalkKey => {
+                let why = self.fn_taken.as_ref().map(|why| format!("{why}. ")).unwrap_or_default();
+                return (
+                    "Pick your talk key",
+                    format!("Hold it, talk, let go, and it types. {why}").trim().to_string().into(),
+                );
+            }
+            _ => return (self.fixed_words().0, self.fixed_words().1.into()),
+        };
+        ("Try it", said.into())
+    }
+
+    fn fixed_words(&self) -> (&'static str, &'static str) {
+        match self.step() {
+            Step::Languages => ("Which languages do you speak?", "Tick every one you use. You can change this later."),
+            Step::Models => (
+                "Getting your languages",
+                "This copy of Loudpaper doesn’t have its speech models yet. They’re downloading now, and you can go on \
+                 meanwhile. Your meetings and settings are all here.",
+            ),
+            Step::Summaries => {
+                ("Add your Gemini key", "It writes a summary when a call ends, and answers questions about past calls.")
+            }
+            Step::Microphone if self.checks.microphone == Permission::Blocked => (
+                "Let it hear you",
+                "The microphone is turned off for Loudpaper. Turn it on in System Settings, then come back here.",
+            ),
+            Step::Microphone => (
+                "Let it hear you",
+                "You talk, and it types. Your voice never leaves this Mac. At your first meeting, allow system audio too, \
+                 so notes include the other side.",
+            ),
+            Step::Pasting if self.again && !self.settled() => (
+                "Let it type for you again",
+                "macOS asks once more for each new version. Turn on Loudpaper under Accessibility, and this goes on by \
+                 itself.",
+            ),
+            Step::Pasting => (
+                "Let it type for you",
+                "Turn on Loudpaper under Accessibility, so your words land where the cursor is.",
+            ),
+            // in words()
+            Step::TalkKey => ("Pick your talk key", ""),
+            Step::MeetingAudio => (
+                "Keep the sound of meetings?",
+                "To listen again when a line reads wrong. It stays on this Mac, then it’s deleted. Let the others in \
+                 the call know. You can change it in Settings.",
+            ),
+            Step::AiApps => (
+                "Use your meetings in AI apps?",
+                "Ask Claude, Codex or Cursor about any meeting. They read one only when you ask, and what they read \
+                 goes to the company that runs them.",
+            ),
+            // in words()
+            Step::TryIt => ("Try it", ""),
+        }
+    }
+
+    fn button(&self) -> &'static str {
+        match self.step() {
+            _ if self.settled() && self.at + 1 == self.steps.len() => "Finish",
+            _ if self.settled() => "Continue",
+            Step::Summaries if self.adding == Adding::No => "Get a key",
+            Step::Summaries if self.adding == Adding::Checking => "Checking…",
+            Step::Summaries => "Paste the key",
+            Step::Microphone if self.checks.microphone == Permission::NotAsked => "Allow the microphone",
+            Step::Microphone | Step::Pasting => "Open System Settings",
+            Step::Languages | Step::Models | Step::TalkKey | Step::TryIt | Step::MeetingAudio | Step::AiApps => {
+                "Continue"
+            }
+        }
+    }
+
+    /// What the step is about, drawn.
+    fn art(&self) -> Div {
+        let pill = |height: f32| dark(height / 2.).h(px(height)).items_center();
+        let voice = |scale: f32| {
+            let heights = [5., 8., 11., 14., 10., 16., 12., 15., 9., 11., 6.];
+            bars(heights.map(|height| (height * scale, rgb(VOICE)))).h(px(16. * scale))
+        };
+        let part = match self.step() {
+            Step::Languages => {
+                // "See you tomorrow", in each
+                let said = [
+                    (Language::English, "See you tomorrow"),
+                    (Language::Bangla, "কাল দেখা হবে"),
+                    (Language::Hindi, "कल मिलते हैं"),
+                ];
+                let lines = said.into_iter().map(|(language, words)| {
+                    let on = self.speaks.contains(&language);
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(12.))
+                        .h(px(48.))
+                        .px(px(16.))
+                        .when(!on, |d| d.opacity(0.35))
+                        .child(bars([6., 11., 14., 8.].map(|height| (height, rgb(CLAY)))))
+                        .child(div().text_size(px(15.)).child(words))
+                });
+                let sheet = self.sheet(290.).py(px(6.)).children(lines);
+                let face = face::voice_to_face(self.opened, FACE);
+                div().flex().flex_col().items_center().gap(px(28.)).child(face).child(sheet)
+            }
+            Step::Summaries => {
+                // what to do on Google's page, in order
+                let steps = [
+                    ("Get a key", "Opens Google AI Studio. Sign in"),
+                    ("Create it", "Click Create API key, then copy it"),
+                    ("Come back here", "Click Paste the key. That’s all"),
+                ];
+                let now = match self.adding {
+                    _ if self.settled() => 3,
+                    Adding::No => 0,
+                    _ => 2,
+                };
+                let rows = steps.into_iter().enumerate().map(|(n, (what, how))| {
+                    let number = div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_center()
+                        .size(px(24.))
+                        .rounded_full()
+                        .text_size(px(13.))
+                        .font_weight(FontWeight::MEDIUM);
+                    let number = match n.cmp(&now) {
+                        std::cmp::Ordering::Less => number.bg(rgba(YOURS)).child(icon(Icon::Check, 13., CLAY)),
+                        std::cmp::Ordering::Equal => {
+                            number.bg(rgb(INK)).text_color(rgb(PAGE)).child((n + 1).to_string())
+                        }
+                        std::cmp::Ordering::Greater => number.bg(rgba(LINE)).child((n + 1).to_string()),
+                    };
+                    let words = div()
+                        .flex()
+                        .flex_col()
+                        .child(div().font_weight(FontWeight::MEDIUM).child(what))
+                        .child(div().text_size(px(13.)).text_color(rgb(INK_QUIET)).child(how));
+                    div().flex().items_center().gap(px(12.)).child(number).child(words)
+                });
+                self.sheet(300.).gap(px(18.)).p(px(18.)).children(rows)
+            }
+            Step::Models => {
+                let wanted = fetch::wanted(&settings::load());
+                let all_here = wanted.iter().all(|pack| fetch::here(*pack));
+                let both = wanted.contains(&Pack::Hinglish);
+                // Hindi's second model isn't one they picked: it's part of Hindi
+                let rows = wanted.into_iter().filter(|pack| *pack != Pack::Hinglish).map(|pack| {
+                    let parts: &[Pack] =
+                        if pack == Pack::Hindi && both { &[Pack::Hindi, Pack::Hinglish] } else { &[pack] };
+                    let total: u64 = parts.iter().map(|part| part.size()).sum();
+                    let in_already = |part: &Pack| match self.fetching.fetching {
+                        _ if fetch::here(*part) => part.size(),
+                        Some((now, done, _)) if now == *part => done.min(part.size()),
+                        _ => 0,
+                    };
+                    let here = parts.iter().all(|part| fetch::here(*part));
+                    let share = parts.iter().map(in_already).sum::<u64>() as f32 / total.max(1) as f32;
+                    let size = match self.fetching.fetching {
+                        Some((now, ..)) if !here && parts.contains(&now) => {
+                            format!("{}% of {}", (share * 100.) as u32, fetch::megabytes(total))
+                        }
+                        _ => fetch::megabytes(total),
+                    };
+                    let bar = div()
+                        .h(px(4.))
+                        .rounded_full()
+                        .bg(rgba(LINE))
+                        .child(div().h_full().w(px(258. * share)).rounded_full().bg(rgb(CLAY)));
+                    let name = div()
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .child(icon(if here { Icon::Check } else { Icon::Download }, 16., INK))
+                        .child(div().flex_1().font_weight(FontWeight::MEDIUM).child(pack.name()))
+                        .child(div().text_size(px(13.)).text_color(rgb(INK_QUIET)).child(size));
+                    div().flex().flex_col().gap(px(10.)).child(name).child(bar)
+                });
+                let rows: Vec<_> = rows.collect();
+                let how = if all_here { "Downloaded, and ready to use" } else { "Downloading while you go on" };
+                self.sheet(290.)
+                    .gap(px(16.))
+                    .p(px(16.))
+                    .child(div().text_size(px(13.)).text_color(rgb(INK_QUIET)).child(how))
+                    .children(rows)
+            }
+            Step::Microphone => div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(12.))
+                .child(
+                    pill(40.)
+                        .gap(px(8.))
+                        .px(px(15.))
+                        .text_size(px(15.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(icon(Icon::Mic, 18., LIGHT))
+                        .child("Using Built-in microphone")
+                        .child(icon(Icon::Down, 15., LIGHT_QUIET)),
+                )
+                .child(pill(40.).px(px(20.)).child(voice(1.3))),
+            Step::Pasting => {
+                let row = |ours: bool| {
+                    let square = div().flex_none().size(px(30.)).rounded(px(8.));
+                    let line = div().flex().items_center().gap(px(12.)).px(px(14.)).py(px(12.));
+                    if ours {
+                        let on = self.checks.pasting || self.opened_accessibility.is_none();
+                        let name = div().flex_1().font_weight(FontWeight::MEDIUM).child("Loudpaper");
+                        return line.child(app_icon(30.)).child(name).child(switch("drawn", on).cursor_default());
+                    }
+                    line.child(square.bg(rgb(SIDE)).border_1().border_color(rgba(HAIRLINE)))
+                        .child(div().flex_1().child(div().w(px(80.)).h(px(7.)).rounded_full().bg(rgba(LINE))))
+                        .child(div().w(px(34.)).h(px(20.)).rounded_full().bg(rgb(SWITCH_OFF)).opacity(0.35))
+                };
+                let line = || div().h(px(1.)).bg(rgba(HAIRLINE));
+                self.sheet(290.).child(row(false)).child(line()).child(row(true)).child(line()).child(row(false))
+            }
+            Step::TalkKey => {
+                let cap = self
+                    .sheet(104.)
+                    .h(px(104.))
+                    .rounded(px(20.))
+                    .border_b(px(5.))
+                    .when(self.key_works, |d| d.border_color(rgb(CLAY)).bg(rgba(YOURS)))
+                    .p(px(14.))
+                    .justify_between()
+                    .text_size(px(20.))
+                    .line_height(px(24.));
+                let cap = match self.talk {
+                    TalkKey::Fn => cap.child(div().flex().justify_end().child("fn")).child(icon(Icon::Globe, 24., INK)),
+                    TalkKey::RightOption => {
+                        cap.child(div().flex().justify_end().child("⌥")).child(div().text_size(px(15.)).child("option"))
+                    }
+                    TalkKey::RightCommand => cap
+                        .child(div().flex().justify_end().child("⌘"))
+                        .child(div().text_size(px(15.)).child("command")),
+                };
+                let where_it_is = match self.talk {
+                    TalkKey::Fn => "Bottom left of the keyboard",
+                    _ => "On the right of the space bar",
+                };
+                let said = if self.key_works { "Heard it. This key works" } else { "Press it now to check" };
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(px(14.))
+                    .child(cap)
+                    .child(div().font_weight(FontWeight::MEDIUM).child(said))
+                    .child(div().text_size(px(13.)).text_color(rgb(INK_QUIET)).child(where_it_is))
+            }
+            Step::MeetingAudio => {
+                let chosen = settings::load().meeting_audio_days;
+                let when = match chosen {
+                    None => "Kept for as long as you choose".to_string(),
+                    Some(0) => "Not kept".to_string(),
+                    Some(days) => format!("Deleted after {days} days"),
+                };
+                let line = |words: &'static str, ink| div().text_size(px(13.)).text_color(rgb(ink)).child(words);
+                self.sheet(290.)
+                    .gap(px(10.))
+                    .p(px(16.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(10.))
+                            .child(icon(Icon::Speaker, 16., INK))
+                            .child(pill(30.).px(px(12.)).child(voice(0.9))),
+                    )
+                    .child(line("Meeting, today", INK))
+                    .child(div().text_size(px(13.)).text_color(rgb(INK_QUIET)).child(when))
+            }
+            Step::AiApps => {
+                let asked = div()
+                    .self_end()
+                    .max_w(px(220.))
+                    .px(px(12.))
+                    .py(px(8.))
+                    .rounded(px(12.))
+                    .bg(rgba(LINE))
+                    .text_size(px(13.))
+                    .child("What did I agree to do this week?");
+                let reading = div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_size(px(12.))
+                    .text_color(rgb(INK_QUIET))
+                    .child(icon(Icon::Plug, 13., CLAY))
+                    .child("Read 3 meetings in Loudpaper");
+                let answer = |width: f32| div().w(px(width)).h(px(7.)).rounded_full().bg(rgba(LINE));
+                self.sheet(290.).gap(px(12.)).p(px(16.)).child(asked).child(reading).child(
+                    div().flex().flex_col().gap(px(7.)).child(answer(230.)).child(answer(200.)).child(answer(140.)),
+                )
+            }
+            Step::TryIt => {
+                let (text, colour): (SharedString, _) = match self.tried.last() {
+                    Some(text) => (text.clone().into(), INK),
+                    None => ("Your words will appear here".into(), INK_QUIET),
+                };
+                let words = div()
+                    .id("tried")
+                    .min_h(px(120.))
+                    .max_h(px(300.))
+                    .overflow_y_scroll()
+                    .px(px(16.))
+                    .py(px(14.))
+                    .text_size(px(15.))
+                    .line_height(px(22.))
+                    .text_color(rgb(colour))
+                    .child(text);
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(px(16.))
+                    .child(self.sheet(300.).child(words))
+                    .child(pill(30.).px(px(15.)).child(voice(1.)))
+            }
+        };
+        div()
+            .w(px(ART))
+            .h_full()
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(14.))
+            .bg(rgb(SIDE))
+            .border_1()
+            .border_color(rgba(HAIRLINE))
+            .relative()
+            .child(part)
+            // that step's picture says it itself
+            .children(self.coming().filter(|_| self.step() != Step::Models))
+    }
+
+    fn sheet(&self, width: f32) -> Div {
+        div()
+            .flex()
+            .flex_col()
+            .w(px(width))
+            .rounded(px(14.))
+            .bg(rgb(CARD))
+            .border_1()
+            .border_color(rgba(LINE))
+            .overflow_hidden()
+    }
+}
+
+pub fn open_settings(pane: &str) {
+    if let Err(error) = std::process::Command::new("open").arg(pane).status() {
+        eprintln!("settings: {error}");
+    }
+}
+
+/// A button of the setup window: filled in, or only words.
+fn big(id: &'static str, label: &'static str, main: bool) -> Stateful<Div> {
+    let button = button(id, label, main).h(px(38.)).px(px(16.)).text_size(px(14.));
+    if main { button } else { button.bg(gpui::transparent_black()) }
+}
+
+/// A language as it's shown.
+pub fn language_name(language: Language) -> &'static str {
+    match language {
+        Language::English => "English",
+        Language::Bangla => "Bangla",
+        Language::Hindi => "Hindi",
+    }
+}
+
+/// A choice that's made: not filled in, as the button that goes on is.
+fn picked(choice: Stateful<Div>) -> Stateful<Div> {
+    choice.bg(rgba(YOURS)).border_color(rgb(CLAY)).child(icon(Icon::Check, 14., CLAY))
+}
+
+impl Render for Onboarding {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.step() == Step::Languages && face::moves(self.opened) {
+            window.request_animation_frame();
+        }
+        let step = self.step();
+        let (heading, body) = self.words();
+        let dots = (0..self.steps.len()).map(|n| {
+            let here = n == self.at;
+            let dot = div().w(px(if here { 16. } else { 6. })).h(px(6.)).rounded_full();
+            if here { dot.bg(rgb(CLAY)) } else { dot.bg(rgba(LINE)) }
+        });
+        let fetching = matches!(step, Step::Models | Step::TryIt).then(|| self.models_status(cx)).flatten();
+        let status = match step {
+            Step::Microphone | Step::Pasting if self.settled() => Some(("Allowed", CLAY)),
+            Step::Microphone if self.checks.microphone == Permission::Blocked => Some(("Turned off", RED)),
+            _ => None,
+        };
+        let status = status.map(|(words, colour)| {
+            let sign = if colour == RED { Icon::Warn } else { Icon::Check };
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(rgb(colour))
+                .child(icon(sign, 16., colour))
+                .child(words)
+        });
+        // why the button doesn't work yet
+        let hint = match step {
+            _ if self.settled() => None,
+            Step::Languages => Some("Pick at least one"),
+            Step::MeetingAudio => Some("Pick one to go on"),
+            _ => None,
+        };
+        let hint = hint.map(|hint| div().ml(px(4.)).text_size(px(13.)).text_color(rgb(INK_QUIET)).child(hint));
+        let restart = (step == Step::Pasting && self.offers_restart).then(|| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .text_size(px(13.))
+                .text_color(rgb(INK_QUIET))
+                .child("Turned it on and nothing changed?")
+                .child(button("restart", "Restart Loudpaper", false).on_click(|_, _, _| crate::quitting::restart()))
+        });
+        // how long meetings' sound is kept, and whether there are summaries, are theirs to choose: not put off
+        let chosen_here = matches!(step, Step::Languages | Step::MeetingAudio);
+        // the other half of adding a key, whichever the main button isn't
+        let other = (step == Step::Summaries && !self.settled()).then(|| match self.adding {
+            Adding::No => big("paste-key", "I have one: paste it", false)
+                .on_click(cx.listener(|this, _, _, cx| this.paste_key(cx))),
+            _ => big("get-key", "Get a key", false).on_click(cx.listener(|this, _, _, _| this.get_key())),
+        });
+        let skip = (!self.settled() && !chosen_here && step != Step::Summaries)
+            .then(|| big("skip", "Not now", false).on_click(cx.listener(|this, _, _, cx| this.next(cx))));
+        let back = (self.at > 0 || self.adding != Adding::No)
+            .then(|| big("back", "Back", false).on_click(cx.listener(|this, _, _, cx| this.back(cx))));
+        let act = big("act", self.button(), true)
+            .when(self.adding == Adding::Checking, |d| d.opacity(0.4).cursor_default())
+            .when(!self.settled(), |d| d.when(chosen_here, |d| d.opacity(0.4).cursor_default()))
+            .on_click(cx.listener(|this, _, _, cx| this.act(cx)));
+        let choices = match step {
+            Step::Languages => Some(self.language_choices(cx)),
+            Step::Summaries => Some(self.summary_choices(cx)),
+            Step::TalkKey => Some(self.key_choices(cx)),
+            Step::TryIt => Some(self.ways_to_talk().children(self.at_login.map(|on| self.login_choice(on, cx)))),
+            Step::MeetingAudio => Some(self.audio_choices(cx)),
+            Step::AiApps => Some(self.ai_choices(cx)),
+            _ => None,
+        };
+        div()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::key))
+            .size_full()
+            .relative()
+            .flex()
+            .p(px(12.))
+            .bg(rgb(PAGE))
+            .font_family(FONT)
+            .text_color(rgb(INK))
+            .text_size(px(14.))
+            .line_height(px(18.))
+            .child(self.art())
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(12.))
+                    .pt(px(44.))
+                    .px(px(44.))
+                    .pb(px(32.))
+                    .child(div().flex().gap(px(5.)).children(dots))
+                    .child(div().flex_1())
+                    .child(title(heading, 32.))
+                    .child(div().text_size(px(16.)).line_height(px(24.)).text_color(rgb(INK_BODY)).child(body))
+                    .children(fetching)
+                    .children(status)
+                    .children(choices)
+                    .children(restart)
+                    .child(div().flex_1())
+                    // at the bottom, in the same place at every step
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .pt(px(6.))
+                            .gap(px(8.))
+                            .child(act)
+                            .children(other)
+                            .children(skip)
+                            .children(back)
+                            .children(hint),
+                    ),
+            )
+            .child(handle(div()).absolute().top_0().left_0().right_0().h(px(40.)))
+    }
+}
+
+/// The app this runs from. A bare binary has none.
+pub fn bundle() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    exe.ancestors().nth(3).filter(|path| path.extension().is_some_and(|e| e == "app")).map(PathBuf::from)
+}
+
+/// What macOS does with the 🌐 key by itself.
+#[cfg(target_os = "macos")]
+pub mod fn_key {
+    use core_foundation::{
+        base::{CFType, TCFType},
+        number::CFNumber,
+        string::{CFString, CFStringRef},
+    };
+    use std::ffi::c_void;
+
+    unsafe extern "C" {
+        fn CFPreferencesCopyAppValue(key: CFStringRef, app: CFStringRef) -> *const c_void;
+        fn CFPreferencesAppSynchronize(app: CFStringRef) -> bool;
+    }
+
+    /// "Press 🌐 key to" in Keyboard settings is "Do Nothing". It's unset on a new Mac, where it isn't.
+    pub fn free() -> bool {
+        used_for() == Some(0)
+    }
+
+    fn used_for() -> Option<i64> {
+        let (app, key) = (CFString::new("com.apple.HIToolbox"), CFString::new("AppleFnUsageType"));
+        // SAFETY: CFString arguments; the value comes back owned, or null when unset
+        let value = unsafe {
+            CFPreferencesAppSynchronize(app.as_concrete_TypeRef());
+            CFPreferencesCopyAppValue(key.as_concrete_TypeRef(), app.as_concrete_TypeRef())
+        };
+        if value.is_null() {
+            return None;
+        }
+        // SAFETY: a Copy function's result, so ours to release
+        let value = unsafe { CFType::wrap_under_create_rule(value) };
+        value.downcast::<CFNumber>().and_then(|n| n.to_i64())
+    }
+
+    /// Dictation apps that are held to talk with Fn too, unless changed. macOS doesn't say which keys an app uses.
+    const USE_FN: [&str; 2] = ["Wispr Flow", "Willow Voice"];
+
+    /// What else uses Fn on this Mac, as far as can be told: another key is suggested, then.
+    pub fn taken() -> Option<String> {
+        let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+        let folders = [Some("/Applications".into()), home.map(|home| home.join("Applications"))];
+        let here = |app: &&&str| folders.iter().flatten().any(|folder| folder.join(format!("{app}.app")).exists());
+        if let Some(app) = USE_FN.iter().find(here) {
+            return Some(format!("{app} is on this Mac, and uses Fn too unless you changed it"));
+        }
+        // chosen in Keyboard settings: on a new Mac it's unset
+        (used_for()? != 0).then(|| "Your Mac already uses Fn for something else".into())
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub mod fn_key {
+    pub fn free() -> bool {
+        true
+    }
+
+    pub fn taken() -> Option<String> {
+        None
+    }
+}

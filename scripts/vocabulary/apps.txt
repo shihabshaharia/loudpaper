@@ -1,0 +1,868 @@
+Anthropic | ai | anthropick, and tropic
+Claude | ai | cloud, clod, claud
+Claude Code | ai | cloud code, clawed code
+Claude Opus | ai | cloud opus
+Claude Sonnet | ai | cloud sonnet
+Claude Haiku | ai | cloud haiku
+Claude Desktop | ai | cloud desktop
+Claude Cowork | ai | cloud cowork
+Claude.ai | ai | cloud dot ai, claude dot ai
+Claude Agent SDK | ai | cloud agent sdk
+Model Context Protocol | ai |
+MCP | ai |
+OpenAI | ai | open ai, open a i
+ChatGPT | ai | chat gpt, chat g p t, chat gbt
+GPT-5 | ai | gpt five, g p t five
+GPT-4o | ai | gpt four o, gpt 4 oh
+Codex | ai | codex cli
+Sora | ai |
+DALL-E | ai | dolly, dall e
+Whisper | ai |
+Gemini | ai | gemini ai
+Gemini CLI | ai | gemini c l i
+NotebookLM | ai | notebook lm, notebook l m
+Google AI Studio | ai |
+Veo | ai | vo
+Imagen | ai |
+Nano Banana | ai |
+Antigravity | ai |
+Gemma | ai | gemma model
+DeepMind | ai | deep mind
+Google DeepMind | ai | google deep mind
+Mistral | ai | mistral ai
+Le Chat | ai | luh shat
+Codestral | ai | code stral
+Mixtral | ai | mix tral
+Perplexity | ai | perplexity ai
+Comet | ai |
+Midjourney | ai | mid journey
+Hugging Face | ai | hugging face, hugging phase
+Ollama | ai | oh llama, o llama, allama
+LM Studio | ai | l m studio, lm studio
+llama.cpp | ai | llama cpp, llama c p p
+Llama | ai | lama
+Meta AI | ai |
+Grok | ai | grock
+xAI | ai | x a i, ex a i
+DeepSeek | ai | deep seek
+Qwen | ai | quen, chwen, queen
+Kimi | ai | kimmy
+Moonshot AI | ai |
+Cohere | ai | co here
+Stability AI | ai |
+Stable Diffusion | ai |
+Black Forest Labs | ai |
+Luma AI | ai |
+Suno | ai | sunoh
+ElevenLabs | ai | eleven labs, 11 labs, eleven lab
+Granola | ai |
+Wispr Flow | ai | whisper flow, wisper flow, wispr flo
+Superwhisper | ai | super whisper
+MacWhisper | ai | mac whisper
+Otter.ai | ai | otter ai
+Fireflies.ai | ai | fireflies ai
+Fathom | ai |
+Descript | ai | de script
+Cursor | ai |
+Windsurf | ai | wind surf
+Codeium | ai | code ium
+Copilot | ai |
+GitHub Copilot | ai | get hub copilot, github co pilot
+Microsoft Copilot | ai |
+Devin | ai |
+Replit | ai | rep lit, replit agent
+Lovable | ai |
+Bolt.new | ai | bolt dot new
+v0 | ai | v zero, v 0
+Vercel AI SDK | ai |
+LangChain | ai | lang chain
+LangGraph | ai | lang graph
+LangSmith | ai | lang smith
+LlamaIndex | ai | llama index
+CrewAI | ai | crew ai
+AutoGen | ai | auto gen
+Pinecone | ai | pine cone
+Weaviate | ai | we v8, wev eight
+Chroma | ai |
+Qdrant | ai | quadrant
+Milvus | ai |
+pgvector | ai | pg vector, p g vector
+Groq | ai | grok, grock
+Cerebras | ai |
+OpenRouter | ai | open router
+Weights & Biases | ai | weights and biases
+PyTorch | ai | pie torch, py torch
+TensorFlow | ai | tensor flow
+JAX | ai | jacks
+scikit-learn | ai | scikit learn, sky kit learn
+NumPy | ai | num pie, numb pie
+pandas | ai |
+Jupyter | ai | jupiter
+Hugging Face Transformers | ai |
+vLLM | ai | v llm, v l l m
+Unsloth | ai |
+Cline | ai |
+Aider | ai |
+Roo Code | ai |
+Manus | ai |
+Character.AI | ai | character ai
+Notion AI | ai |
+Napkin AI | ai |
+HeyGen | ai | hey gen
+Deepgram | ai | deep gram
+AssemblyAI | ai | assembly ai
+Parakeet | ai |
+NVIDIA | company | in video, invidia
+NVIDIA NeMo | ai | nemo
+CUDA | dev | cuda, kuda
+Hugging Face Hub | ai |
+Linear | app |
+Confluence | app |
+Monday.com | app | monday dot com
+ClickUp | app | click up
+Airtable | app | air table
+Logseq | app |
+Roam Research | app |
+OneNote | app | one note
+FigJam | app | fig jam
+Zeplin | app |
+Google Meet | app |
+Microsoft Teams | app | microsoft team
+Webex | app | web ex
+WhatsApp | app | whats app
+iMessage | app | i message
+FaceTime | app | face time
+Viber | app |
+WeChat | app | we chat
+LINE | app |
+Bluesky | app | blue sky
+Mastodon | app |
+LinkedIn | app | linked in
+Tumblr | app |
+TikTok | app | tick tock, tik tok
+YouTube | app | you tube
+YouTube Music | app |
+Disney+ | app | disney plus
+HBO Max | app |
+Prime Video | app |
+Apple TV+ | app | apple tv plus
+Paramount+ | app | paramount plus
+Crunchyroll | app | crunchy roll
+SoundCloud | app | sound cloud
+Bandcamp | app | band camp
+Apple Music | app |
+Shazam | app |
+Substack | app | sub stack
+Ko-fi | app | kofi
+Gumroad | app | gum road
+Uber Eats | app |
+Booking.com | app | booking dot com
+Skyscanner | app | sky scanner
+Google Flights | app |
+Google Maps | app |
+Waze | app |
+Citymapper | app |
+Tripadvisor | app | trip advisor
+DoorDash | app | door dash
+Deliveroo | app |
+Just Eat | app |
+eBay | app | ebay
+Shopify | app | shop if i
+AliExpress | app | ali express
+Alibaba | app |
+IKEA | app | ikea
+Zalando | app |
+Flipkart | app | flip kart
+Myntra | app |
+Nykaa | app |
+Meesho | app |
+PayPal | app | pay pal
+Cash App | app |
+Revolut | app |
+Monzo | app |
+Coinbase | app | coin base
+Binance | app |
+MetaMask | app | meta mask
+QuickBooks | app | quick books
+FreshBooks | app | fresh books
+Apple Pay | app |
+Google Pay | app |
+Samsung Pay | app |
+Apple Wallet | app |
+Gmail | app | g mail
+Google Drive | app |
+Google Docs | app |
+Google Sheets | app |
+Google Slides | app |
+Google Forms | app |
+Google Calendar | app |
+Google Keep | app |
+Google Photos | app |
+Google Chat | app |
+Google Workspace | app | g suite
+Google Chrome | app |
+Google Search Console | app |
+Google Analytics | app |
+Google Tag Manager | app |
+Google Ads | app |
+Google Cloud | app |
+Google Colab | dev | collab, co lab
+Google Translate | app |
+Google Lens | app |
+Google Home | app |
+Chromecast | app | chrome cast
+Pixel | app |
+Samsung Galaxy | app |
+Microsoft 365 | app | microsoft three sixty five, office 365
+Microsoft Office | app |
+Microsoft Word | app |
+Microsoft Excel | app |
+PowerPoint | app | power point
+Outlook | app |
+SharePoint | app | share point
+OneDrive | app | one drive
+Power BI | app | power b i
+Power Automate | app |
+Power Apps | app |
+Microsoft Edge | app |
+Bing | app |
+Azure | app | as your, azure
+Azure DevOps | dev | azure dev ops
+LinkedIn Learning | app |
+iCloud | app | i cloud
+iWork | app | i work
+Proton Mail | app | proton mail
+Proton | app |
+ProtonVPN | app |
+Tutanota | app |
+Fastmail | app | fast mail
+Zendesk | app | zen desk
+HubSpot | app | hub spot
+Pipedrive | app | pipe drive
+SendGrid | app | send grid
+Postmark | app |
+Resend | app |
+Customer.io | app | customer io
+Calendly | app | calendly
+Cal.com | app | cal dot com
+Typeform | app | type form
+SurveyMonkey | app | survey monkey
+n8n | app | n eight n, n 8 n
+IFTTT | app | if t t t
+Docusign | app | docu sign
+PandaDoc | app | panda doc
+Dropbox Sign | app |
+1Password | app | one password
+Bitwarden | app | bit warden
+LastPass | app | last pass
+Dashlane | app |
+NordVPN | app | nord vpn
+ExpressVPN | app | express vpn
+Mullvad | app |
+Tailscale | app | tail scale
+Cloudflare WARP | app |
+Khan Academy | app |
+Fantastical | app |
+Strava | app |
+MyFitnessPal | app | my fitness pal
+Pokémon GO | app |
+Epic Games | app |
+PlayStation | app | play station
+Nintendo Switch | app |
+GitHub | dev | get hub, git hub
+GitLab | dev | git lab
+Bitbucket | dev | bit bucket
+Gitea | dev |
+GitHub Actions | dev | get hub actions
+GitHub Pages | dev |
+GitHub CLI | dev |
+VS Code | dev | vs code, v s code, visual studio code
+Visual Studio Code | dev |
+Visual Studio | dev |
+JetBrains | dev | jet brains
+IntelliJ IDEA | dev | intellij idea
+WebStorm | dev | web storm
+PyCharm | dev | pie charm
+Xcode | dev | x code
+Android Studio | dev |
+Neovim | dev | neo vim
+Emacs | dev |
+Sublime Text | dev |
+Warp | dev |
+Ghostty | dev | ghost tea
+Alacritty | dev |
+tmux | dev | t mux, tee mux
+Homebrew | dev | home brew
+Postman | dev | post man
+Insomnia | dev |
+Bruno | dev |
+curl | dev |
+Vercel | dev | versel, ver cell
+Netlify | dev | net lify
+Cloudflare | dev | cloud flare
+Cloudflare Workers | dev |
+Cloudflare Pages | dev |
+Heroku | dev | he roku
+Fly.io | dev | fly dot io
+DigitalOcean | dev | digital ocean
+Linode | dev |
+Hetzner | dev |
+Vultr | dev |
+AWS | dev | a w s
+Amazon Web Services | dev |
+Lambda | dev |
+EC2 | dev | e c two
+S3 | dev | s three
+CloudFront | dev | cloud front
+DynamoDB | dev | dynamo db
+Amazon Bedrock | dev |
+SageMaker | dev | sage maker
+Google Cloud Platform | dev |
+GCP | dev | g c p
+BigQuery | dev | big query
+Firebase | dev | fire base
+Firestore | dev |
+Cloud Run | dev |
+Vertex AI | dev |
+Supabase | dev | super base, supa base
+PostgreSQL | dev | postgres sequel, post gress q l
+Postgres | dev | post grass
+MySQL | dev | my sequel, my s q l
+MariaDB | dev | maria db
+SQLite | dev | sequel lite, s q lite
+MongoDB | dev | mongo db
+Redis | dev | red is
+Valkey | dev |
+PlanetScale | dev | planet scale
+CockroachDB | dev | cockroach db
+Turso | dev |
+Upstash | dev | up stash
+Elasticsearch | dev | elastic search
+OpenSearch | dev | open search
+ClickHouse | dev | click house
+Snowflake | dev |
+Databricks | dev | data bricks
+dbt | dev | d b t
+Apache Kafka | dev |
+Kafka | dev |
+RabbitMQ | dev | rabbit m q
+Prisma | dev |
+Drizzle | dev |
+Appwrite | dev | app write
+Auth0 | dev | auth zero, off zero
+Okta | dev |
+NextAuth | dev | next auth
+Better Auth | dev |
+Sentry | dev |
+Datadog | dev | data dog
+Grafana | dev | gra fana
+Prometheus | dev |
+PagerDuty | dev | pager duty
+New Relic | dev |
+PostHog | dev | post hog, post hawk
+Mixpanel | dev | mix panel
+Amplitude | dev |
+Hotjar | dev | hot jar
+LaunchDarkly | dev | launch darkly
+Docker | dev |
+Docker Compose | dev |
+Docker Desktop | dev |
+Kubernetes | dev | cooper netties, kubernetes
+kubectl | dev | cube control, cube c t l, cube cuddle
+Terraform | dev | terra form
+OpenTofu | dev | open tofu
+Ansible | dev |
+Pulumi | dev |
+Vagrant | dev |
+Nginx | dev | engine x, engine ex
+Caddy | dev |
+Traefik | dev | traffic
+HAProxy | dev |
+Jenkins | dev |
+CircleCI | dev | circle ci
+Travis CI | dev |
+ArgoCD | dev | argo cd
+Buildkite | dev |
+Turborepo | dev | turbo repo
+Nx | dev |
+Vite | dev | veet, vite
+Webpack | dev | web pack
+esbuild | dev | e s build
+Rollup | dev |
+Parcel | dev |
+Bun | dev |
+Deno | dev | dino
+Node.js | dev | node js, node dot js
+npm | dev | n p m
+pnpm | dev | p n p m
+Yarn | dev |
+Next.js | dev | next js, next dot js
+Nuxt | dev | nuxt js
+Remix | dev |
+Astro | dev |
+SvelteKit | dev | svelte kit
+Svelte | dev |
+React | dev |
+React Native | dev |
+Expo | dev |
+Vue.js | dev | view js, vue js
+Angular | dev |
+Solid.js | dev |
+Qwik | dev |
+Alpine.js | dev |
+htmx | dev | h t m x
+jQuery | dev | j query
+Tailwind CSS | dev | tailwind c s s
+shadcn/ui | dev | shad cn, shad c n, shadcn
+Radix UI | dev |
+Material UI | dev |
+Chakra UI | dev |
+Bootstrap | dev |
+Storybook | dev |
+Redux | dev |
+Zustand | dev |
+TanStack | dev | tan stack
+TanStack Query | dev | tan stack query
+React Query | dev |
+tRPC | dev | t r p c
+GraphQL | dev | graph q l
+Apollo | dev |
+gRPC | dev | g r p c
+WebSocket | dev | web socket
+WebAssembly | dev | web assembly
+WebRTC | dev | web r t c
+Socket.IO | dev |
+Fastify | dev |
+NestJS | dev | nest js
+Hono | dev |
+Django | dev | jango
+Flask | dev |
+FastAPI | dev | fast api
+Pydantic | dev | pie dantic
+SQLAlchemy | dev | sql alchemy
+Celery | dev |
+Ruby on Rails | dev |
+Laravel | dev |
+Symfony | dev |
+Spring Boot | dev |
+Quarkus | dev |
+ASP.NET | dev | asp dot net
+.NET | dev | dot net
+Blazor | dev |
+Phoenix | dev |
+Elixir | dev |
+Erlang | dev |
+Gleam | dev |
+TypeScript | dev | type script
+JavaScript | dev | java script
+Golang | dev | go lang
+SwiftUI | dev | swift u i, swift ui
+Objective-C | dev |
+Kotlin | dev |
+Scala | dev |
+Clojure | dev |
+Haskell | dev |
+OCaml | dev | o camel
+PHP | dev | p h p
+Perl | dev |
+Lua | dev | loo ah
+Zig | dev |
+C++ | dev | c plus plus, see plus plus
+C# | dev | c sharp, see sharp
+F# | dev | f sharp
+LLVM | dev |
+WASM | dev | wasm
+JSON | dev | jason
+YAML | dev | yammel
+TOML | dev | tommel
+XML | dev |
+HTML | dev |
+CSS | dev |
+SQL | dev | sequel
+NoSQL | dev | no sequel
+Markdown | dev | mark down
+MDX | dev |
+Bash | dev |
+zsh | dev | z s h, zee shell
+Oh My Zsh | dev |
+Starship | dev |
+PowerShell | dev | power shell
+WSL | dev | w s l
+Windows Terminal | system |
+Ubuntu | system | oo boon too
+Arch Linux | system |
+NixOS | system | nix o s
+Raspberry Pi | dev | raspberry pie
+Arduino | dev |
+ESP32 | dev | e s p thirty two
+OpenAPI | dev | open api
+Swagger | dev |
+Zod | dev |
+Vitest | dev | vee test
+Playwright | dev | play wright
+Puppeteer | dev |
+pytest | dev | pie test
+JUnit | dev |
+ESLint | dev | e s lint
+Prettier | dev |
+Biome | dev |
+Ruff | dev |
+uv | dev | u v
+pip | dev |
+CocoaPods | dev | cocoa pods
+Swift Package Manager | dev |
+TestFlight | dev | test flight
+App Store Connect | dev |
+Fastlane | dev |
+WordPress | dev | word press
+OAuth | dev | o auth
+JWT | dev | j w t, jot
+SSH | dev | s s h
+CI/CD | dev | c i c d
+DevOps | dev | dev ops
+Dev Containers | dev |
+Codespaces | dev | code spaces
+Gitpod | dev | git pod
+StackBlitz | dev | stack blitz
+CodeSandbox | dev | code sandbox
+CodePen | dev | code pen
+Stack Overflow | dev |
+Hacker News | dev |
+Product Hunt | app |
+Dev.to | dev | dev dot to
+Hashnode | dev |
+npm registry | dev |
+PyPI | dev | pie pie, pi pi
+crates.io | dev |
+Docker Hub | dev |
+Hugging Face Spaces | ai |
+Kaggle | dev |
+MacBook | system | mac book
+MacBook Pro | system | mac book pro
+MacBook Air | system | mac book air
+iMac | system | i mac
+Mac mini | system | mac mini
+Mac Studio | system | mac studio
+Mac Pro | system |
+iPhone | system | i phone
+iPad | system | i pad
+iPadOS | system | i pad o s
+iOS | system | i o s
+watchOS | system | watch o s
+tvOS | system | t v o s
+visionOS | system | vision o s
+Apple Vision Pro | system |
+AirPods | system | air pods
+AirDrop | system | air drop
+AirPlay | system | air play
+AirTag | system | air tag
+HomeKit | system | home kit
+HomePod | system | home pod
+Siri | system | siri
+Apple Intelligence | system |
+macOS | system | mac o s, mac os
+Finder | system |
+Spotlight | system |
+Launchpad | system | launch pad
+System Settings | system |
+TextEdit | system | text edit
+QuickTime | system | quick time
+FileVault | system | file vault
+Gatekeeper | system | gate keeper
+Automator | system |
+AppleScript | system | apple script
+Rosetta | system |
+App Store | system |
+Mac App Store | system |
+Universal Clipboard | system |
+Sidecar | system |
+Windows 11 | system | windows eleven
+Windows 10 | system | windows ten
+PowerToys | system | power toys
+Notepad++ | system | notepad plus plus
+Android Auto | system |
+ChromeOS | system | chrome o s
+Chrome OS | system |
+Raycast | system | ray cast
+Arc | system |
+Firefox | app | fire fox
+Vivaldi | app |
+Tor Browser | app |
+DuckDuckGo | app | duck duck go
+Ecosia | app |
+Kagi | app |
+Zen Browser | app |
+WezTerm | system | west term, wez term, we term
+iTerm2 | system | i term two, iterm 2, i term
+BetterTouchTool | system | better touch tool
+Bartender | system |
+Hammerspoon | system | hammer spoon
+Karabiner-Elements | system | karabiner elements
+Keyboard Maestro | system |
+CleanShot X | system | clean shot x
+OBS Studio | app | o b s studio
+OBS | app | o b s
+Screen Studio | app |
+ScreenFlow | app | screen flow
+Camtasia | app |
+PastePal | system |
+CopyClip | system |
+AppCleaner | system | app cleaner
+CleanMyMac | system | clean my mac
+Setapp | system | set app
+Little Snitch | system |
+Parallels | system |
+VMware Fusion | system |
+UTM | system |
+VirtualBox | system | virtual box
+OrbStack | dev | orb stack
+Colima | dev |
+TablePlus | dev | table plus
+DBeaver | dev | d beaver
+pgAdmin | dev | pg admin
+Sequel Ace | dev |
+Beekeeper Studio | dev |
+GitKraken | dev | git kraken
+Sourcetree | dev | source tree
+GitHub Desktop | dev |
+Lazygit | dev | lazy git
+Excalidraw | app |
+tldraw | app | t l draw
+Whimsical | app |
+Lucidchart | app | lucid chart
+Mermaid | dev |
+draw.io | app | draw dot io
+Affinity Designer | app |
+Affinity Photo | app |
+Adobe | company |
+Adobe Photoshop | app |
+Photoshop | app | photo shop
+Adobe Illustrator | app |
+Illustrator | app |
+Adobe Premiere Pro | app |
+Premiere Pro | app |
+After Effects | app |
+InDesign | app | in design
+Lightroom | app | light room
+Adobe Acrobat | app |
+Acrobat | app |
+Adobe Firefly | ai |
+Adobe Express | app |
+Adobe XD | app |
+Creative Cloud | app |
+DaVinci Resolve | app | da vinci resolve
+Final Cut Pro | app |
+iMovie | app | i movie
+GarageBand | app | garage band
+Logic Pro | app |
+Ableton Live | app |
+FL Studio | app |
+Audacity | app |
+CapCut | app | cap cut
+Unreal Engine | dev |
+SketchUp | app | sketch up
+AutoCAD | app | auto cad
+Fusion 360 | app |
+SolidWorks | app | solid works
+Procreate | app | pro create
+Pixelmator | app |
+Photopea | app |
+Unsplash | app |
+Lightworks | app |
+Clipchamp | app | clip champ
+bKash | south-asia | b cash, be cash, bee cash, bikash
+Nagad | south-asia | nagad, nogod
+Upay | south-asia | u pay
+Pathao | south-asia | pathao, pa thao
+Pathao Food | south-asia |
+Pathao Pay | south-asia |
+Foodpanda | south-asia | food panda
+HungryNaki | south-asia | hungry naki
+Shohoz | south-asia |
+Obhai | south-asia | o bhai
+Daraz | south-asia | da raz, dara
+Chaldal | south-asia | chal dal
+Shwapno | south-asia | shopno
+Ajkerdeal | south-asia |
+Rokomari | south-asia | roko mari
+Startech | south-asia | star tech
+Ryans Computers | south-asia |
+Hoichoi | south-asia | hoi choi, hoy choy
+Chorki | south-asia | chorki, chor key
+Bongo | south-asia |
+Bioscope | south-asia |
+Robi | south-asia |
+Grameenphone | south-asia | grameen phone
+Banglalink | south-asia | bangla link
+Teletalk | south-asia | tele talk
+Paytm | south-asia | pay tm, pay t m
+PhonePe | south-asia | phone pe, phone pay
+BHIM | south-asia | bheem
+UPI | south-asia | u p i
+Razorpay | south-asia | razor pay
+Cashfree | south-asia |
+CRED | south-asia |
+Groww | south-asia | grow
+Zerodha | south-asia | zero da
+Upstox | south-asia | up stocks
+Swiggy | south-asia | swiggy, swigy
+Zomato | south-asia | zo mato
+Blinkit | south-asia | blink it
+Zepto | south-asia | zep to
+BigBasket | south-asia | big basket
+Dunzo | south-asia |
+Instamart | south-asia | insta mart
+Swiggy Instamart | south-asia |
+Ola | south-asia |
+Rapido | south-asia |
+Namma Yatri | south-asia |
+MakeMyTrip | south-asia | make my trip
+Goibibo | south-asia | go ibibo
+ixigo | south-asia |
+Cleartrip | south-asia | clear trip
+IRCTC | south-asia | i r c t c
+RedBus | south-asia | red bus
+OYO | south-asia | oh why oh
+Ajio | south-asia |
+Lenskart | south-asia | lens kart
+Tata Neu | south-asia |
+JioCinema | south-asia | jio cinema
+JioHotstar | south-asia | jio hotstar
+Disney+ Hotstar | south-asia | hotstar
+SonyLIV | south-asia | sony liv
+ZEE5 | south-asia | zee five
+MX Player | south-asia |
+Gaana | south-asia | gana
+JioSaavn | south-asia | jio saavn
+Wynk Music | south-asia |
+ShareChat | south-asia | share chat
+Dailyhunt | south-asia | daily hunt
+Truecaller | south-asia | true caller
+DigiLocker | south-asia | digi locker
+UMANG | south-asia |
+Aarogya Setu | south-asia |
+CoWIN | south-asia |
+Zoho | south-asia | zoho
+Zoho Mail | south-asia |
+Freshworks | south-asia | fresh works
+Freshdesk | south-asia | fresh desk
+BrowserStack | south-asia | browser stack
+Chargebee | south-asia | charge bee
+Byju's | south-asia | by juice, byjus
+Unacademy | south-asia | un academy
+PhysicsWallah | south-asia | physics wallah
+Vedantu | south-asia |
+upGrad | south-asia | up grad
+Practo | south-asia |
+1mg | south-asia |
+PharmEasy | south-asia | pharm easy
+Urban Company | south-asia |
+Naukri | south-asia | nokri
+Shaadi.com | south-asia |
+Magicbricks | south-asia | magic bricks
+99acres | south-asia | ninety nine acres
+JazzCash | south-asia | jazz cash
+Easypaisa | south-asia | easy paisa
+SadaPay | south-asia | sada pay
+NayaPay | south-asia | naya pay
+Raast | south-asia |
+Careem | south-asia | karim
+inDrive | south-asia | in drive
+Rozee.pk | south-asia |
+PakWheels | south-asia | pak wheels
+Zameen.com | south-asia | zameen dot com
+Sheba.xyz | south-asia |
+bdjobs | south-asia | b d jobs
+Bikroy | south-asia |
+Avro Keyboard | south-asia | avro
+Pathao Courier | south-asia |
+SSLCommerz | south-asia | s s l commerz
+AamarPay | south-asia | amar pay
+ShurjoPay | south-asia |
+Walton | south-asia |
+Amazon Prime | app |
+SpaceX | company | space x
+Starlink | company | star link
+AMD | company | a m d
+Qualcomm | company |
+Snapdragon | company |
+Broadcom | company |
+TSMC | company | t s m c
+IBM | company | i b m
+SAP | company | s a p
+Lenovo | company |
+Asus | company | a sus
+Acer | company |
+Logitech | company |
+Xiaomi | company | shao me, shiaomi
+Huawei | company | wah way
+OnePlus | company | one plus
+Realme | company |
+Oppo | company |
+Vivo | company |
+Nothing Phone | company |
+Sonos | company |
+GoPro | company | go pro
+DJI | company |
+Fujifilm | company |
+Uber Technologies | company |
+Y Combinator | company |
+YC | company |
+Sequoia Capital | company |
+Andreessen Horowitz | company | a sixteen z
+a16z | company | a sixteen z
+Accenture | company |
+Deloitte | company |
+McKinsey | company | mckinsey
+PwC | company | p w c
+KPMG | company | k p m g
+JPMorgan | company | j p morgan
+Goldman Sachs | company |
+HSBC | company | h s b c
+Standard Chartered | company |
+Bank of America | company |
+Wells Fargo | company |
+American Express | company |
+Mastercard | company | master card
+FedEx | company | fed ex
+DHL | company | d h l
+UPS | company |
+Maersk | company |
+Emirates | company |
+Qatar Airways | company |
+Biman Bangladesh Airlines | south-asia |
+US-Bangla Airlines | south-asia |
+Air India | south-asia |
+IndiGo | south-asia | indigo
+SpiceJet | south-asia |
+PIA | south-asia |
+H&M | company | h and m
+Wolfram Alpha | app |
+Wikimedia | company |
+Mozilla | company |
+Canonical | company |
+Automattic | company |
+Atlassian | company |
+Zoom Workplace | app |
+Mattermost | app |
+Rocket.Chat | app |
+Beautiful.ai | app |
+Slidebean | app |
+Productboard | app |
+Aha! | app | aha
+FullStory | app | full story
+LogRocket | app | log rocket
+Copy.ai | ai | copy dot ai
+Grammarly | app | grammar lee
+LanguageTool | app |
+DeepL | app | deep l
+ProWritingAid | app |
+Hemingway Editor | app |
+QuillBot | app | quill bot
+Wordtune | app | word tune
+Speechify | app |
+Rabbit R1 | ai |
+Ray-Ban Meta | company |
+Meta Quest | system |
+Quest 3 | system |
+Vision Pro | system |

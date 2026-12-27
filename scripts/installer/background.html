@@ -1,0 +1,18 @@
+<!doctype html>
+<!-- The picture behind the installer's window, 660 by 420. scripts/installer/background.tiff is made from it at 1x and 2x:
+     headless Chrome's screenshot of this page at both scales, then: tiffutil -cathidpicheck 1.png 2.png -out background.tiff
+     The words end above 376: with Finder's tab bar showing, the last 36 are hidden. Icons are 128 wide, centred at 180,172 and 480,172: set in layout.py. -->
+<meta charset="utf-8">
+<style>
+@font-face{font-family:B;src:url(../../crates/app/assets/fonts/Besley-500.ttf)}
+@font-face{font-family:H;src:url(../../crates/app/assets/fonts/HankenGrotesk-400.ttf)}
+@font-face{font-family:H;font-weight:600;src:url(../../crates/app/assets/fonts/HankenGrotesk-600.ttf)}
+body{margin:0;width:660px;height:420px;background:#ebe8de;color:#141413;position:relative;overflow:hidden;font-family:H}
+h1{position:absolute;top:28px;width:660px;margin:0;text-align:center;font:500 27px/1.2 B}
+svg{position:absolute;left:296px;top:156px}
+p{position:absolute;left:0;bottom:0;width:660px;height:116px;box-sizing:border-box;margin:0;padding:16px 60px 0;background:#faf9f5;text-align:center;font-size:14px;line-height:1.55;color:#3d3d3a}
+b{font-weight:600;color:#141413}
+</style>
+<h1>Drag Loudpaper into Applications</h1>
+<svg width="68" height="32" viewBox="0 0 68 32" fill="none" stroke="#d97757" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16H63M51 4L63 16L51 28"/></svg>
+<p>If your Mac won’t open it the first time, click Done, then go to<br><b>System Settings &gt; Privacy &amp; Security</b> and click <b>Open Anyway</b>.</p>

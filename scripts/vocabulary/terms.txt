@@ -1,0 +1,466 @@
+LLM | ai | l l m, el el em
+LLMs | ai | l l ms, llm's, el el ems
+RAG | ai | rag, rags
+RAGs | ai | rags
+embeddings | ai | embedings, in beddings
+fine-tuning | ai | fine tuning, fine toning
+fine-tune | ai | fine tune
+fine-tuned | ai | fine tuned
+LoRA | ai | laura, lora, low ra
+QLoRA | ai | q laura, queue laura, q lora
+RLHF | ai | r l h f, are el h f
+tokenizer | ai | token izer
+tokenization | ai | token ization
+MCP | ai | m c p, em see pee
+MCP server | ai | m c p server
+agentic | ai | agent ick, a gentic
+few-shot | ai | few shot
+zero-shot | ai | zero shot
+one-shot | ai | one shot
+chain-of-thought | ai | chain of thought
+CoT | ai | c o t
+vector DB | ai | vector d b
+GPU | ai | g p u, gee pee you
+GPUs | ai | g p us
+TPU | ai | t p u
+TPUs | ai | t p us
+CUDA | ai | cuda, kuda, cooda
+quantization | ai | quantisation
+quantized | ai | quantised
+int8 | ai | int eight, in eight, int 8
+int4 | ai | int four, in four, int 4
+fp16 | ai | f p 16, f p sixteen
+fp32 | ai | f p 32, f p thirty two
+bf16 | ai | b f 16, b f sixteen
+GGUF | ai | g g u f, gee guff, guf
+ONNX | ai | onyx, on x, o n n x
+VAD | ai | v a d, vad
+ASR | ai | a s r
+TTS | ai | t t s
+STT | ai | s t t
+MoE | ai | m o e, mo e, mowe
+self-attention | ai | self attention
+multi-head attention | ai | multi head attention
+KV cache | ai | k v cache, kv cache
+jailbreak | ai | jail break
+guardrails | ai | guard rails
+evals | ai | e vals, evils
+eval | ai | e val
+AGI | ai | a g i
+NLP | ai | n l p
+ML | ai | m l, em el
+AI | ai | a i, ai
+GenAI | ai | gen ai, gen a i
+sub-agent | ai | sub agent
+sub-agents | ai | sub agents
+multi-agent | ai | multi agent
+reranker | ai | re ranker, re-ranker
+reranking | ai | re ranking
+top-k | ai | top k
+top-p | ai | top p
+overfitting | ai | over fitting
+underfitting | ai | under fitting
+hyperparameters | ai | hyper parameters
+hyperparameter | ai | hyper parameter
+PyTorch | ai | pie torch, py torch
+TensorFlow | ai | tensor flow
+scikit-learn | ai | scikit learn, sky kit learn, psychic learn
+NumPy | ai | num pie, numb pie, num py
+speaker diarization | ai | speaker die rization
+diarization | ai | die rization, dire ization
+speech-to-text | ai | speech to text
+text-to-speech | ai | text to speech
+voice-to-text | ai | voice to text
+LLM-as-a-judge | ai | llm as a judge, l l m as a judge
+API | dev | a p i, ay pee eye
+APIs | dev | a p is, api's
+SDK | dev | s d k
+SDKs | dev | s d ks
+CLI | dev | c l i, cli
+CLIs | dev | c l is
+JSON | dev | jason, j son, jay son
+JSONL | dev | jason l, json l, j s o n l
+YAML | dev | yammel, yam l, yam el, yaml
+TOML | dev | tom l, tommel, tom el
+XML | dev | x m l
+CSV | dev | c s v
+TSV | dev | t s v
+regex | dev | reg ex, rejects, reg x
+regexes | dev | reg exes
+OAuth | dev | o auth, oh auth, oauth
+JWT | dev | j w t, jot, jaw t
+CI/CD | dev | c i c d, ci cd, ci slash cd
+DevOps | dev | dev ops
+SRE | dev | s r e
+SaaS | business | sass, s a a s
+PaaS | dev | pass, p a a s
+IaaS | dev | i a a s, eye as
+PR | dev | p r, pee are
+PRs | dev | p rs, p r's
+repo | dev | ree po, reepo
+repos | dev | ree pos
+monorepo | dev | mono repo, mono ree po
+localhost | dev | local host
+npm | dev | n p m, en pee em
+npx | dev | n p x
+pnpm | dev | p n p m, pee npm
+Node.js | dev | node js, node dot js, no js
+Next.js | dev | next js, next dot js
+async | dev | a sync, ay sink
+await | dev | a wait
+async/await | dev | async await, a sync a wait
+enum | dev | e num, ee num, enam
+enums | dev | e nums
+kebab-case | dev | kebab case
+camelCase | dev | camel case
+PascalCase | dev | pascal case
+snake_case | dev | snake case
+SCREAMING_SNAKE_CASE | dev | screaming snake case
+SQL | dev | s q l, ess que el
+NoSQL | dev | no sequel, no s q l, no sql
+PostgreSQL | dev | postgres q l, postgres sql, post gres
+Postgres | dev | post grass, post gress, postgrass
+MySQL | dev | my s q l, my sequel, my sql
+SQLite | dev | s q lite, sequel lite, sequel light, sql lite
+CRUD | dev | crud, c r u d
+REST | dev | rest, r e s t
+RESTful | dev | rest ful
+GraphQL | dev | graph q l, graph ql
+gRPC | dev | g r p c, g rpc, gee rpc
+RPC | dev | r p c
+tRPC | dev | t r p c
+WebSocket | dev | web socket
+WebSockets | dev | web sockets
+WebRTC | dev | web r t c, web rtc
+WebAssembly | dev | web assembly
+WASM | dev | wasm, w a s m, wazum
+SSE | dev | s s e
+SSR | dev | s s r
+CDN | dev | c d n
+IDE | dev | i d e
+TDD | dev | t d d
+DRY | dev | d r y
+README | dev | read me
+changelog | dev | change log
+.env | dev | dot env, dot e n v
+.env file | dev | dot env file
+package.json | dev | package dot json, package jason
+tsconfig.json | dev | t s config dot json, ts config jason
+tsconfig | dev | t s config, ts config
+Kubernetes | dev | cooper netties, kuber netties, cube er net ease
+k8s | dev | k eight s, kates, k 8 s
+kubectl | dev | cube control, cube cuddle, cube c t l, kube cuddle
+nginx | dev | engine x, engine ex, n ginx
+sudo | dev | pseudo, sue do, sudu
+chmod | dev | c h mod, change mod, ch mod
+chown | dev | c h own, change own
+grep | dev | grep, g rep
+awk | dev | a w k, auk
+stdout | dev | standard out, std out
+stderr | dev | standard error, std err
+stdin | dev | standard in, std in
+SSH | dev | s s h
+SSH key | dev | s s h key
+TLS | dev | t l s
+HTTPS | dev | h t t p s
+HTTP | dev | h t t p
+TCP | dev | t c p
+UDP | dev | u d p
+IP address | dev | i p address
+IPv4 | dev | i p v 4, i p v four
+IPv6 | dev | i p v 6, i p v six
+CORS | dev | cors, c o r s, course
+CSRF | dev | c s r f, see surf
+XSS | dev | x s s
+SQL injection | dev | sequel injection
+RBAC | dev | r back, r b a c
+ACL | dev | a c l
+IAM | dev | i a m, eye am
+CRON | dev | cron
+crontab | dev | cron tab
+webhook | dev | web hook
+webhooks | dev | web hooks
+middleware | dev | middle ware
+boilerplate | dev | boiler plate
+linter | dev | lint er
+ESLint | dev | e s lint, es lint
+TypeScript | dev | type script
+JavaScript | dev | java script
+JS | dev | j s
+TS | dev | t s
+TSX | dev | t s x
+JSX | dev | j s x
+ES modules | dev | e s modules
+CommonJS | dev | common j s, common js
+Golang | dev | go lang, go-lang
+SwiftUI | dev | swift u i, swift ui
+UIKit | dev | u i kit
+AppKit | dev | app kit
+Xcode | dev | x code, ex code
+Objective-C | dev | objective c
+C++ | dev | c plus plus, see plus plus
+C# | dev | c sharp, see sharp
+F# | dev | f sharp
+.NET | dev | dot net
+PHP | dev | p h p
+SvelteKit | dev | svelte kit
+useState | dev | use state
+useEffect | dev | use effect
+useRef | dev | use ref
+useMemo | dev | use memo
+useCallback | dev | use callback
+S3 | dev | s three, s 3, ess three
+S3 bucket | dev | s three bucket
+EC2 | dev | e c two, e c 2, ec two
+VPC | dev | v p c
+VPN | dev | v p n
+DynamoDB | dev | dynamo d b, dynamo db
+GCP | dev | g c p
+AWS | dev | a w s
+serverless | dev | server less
+DNS | acronym | d n s
+DNS record | acronym | d n s record
+CNAME | acronym | see name, c name
+TXT record | acronym | t x t record
+MX record | acronym | m x record
+URL | acronym | u r l, earl
+URLs | acronym | u r ls
+URI | acronym | u r i
+UUID | acronym | u u i d, you you i d
+PDF | acronym | p d f
+PDFs | acronym | p d fs
+PNG | acronym | p n g, ping
+JPEG | acronym | j peg, jay peg
+JPG | acronym | j p g
+SVG | acronym | s v g
+GIF | acronym | gif, jif
+WebP | acronym | web p, web pee
+HEIC | acronym | h e i c, heek
+MP3 | acronym | m p three, m p 3
+MP4 | acronym | m p four, m p 4
+WAV | acronym | wav, w a v
+FLAC | acronym | flack, f l a c
+SSO | acronym | s s o
+2FA | acronym | two f a, 2 f a, two factor
+PII | acronym | p i i, pee eye eye
+GDPR | acronym | g d p r
+HIPAA | acronym | hipaa, hippa, hip a
+RFC | acronym | r f c
+FAQ | acronym | f a q, fack
+IIRC | acronym | i i r c
+TBD | acronym | t b d
+rebase | dev | re base
+cherry-pick | dev | cherry pick
+GitHub Actions | dev | git hub actions
+git stash | dev | get stash
+git commit | dev | get commit
+git push | dev | get push
+git pull | dev | get pull
+git rebase | dev | get rebase
+worktree | dev | work tree
+origin/main | dev | origin main
+hotfix | dev | hot fix
+rollback | dev | roll back
+refactor | dev | re factor
+refactoring | dev | re factoring
+dedupe | dev | dee dupe, d dupe
+deduplicate | dev | de duplicate
+polyfill | dev | poly fill
+bikeshedding | dev | bike shedding
+HMR | dev | h m r
+tree-shaking | dev | tree shaking
+memoization | dev | memo ization, memorization
+idempotent | dev | idem potent, item potent
+idempotency | dev | idem potency
+debounce | dev | de bounce
+deadlock | dev | dead lock
+mutex | dev | mute ex, mew tex
+goroutine | dev | go routine
+goroutines | dev | go routines
+coroutine | dev | co routine
+O(n) | dev | o of n, big o of n
+O(1) | dev | o of one
+O(log n) | dev | o of log n
+Big O | dev | big oh
+tuple | dev | two pull, tupple
+struct | dev | strukt
+nullable | dev | null able
+NaN | dev | nan, n a n
+ASCII | dev | ask ee, as key
+base64 | dev | base sixty four, base 64
+API key | dev | a p i key
+API keys | dev | a p i keys
+API token | dev | a p i token
+URL params | dev | u r l params
+OpenAPI | dev | open a p i, open api
+cURL | dev | curl, c url, see url
+e2e | dev | e two e, e to e, end to end
+end-to-end | dev | end to end
+CRUD app | dev | crud app
+CRUD operations | dev | crud operations
+JSON Schema | dev | jason schema
+schema | dev | skima, schema
+N+1 | dev | n plus one, n plus 1
+N+1 query | dev | n plus one query
+UI | web | u i, you eye
+UX | web | u x, you ex
+UI/UX | web | u i u x, ui ux
+CSS | web | c s s
+HTML | web | h t m l
+SCSS | web | s c s s, scss
+Sass | web | sass
+Tailwind | web | tail wind
+shadcn/ui | web | shad c n, shad cn, shad c n ui, shadow cn
+a11y | web | a eleven y, ally, a one one y, a 11 y
+i18n | web | i eighteen n, i 18 n, i one eight n
+l10n | web | l ten n, l 10 n
+ARIA | web | aria, a r i a
+aria-label | web | aria label
+WCAG | web | w c a g, wik ag
+DOM | web | dom, d o m
+virtual DOM | web | virtual dom
+shadow DOM | web | shadow dom
+div | web | dive
+flexbox | web | flex box
+CSS grid | web | c s s grid
+z-index | web | z index, zed index
+px | web | pixels
+rem | web | r e m
+vh | web | v h
+vw | web | v w
+rgba | web | r g b a
+RGB | web | r g b
+HSL | web | h s l
+OKLCH | web | o k l c h, oak l c h
+breakpoint | web | break point
+breakpoints | web | break points
+viewport | web | view port
+favicon | web | fav icon
+og:image | web | o g image, og image
+OG image | web | o g image
+SEO | web | s e o
+CTA | web | c t a
+CTAs | web | c t as
+A/B test | web | a b test, a slash b test
+A/B testing | web | a b testing
+CMS | web | c m s
+wireframe | web | wire frame
+wireframes | web | wire frames
+mockup | web | mock up
+mockups | web | mock ups
+localhost:3000 | dev | localhost three thousand, local host 3000
+localhost:8080 | dev | local host eighty eighty
+127.0.0.1 | dev | one twenty seven dot zero dot zero dot one
+0.0.0.0 | dev | zero dot zero dot zero dot zero
+prod | dev | prahd
+env vars | dev | e n v vars, env vars
+env var | dev | e n v var
+CLAUDE.md | dev | claude md, claude dot m d, cloud md
+AGENTS.md | dev | agents md, agents dot m d
+README.md | dev | readme md, read me dot m d
+Markdown | dev | mark down
+MDX | dev | m d x
+.md | dev | dot m d
+.json | dev | dot jason, dot json
+.yaml | dev | dot yaml, dot yam l
+.zshrc | dev | dot z s h r c, dot zsh rc
+zsh | dev | z s h, zee shell, z shell
+Homebrew | dev | home brew
+Cargo.toml | dev | cargo dot tom l, cargo toml
+CPU | dev | c p u
+RAM | dev | ram
+VRAM | dev | v ram, vee ram
+SSD | dev | s s d
+NVMe | dev | n v m e, envy me
+SoC | dev | s o c
+M1 | dev | m one, m 1
+ARM64 | dev | arm sixty four, arm 64
+x86 | dev | x eighty six, x 86
+macOS | dev | mac o s, mac os
+iOS | dev | i o s, eye o s
+Wi-Fi | dev | wifi, wi fi, why fi
+WiFi | dev | wi fi
+USB | dev | u s b
+USB-C | dev | u s b c, usb c
+VM | dev | v m
+VMs | dev | v ms
+OS | dev | o s
+semver | dev | sem ver, semvar
+GitOps | dev | git ops
+on-call | dev | on call
+postmortem | dev | post mortem
+runbook | dev | run book
+p95 | dev | p ninety five, p 95
+p99 | dev | p ninety nine, p 99
+API gateway | dev | a p i gateway
+microservices | dev | micro services
+microservice | dev | micro service
+OKR | business | o k r, okay r
+OKRs | business | o k rs
+KPI | business | k p i
+KPIs | business | k p is
+MVP | business | m v p
+ARR | business | a r r
+B2B | business | b two b, b to b, b 2 b
+B2C | business | b two c, b to c, b 2 c
+D2C | business | d two c, d to c
+B2B2C | business | b two b two c
+P2P | business | p two p, p to p
+go-to-market | business | go to market
+YoY | business | y o y, year over year
+MoM | business | m o m, month over month
+QoQ | business | q o q, quarter over quarter
+WoW | business | w o w, week over week
+Q1 | business | q one, q 1, quarter one
+Q2 | business | q two, q 2, quarter two
+Q3 | business | q three, q 3, quarter three
+Q4 | business | q four, q 4, quarter four
+FY26 | business | f y twenty six, fiscal year twenty six
+CEO | business | c e o
+CTO | business | c t o
+CFO | business | c f o
+CISO | business | c i s o, cisso
+VP | business | v p
+Series A | business | series a
+pre-seed | business | pre seed
+product-market fit | business | product market fit
+PMF | business | p m f
+standup | business | stand up
+one-on-one | business | one on one
+1:1 | business | one on one, one to one
+1-on-1 | business | one on one
+all-hands | business | all hands
+offsite | business | off site
+onboarding | business | on boarding
+offboarding | business | off boarding
+AE | business | a e
+OCR | ai | o c r
+SAML | dev | sam l, samuel, s a m l
+OIDC | dev | o i d c
+MFA | acronym | m f a
+OTP | acronym | o t p
+KYC | acronym | k y c
+SLA | acronym | s l a
+ETA | acronym | e t a
+FYI | acronym | f y i
+ASAP | acronym | a s a p, ay sap
+EOD | acronym | e o d
+WFH | acronym | w f h
+PTO | acronym | p t o
+TL;DR | acronym | t l d r, tldr, tl dr
+LGTM | acronym | l g t m
+WIP | acronym | w i p
+ROI | business | r o i
+SKU | business | skew, s k u
+ETL | dev | e t l
+ORM | dev | o r m
+GCS | dev | g c s
+SOP | business | s o p
+LTV | business | l t v
+CAC | business | cac, c a c
+VC | business | v c
+CRM | business | c r m
+SOC 2 | acronym | sock two, sock 2, soc two
+SHA-256 | dev | sha 256, sha two fifty six
+PyPI | dev | pie pee eye, py p i, pie pie
+SaaS app | business | sass app

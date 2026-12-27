@@ -1,0 +1,3814 @@
+# Made by scripts/vocabulary/build.py from the lists there. Edit those, not this.
+Anthropic: anthropick, and tropic
+Claude
+Claude Code: cloud code, clawed code
+Claude Opus: cloud opus
+Claude Sonnet: cloud sonnet
+Claude Haiku: cloud haiku
+Claude Desktop: cloud desktop
+Claude Cowork: cloud cowork
+Claude.ai: cloud dot ai, claude dot ai
+Claude Agent SDK: cloud agent sdk
+Model Context Protocol
+MCP
+OpenAI: open ai, open a i
+ChatGPT: chat gpt, chat g p t, chat gbt
+GPT-5: gpt five, g p t five
+GPT-4o: gpt four o, gpt 4 oh
+Codex: codex cli
+Sora
+DALL-E: dall e
+Gemini
+Gemini CLI: gemini c l i
+NotebookLM: notebook lm, notebook l m
+Google AI Studio
+Veo: vo
+Imagen
+Nano Banana
+Antigravity
+Gemma
+DeepMind: deep mind
+Google DeepMind: google deep mind
+Mistral
+Le Chat: luh shat
+Codestral: code stral
+Mixtral: mix tral
+Midjourney
+Hugging Face: hugging phase
+Ollama: oh llama, o llama, allama
+LM Studio: l m studio
+llama.cpp: llama cpp, llama c p p
+Meta AI
+Grok: grock
+xAI: x a i, ex a i
+DeepSeek: deep seek
+Qwen: quen, chwen
+Kimi: kimmy
+Moonshot AI
+Stability AI
+Stable Diffusion
+Black Forest Labs
+Luma AI
+ElevenLabs: eleven labs, 11 labs, eleven lab
+Granola
+Wispr Flow: whisper flow, wisper flow, wispr flo
+Superwhisper: super whisper
+MacWhisper: mac whisper
+Otter.ai: otter ai
+Fireflies.ai: fireflies ai
+Descript: de script
+Windsurf: wind surf
+Codeium: code ium
+GitHub Copilot: get hub copilot, github co pilot
+Microsoft Copilot
+Devin
+Replit: rep lit, replit agent
+Bolt.new: bolt dot new
+v0: v zero, v 0
+Vercel AI SDK
+LangChain: lang chain
+LangGraph: lang graph
+LangSmith: lang smith
+LlamaIndex: llama index
+CrewAI: crew ai
+AutoGen: auto gen
+Pinecone
+Weaviate: we v8, wev eight
+Qdrant
+Milvus
+pgvector: pg vector, p g vector
+Groq: grock
+Cerebras
+OpenRouter: open router
+Weights & Biases: weights and biases
+PyTorch: pie torch, py torch
+TensorFlow: tensor flow
+JAX
+scikit-learn: scikit learn, sky kit learn
+NumPy: num pie, numb pie
+pandas
+Jupyter
+Hugging Face Transformers
+vLLM: v llm, v l l m
+Unsloth
+Cline
+Roo Code
+Manus
+Character.AI: character ai
+Notion AI
+Napkin AI
+HeyGen: hey gen
+Deepgram: deep gram
+AssemblyAI: assembly ai
+NVIDIA: in video, invidia
+NVIDIA NeMo: nemo
+CUDA: kuda
+Hugging Face Hub
+Monday.com: monday dot com
+ClickUp: click up
+Airtable: air table
+Logseq
+Roam Research
+OneNote
+FigJam: fig jam
+Zeplin
+Google Meet
+Microsoft Teams: microsoft team
+Webex: web ex
+WhatsApp: whats app
+iMessage
+FaceTime
+Viber
+WeChat
+Bluesky
+LinkedIn: linked in
+Tumblr
+TikTok: tik tok
+YouTube: you tube
+YouTube Music
+Disney+: disney plus
+HBO Max
+Prime Video
+Apple TV+: apple tv plus
+Paramount+: paramount plus
+Crunchyroll: crunchy roll
+SoundCloud: sound cloud
+Bandcamp
+Apple Music
+Shazam
+Substack: sub stack
+Ko-fi: kofi
+Gumroad: gum road
+Uber Eats
+Booking.com: booking dot com
+Skyscanner: sky scanner
+Google Flights
+Google Maps
+Waze
+Citymapper
+Tripadvisor: trip advisor
+DoorDash: door dash
+Deliveroo
+Just Eat
+eBay
+Shopify: shop if i
+AliExpress: ali express
+Alibaba
+IKEA
+Zalando
+Flipkart: flip kart
+Myntra
+Nykaa
+Meesho
+PayPal: pay pal
+Cash App
+Revolut
+Monzo
+Coinbase: coin base
+Binance
+MetaMask: meta mask
+QuickBooks: quick books
+FreshBooks: fresh books
+Apple Pay
+Google Pay
+Samsung Pay
+Apple Wallet
+Gmail: g mail
+Google Drive
+Google Docs
+Google Sheets
+Google Slides
+Google Forms
+Google Calendar
+Google Keep
+Google Photos
+Google Chat
+Google Workspace
+Google Chrome
+Google Search Console
+Google Analytics
+Google Tag Manager
+Google Ads
+Google Cloud
+Google Colab: co lab
+Google Translate
+Google Lens
+Google Home
+Chromecast: chrome cast
+Pixel
+Samsung Galaxy
+Microsoft 365: microsoft three sixty five
+Microsoft Office
+Microsoft Word
+Microsoft Excel
+PowerPoint: power point
+SharePoint: share point
+OneDrive: one drive
+Power BI: power b i
+Power Automate
+Power Apps
+Microsoft Edge
+Bing
+Azure DevOps: azure dev ops
+LinkedIn Learning
+iCloud: i cloud
+iWork
+Proton Mail
+ProtonVPN
+Tutanota
+Fastmail
+Zendesk: zen desk
+HubSpot: hub spot
+Pipedrive: pipe drive
+SendGrid: send grid
+Customer.io: customer io
+Calendly
+Cal.com: cal dot com
+Typeform: type form
+SurveyMonkey: survey monkey
+n8n: n eight n, n 8 n
+IFTTT: if t t t
+Docusign: docu sign
+PandaDoc: panda doc
+Dropbox Sign
+1Password
+Bitwarden: bit warden
+LastPass
+Dashlane
+NordVPN: nord vpn
+ExpressVPN: express vpn
+Mullvad
+Tailscale: tail scale
+Cloudflare WARP
+Khan Academy
+Fantastical
+Strava
+MyFitnessPal: my fitness pal
+Pokémon GO
+Epic Games
+PlayStation: play station
+Nintendo Switch
+GitHub: get hub, git hub
+GitLab: git lab
+Bitbucket: bit bucket
+Gitea
+GitHub Actions: get hub actions
+GitHub Pages
+GitHub CLI
+VS Code: v s code
+Visual Studio Code
+Visual Studio
+JetBrains: jet brains
+IntelliJ IDEA
+WebStorm: web storm
+PyCharm: pie charm
+Xcode: x code
+Android Studio
+Neovim: neo vim
+Emacs
+Sublime Text
+Ghostty: ghost tea
+Alacritty
+tmux: t mux, tee mux
+Homebrew
+Bruno
+curl
+Vercel: versel, ver cell
+Netlify: net lify
+Cloudflare: cloud flare
+Cloudflare Workers
+Cloudflare Pages
+Heroku: he roku
+Fly.io: fly dot io
+DigitalOcean: digital ocean
+Linode
+Hetzner
+Vultr
+AWS: a w s
+Amazon Web Services
+EC2: e c two
+S3: s three
+CloudFront: cloud front
+DynamoDB: dynamo db
+Amazon Bedrock
+SageMaker: sage maker
+Google Cloud Platform
+GCP: g c p
+BigQuery: big query
+Firebase: fire base
+Firestore
+Cloud Run
+Vertex AI
+Supabase: super base, supa base
+PostgreSQL: postgres sequel, post gress q l
+Postgres: post grass
+MySQL: my sequel, my s q l
+MariaDB: maria db
+SQLite: sequel lite, s q lite
+MongoDB: mongo db
+Redis
+Valkey
+PlanetScale: planet scale
+CockroachDB: cockroach db
+Turso
+Upstash: up stash
+Elasticsearch: elastic search
+OpenSearch: open search
+ClickHouse: click house
+Databricks: data bricks
+dbt: d b t
+Apache Kafka
+Kafka
+RabbitMQ: rabbit m q
+Prisma
+Appwrite: app write
+Auth0: auth zero, off zero
+Okta
+NextAuth: next auth
+Better Auth
+Datadog: data dog
+Grafana: gra fana
+Prometheus
+PagerDuty: pager duty
+New Relic
+PostHog: post hog, post hawk
+Mixpanel: mix panel
+Hotjar: hot jar
+LaunchDarkly: launch darkly
+Docker
+Docker Compose
+Docker Desktop
+Kubernetes: cooper netties
+kubectl: cube control, cube c t l, cube cuddle
+Terraform: terra form
+OpenTofu: open tofu
+Ansible
+Pulumi
+Nginx: engine x, engine ex
+Traefik
+HAProxy
+Jenkins
+CircleCI: circle ci
+Travis CI
+ArgoCD: argo cd
+Buildkite
+Turborepo: turbo repo
+Nx
+Vite: veet
+Webpack: web pack
+esbuild: e s build
+Rollup
+Deno: dino
+Node.js: node js, node dot js
+npm: n p m
+pnpm: p n p m
+Next.js: next js, next dot js
+Nuxt: nuxt js
+Astro
+SvelteKit: svelte kit
+React Native
+Expo
+Vue.js: view js, vue js
+Solid.js
+Qwik
+Alpine.js
+htmx: h t m x
+jQuery: j query
+Tailwind CSS: tailwind c s s
+shadcn/ui: shad cn, shad c n, shadcn
+Radix UI
+Material UI
+Chakra UI
+Redux
+Zustand
+TanStack: tan stack
+TanStack Query: tan stack query
+React Query
+tRPC: t r p c
+GraphQL: graph q l
+Apollo
+gRPC: g r p c
+WebSocket: web socket
+WebAssembly: web assembly
+WebRTC: web r t c
+Socket.IO
+Fastify
+NestJS: nest js
+Hono
+Django
+FastAPI: fast api
+Pydantic: pie dantic
+SQLAlchemy: sql alchemy
+Ruby on Rails
+Laravel
+Symfony
+Spring Boot
+Quarkus
+ASP.NET: asp dot net
+.NET: dot net
+Blazor
+Erlang
+TypeScript: type script
+JavaScript: java script
+Golang: go lang
+SwiftUI: swift u i, swift ui
+Objective-C
+Kotlin
+Scala
+Clojure
+Haskell
+OCaml: o camel
+PHP: p h p
+Perl
+Lua: loo ah
+Zig
+C++: c plus plus, see plus plus
+LLVM
+WASM
+JSON
+YAML: yammel
+TOML: tommel
+XML
+HTML
+CSS
+SQL
+NoSQL: no sequel
+MDX
+zsh: z s h, zee shell
+Oh My Zsh
+PowerShell: power shell
+WSL: w s l
+Windows Terminal
+Ubuntu: oo boon too
+Arch Linux
+NixOS: nix o s
+Raspberry Pi: raspberry pie
+Arduino
+ESP32: e s p thirty two
+OpenAPI: open api
+Zod
+Vitest: vee test
+pytest: pie test
+JUnit
+ESLint: e s lint
+Prettier
+Ruff
+uv
+pip
+CocoaPods: cocoa pods
+Swift Package Manager
+TestFlight
+App Store Connect
+Fastlane
+WordPress: word press
+OAuth: o auth
+JWT: j w t
+SSH: s s h
+CI/CD: c i c d
+DevOps: dev ops
+Dev Containers
+Codespaces: code spaces
+Gitpod: git pod
+StackBlitz: stack blitz
+CodeSandbox: code sandbox
+CodePen: code pen
+Stack Overflow
+Hacker News
+Product Hunt
+Dev.to: dev dot to
+Hashnode
+npm registry
+PyPI: pie pie, pi pi
+crates.io
+Docker Hub
+Hugging Face Spaces
+Kaggle
+MacBook: mac book
+MacBook Pro: mac book pro
+MacBook Air: mac book air
+iMac: i mac
+Mac mini
+Mac Studio
+Mac Pro
+iPhone
+iPad: i pad
+iPadOS: i pad o s
+iOS: i o s
+watchOS: watch o s
+tvOS: t v o s
+visionOS: vision o s
+Apple Vision Pro
+AirPods: air pods
+AirDrop: air drop
+AirPlay
+AirTag: air tag
+HomeKit: home kit
+HomePod: home pod
+Siri
+Apple Intelligence
+macOS: mac o s
+Launchpad
+System Settings
+TextEdit: text edit
+QuickTime
+FileVault: file vault
+Automator
+AppleScript: apple script
+Rosetta
+App Store
+Mac App Store
+Universal Clipboard
+Windows 11: windows eleven
+Windows 10: windows ten
+PowerToys: power toys
+Notepad++: notepad plus plus
+Android Auto
+ChromeOS: chrome o s
+Chrome OS
+Raycast: ray cast
+Firefox: fire fox
+Vivaldi
+Tor Browser
+DuckDuckGo: duck duck go
+Ecosia
+Kagi
+Zen Browser
+WezTerm: west term, wez term
+iTerm2: i term two, iterm 2, i term
+BetterTouchTool: better touch tool
+Hammerspoon: hammer spoon
+Karabiner-Elements: karabiner elements
+Keyboard Maestro
+CleanShot X: clean shot x
+OBS Studio: o b s studio
+OBS: o b s
+Screen Studio
+ScreenFlow: screen flow
+Camtasia
+PastePal
+CopyClip
+AppCleaner: app cleaner
+CleanMyMac: clean my mac
+Setapp: set app
+Little Snitch
+Parallels
+VMware Fusion
+UTM
+VirtualBox: virtual box
+OrbStack: orb stack
+Colima
+TablePlus: table plus
+DBeaver: d beaver
+pgAdmin: pg admin
+Sequel Ace
+Beekeeper Studio
+GitKraken: git kraken
+Sourcetree
+GitHub Desktop
+Lazygit: lazy git
+Excalidraw
+tldraw: t l draw
+Lucidchart: lucid chart
+draw.io: draw dot io
+Affinity Designer
+Affinity Photo
+Adobe Photoshop
+Photoshop: photo shop
+Adobe Illustrator
+Adobe Premiere Pro
+Premiere Pro
+After Effects
+InDesign
+Lightroom: light room
+Adobe Acrobat
+Adobe Firefly
+Adobe Express
+Adobe XD
+Creative Cloud
+DaVinci Resolve: da vinci resolve
+Final Cut Pro
+iMovie: i movie
+GarageBand
+Logic Pro
+Ableton Live
+FL Studio
+CapCut: cap cut
+Unreal Engine
+SketchUp
+AutoCAD: auto cad
+Fusion 360
+SolidWorks: solid works
+Pixelmator
+Photopea
+Unsplash
+Lightworks
+Clipchamp: clip champ
+bKash: b cash, be cash, bee cash, bikash
+Nagad: nogod
+Upay
+Pathao: pa thao
+Pathao Food
+Pathao Pay
+Foodpanda: food panda
+HungryNaki: hungry naki
+Shohoz
+Obhai: o bhai
+Daraz: da raz, dara
+Chaldal: chal dal
+Shwapno: shopno
+Ajkerdeal
+Rokomari: roko mari
+Startech: star tech
+Ryans Computers
+Hoichoi: hoi choi, hoy choy
+Chorki: chor key
+Bioscope
+Robi
+Grameenphone: grameen phone
+Banglalink: bangla link
+Teletalk: tele talk
+Paytm: pay tm, pay t m
+PhonePe: phone pe, phone pay
+BHIM: bheem
+UPI: u p i
+Razorpay: razor pay
+Cashfree
+CRED
+Groww
+Zerodha: zero da
+Upstox
+Swiggy: swigy
+Zomato: zo mato
+Blinkit: blink it
+Zepto: zep to
+BigBasket
+Dunzo
+Instamart: insta mart
+Swiggy Instamart
+Ola
+Rapido
+Namma Yatri
+MakeMyTrip: make my trip
+Goibibo: go ibibo
+ixigo
+Cleartrip: clear trip
+IRCTC: i r c t c
+RedBus
+OYO: oh why oh
+Ajio
+Lenskart: lens kart
+Tata Neu
+JioCinema: jio cinema
+JioHotstar: jio hotstar
+Disney+ Hotstar: hotstar
+SonyLIV: sony liv
+ZEE5: zee five
+MX Player
+Gaana: gana
+JioSaavn: jio saavn
+Wynk Music
+ShareChat: share chat
+Dailyhunt: daily hunt
+Truecaller: true caller
+DigiLocker: digi locker
+UMANG
+Aarogya Setu
+CoWIN
+Zoho
+Zoho Mail
+Freshworks: fresh works
+Freshdesk: fresh desk
+BrowserStack: browser stack
+Chargebee: charge bee
+Byju's: by juice, byjus
+Unacademy: un academy
+PhysicsWallah: physics wallah
+Vedantu
+upGrad: up grad
+Practo
+1mg
+PharmEasy: pharm easy
+Urban Company
+Naukri: nokri
+Shaadi.com
+Magicbricks: magic bricks
+99acres: ninety nine acres
+JazzCash: jazz cash
+Easypaisa: easy paisa
+SadaPay: sada pay
+NayaPay: naya pay
+Raast
+Careem: karim
+inDrive
+Rozee.pk
+PakWheels: pak wheels
+Zameen.com: zameen dot com
+Sheba.xyz
+bdjobs: b d jobs
+Bikroy
+Avro Keyboard: avro
+Pathao Courier
+SSLCommerz: s s l commerz
+AamarPay: amar pay
+ShurjoPay
+Walton
+Amazon Prime
+SpaceX: space x
+Starlink: star link
+AMD: a m d
+Qualcomm
+Broadcom
+TSMC: t s m c
+IBM: i b m
+Lenovo
+Asus: a sus
+Acer
+Logitech
+Xiaomi: shao me, shiaomi
+Huawei: wah way
+OnePlus: one plus
+Realme
+Oppo
+Vivo
+Nothing Phone
+Sonos
+GoPro
+DJI
+Fujifilm
+Uber Technologies
+Y Combinator
+YC
+Sequoia Capital
+Andreessen Horowitz: a sixteen z
+a16z: a sixteen z
+Accenture
+Deloitte
+McKinsey
+PwC: p w c
+KPMG: k p m g
+JPMorgan: j p morgan
+Goldman Sachs
+HSBC: h s b c
+Standard Chartered
+Bank of America
+Wells Fargo
+American Express
+Mastercard: master card
+FedEx: fed ex
+DHL: d h l
+UPS
+Maersk
+Emirates
+Qatar Airways
+Biman Bangladesh Airlines
+US-Bangla Airlines
+Air India
+IndiGo
+SpiceJet
+H&M: h and m
+Wolfram Alpha
+Wikimedia
+Mozilla
+Automattic
+Atlassian
+Zoom Workplace
+Mattermost
+Rocket.Chat
+Beautiful.ai
+Slidebean
+Productboard
+Aha!
+FullStory
+LogRocket: log rocket
+Copy.ai: copy dot ai
+Grammarly: grammar lee
+LanguageTool
+DeepL: deep l
+ProWritingAid
+Hemingway Editor
+QuillBot: quill bot
+Wordtune: word tune
+Speechify
+Rabbit R1
+Ray-Ban Meta
+Meta Quest
+Quest 3
+Vision Pro
+LLM: l l m, el el em
+LLMs: l l ms, el el ems
+RAGs
+embeddings: embedings, in beddings
+fine-tuning: fine tuning, fine toning
+fine-tune: fine tune
+fine-tuned: fine tuned
+LoRA: low ra
+QLoRA: q laura, queue laura, q lora
+RLHF: r l h f, are el h f
+tokenizer: token izer
+tokenization: token ization
+MCP server: m c p server
+agentic: agent ick, a gentic
+few-shot: few shot
+zero-shot: zero shot
+one-shot
+chain-of-thought
+CoT: c o t
+vector DB: vector d b
+GPU: g p u, gee pee you
+GPUs: g p us
+TPU: t p u
+TPUs: t p us
+quantization: quantisation
+quantized: quantised
+int8: int eight, in eight, int 8
+int4: int four, in four, int 4
+fp16: f p 16, f p sixteen
+fp32: f p 32, f p thirty two
+bf16: b f 16, b f sixteen
+GGUF: g g u f, gee guff, guf
+ONNX: on x, o n n x
+VAD: v a d
+ASR: a s r
+TTS: t t s
+STT: s t t
+MoE: m o e, mo e, mowe
+self-attention: self attention
+multi-head attention: multi head attention
+KV cache: k v cache
+jailbreak: jail break
+guardrails: guard rails
+evals: e vals
+eval: e val
+AGI: a g i
+NLP: n l p
+ML: m l, em el
+GenAI: gen ai, gen a i
+sub-agent: sub agent
+sub-agents: sub agents
+multi-agent: multi agent
+reranker: re ranker
+reranking: re ranking
+top-k: top k
+top-p: top p
+overfitting: over fitting
+underfitting: under fitting
+hyperparameters: hyper parameters
+hyperparameter: hyper parameter
+speaker diarization: speaker die rization
+diarization: die rization, dire ization
+speech-to-text: speech to text
+text-to-speech: text to speech
+voice-to-text: voice to text
+LLM-as-a-judge: llm as a judge, l l m as a judge
+API: a p i, ay pee eye
+APIs: a p is
+SDK: s d k
+SDKs: s d ks
+CLI: c l i
+CLIs: c l is
+JSONL: jason l, json l, j s o n l
+CSV: c s v
+TSV: t s v
+regex: reg ex, reg x
+regexes: reg exes
+SRE: s r e
+SaaS: s a a s
+PaaS: p a a s
+IaaS: i a a s, eye as
+PR: p r, pee are
+PRs: p rs, p r's
+repo: ree po, reepo
+repos: ree pos
+monorepo: mono repo, mono ree po
+localhost: local host
+npx: n p x
+async: a sync, ay sink
+await
+async/await: async await, a sync a wait
+enum: e num, ee num
+enums: e nums
+kebab-case: kebab case
+camelCase: camel case
+PascalCase: pascal case
+snake_case: snake case
+SCREAMING_SNAKE_CASE: screaming snake case
+CRUD: c r u d
+RESTful: rest ful
+RPC: r p c
+WebSockets: web sockets
+SSE: s s e
+SSR: s s r
+CDN: c d n
+TDD: t d d
+README
+changelog: change log
+.env: dot env, dot e n v
+.env file: dot env file
+package.json: package dot json, package jason
+tsconfig.json: t s config dot json, ts config jason
+tsconfig: t s config, ts config
+k8s: k eight s, kates, k 8 s
+sudo: sue do, sudu
+chmod: c h mod, change mod, ch mod
+chown: c h own
+grep: g rep
+awk: a w k
+stdout: std out
+stderr: std err
+stdin: std in
+SSH key: s s h key
+TLS: t l s
+HTTPS: h t t p s
+HTTP: h t t p
+TCP: t c p
+UDP: u d p
+IP address: i p address
+IPv4: i p v 4, i p v four
+IPv6: i p v 6, i p v six
+CORS: c o r s
+CSRF: c s r f, see surf
+XSS: x s s
+SQL injection: sequel injection
+RBAC: r back, r b a c
+ACL: a c l
+IAM: i a m
+CRON
+crontab: cron tab
+webhook: web hook
+webhooks: web hooks
+middleware: middle ware
+boilerplate: boiler plate
+linter: lint er
+JS: j s
+TS: t s
+TSX: t s x
+JSX: j s x
+ES modules: e s modules
+CommonJS: common j s, common js
+UIKit: u i kit
+AppKit: app kit
+useState
+useEffect
+useRef
+useMemo
+useCallback: use callback
+S3 bucket: s three bucket
+VPC: v p c
+VPN: v p n
+serverless: server less
+DNS: d n s
+DNS record: d n s record
+CNAME: c name
+TXT record: t x t record
+MX record: m x record
+URL: u r l
+URLs: u r ls
+URI: u r i
+UUID: u u i d, you you i d
+PDF: p d f
+PDFs: p d fs
+PNG: p n g
+JPEG: j peg, jay peg
+JPG: j p g
+SVG: s v g
+WebP: web p, web pee
+HEIC: h e i c, heek
+MP3: m p three, m p 3
+MP4: m p four, m p 4
+WAV: w a v
+FLAC: f l a c
+SSO: s s o
+2FA: two f a, 2 f a
+PII: p i i, pee eye eye
+GDPR: g d p r
+HIPAA: hip a
+RFC: r f c
+FAQ: f a q
+IIRC: i i r c
+TBD: t b d
+rebase: re base
+cherry-pick
+git stash: get stash
+git commit: get commit
+git push: get push
+git pull: get pull
+git rebase: get rebase
+worktree: work tree
+origin/main: origin main
+hotfix: hot fix
+rollback
+refactor: re factor
+refactoring: re factoring
+dedupe: dee dupe, d dupe
+deduplicate: de duplicate
+polyfill: poly fill
+bikeshedding: bike shedding
+HMR: h m r
+tree-shaking: tree shaking
+memoization: memo ization
+idempotent: idem potent, item potent
+idempotency: idem potency
+debounce: de bounce
+deadlock
+mutex: mute ex, mew tex
+goroutine: go routine
+goroutines: go routines
+coroutine: co routine
+O(n): o of n, big o of n
+O(1): o of one
+O(log n): o of log n
+Big O
+tuple: tupple
+struct: strukt
+nullable: null able
+NaN: n a n
+base64: base sixty four, base 64
+API key: a p i key
+API keys: a p i keys
+API token: a p i token
+URL params: u r l params
+e2e: e two e
+end-to-end
+CRUD app
+CRUD operations
+JSON Schema: jason schema
+schema: skima
+N+1: n plus one, n plus 1
+N+1 query: n plus one query
+UI: u i, you eye
+UX: u x
+UI/UX: u i u x, ui ux
+SCSS: s c s s
+Sass
+Tailwind
+a11y: a eleven y, a one one y, a 11 y
+i18n: i eighteen n, i 18 n, i one eight n
+l10n: l ten n, l 10 n
+aria-label: aria label
+WCAG: w c a g, wik ag
+virtual DOM
+shadow DOM
+div
+flexbox: flex box
+CSS grid: c s s grid
+z-index: z index, zed index
+px
+rem: r e m
+vh: v h
+vw: v w
+rgba: r g b a
+RGB: r g b
+HSL: h s l
+OKLCH: o k l c h, oak l c h
+breakpoint
+breakpoints: break points
+viewport: view port
+favicon: fav icon
+OG image: o g image
+SEO: s e o
+CTA: c t a
+CTAs: c t as
+A/B test: a b test, a slash b test
+A/B testing: a b testing
+CMS: c m s
+wireframe: wire frame
+wireframes: wire frames
+mockup
+mockups: mock ups
+127.0.0.1: one twenty seven dot zero dot zero dot one
+0.0.0.0: zero dot zero dot zero dot zero
+prod: prahd
+env vars: e n v vars
+env var: e n v var
+CLAUDE.md: claude md, claude dot m d, cloud md
+AGENTS.md: agents md, agents dot m d
+README.md: readme md, read me dot m d
+.md: dot m d
+.json: dot jason, dot json
+.yaml: dot yaml, dot yam l
+.zshrc: dot z s h r c, dot zsh rc
+Cargo.toml: cargo dot tom l, cargo toml
+CPU: c p u
+VRAM: v ram, vee ram
+SSD: s s d
+NVMe: n v m e
+SoC: s o c
+M1: m one, m 1
+ARM64: arm sixty four, arm 64
+x86: x eighty six, x 86
+Wi-Fi: wi fi, why fi
+WiFi: wi fi
+USB: u s b
+USB-C: u s b c, usb c
+VM: v m
+VMs: v ms
+semver: sem ver, semvar
+GitOps: git ops
+on-call
+postmortem: post mortem
+runbook: run book
+p95: p ninety five, p 95
+p99: p ninety nine, p 99
+API gateway: a p i gateway
+microservices: micro services
+microservice: micro service
+OKR: o k r, okay r
+OKRs: o k rs
+KPI: k p i
+KPIs: k p is
+MVP: m v p
+ARR: a r r
+B2B: b two b, b to b, b 2 b
+B2C: b two c, b to c, b 2 c
+D2C: d two c, d to c
+B2B2C: b two b two c
+P2P: p two p, p to p
+go-to-market: go to market
+YoY: y o y
+MoM: m o m
+QoQ: q o q
+WoW: w o w
+Q1: q one, q 1
+Q2: q two, q 2
+Q3: q three, q 3
+Q4: q four, q 4
+FY26: f y twenty six
+CEO: c e o
+CTO: c t o
+CFO: c f o
+CISO: c i s o, cisso
+VP: v p
+Series A
+pre-seed: pre seed
+product-market fit: product market fit
+PMF: p m f
+standup
+one-on-one
+1-on-1
+all-hands: all hands
+offsite: off site
+onboarding: on boarding
+offboarding: off boarding
+OCR: o c r
+SAML: sam l, s a m l
+OIDC: o i d c
+MFA: m f a
+OTP: o t p
+KYC: k y c
+FYI: f y i
+ASAP: a s a p, ay sap
+EOD: e o d
+WFH: w f h
+PTO: p t o
+TL;DR: t l d r, tldr, tl dr
+LGTM: l g t m
+WIP: w i p
+SKU: s k u
+ETL: e t l
+ORM: o r m
+GCS: g c s
+LTV: l t v
+CAC: c a c
+VC: v c
+CRM: c r m
+SOC 2: sock two, sock 2, soc two
+SHA-256: sha 256, sha two fifty six
+SaaS app: sass app
+bhai: bhaai, bhaee
+bhaiya
+bhabi: bhabhi
+apu: appu, apoo
+apa: aapa
+dada: dadah
+didi: didee
+boudi: bowdi
+bon: bhon
+acha: achha
+thik ache
+khub: khoob
+khub bhalo
+bhalo: valo
+bhalo achi
+ki obostha
+kemon acho
+kemon aso
+ki khobor
+dhonnobad: dhanyabad, dhonyobad
+accha: achha, achcha
+joss
+mama: maama
+mami: maami
+khala: khalamoni
+khalu: khaloo
+chacha: chachu
+chachi: chaachi
+dadi: daadi
+nani: naani
+ammu: ammoo
+abbu: abbo
+amma: ammah
+abba: abbah
+baba: babaa
+ma: maa
+beta: betaa
+beti: betee
+bachha: bacha, bachcha
+bou: bau
+bhai jaan: bhaijaan
+bhaijaan
+jaan
+yaar: yaaar
+dost: dosth
+haan: haa
+nahi: nahin, nai
+nahin
+theek hai
+thik hai
+chalo: chaloo
+chal: chaal
+jugaad: jugad, jugaar
+bas
+arre: arey
+arey
+ji
+ji haan
+matlab: matlub
+kya: kyaa
+kya hua
+kya baat hai
+kaise ho
+kaisa hai
+sab theek
+bilkul: bilkool
+zaroor: zarur
+shukriya: shukriyaa
+dhanyavaad: dhanyavad
+namaste: namastay
+namaskar: namaskaar
+pranam: pranaam
+kal: kaal
+aaj
+abhi: abhee
+abhi abhi
+jaldi: jaldee
+dhire dhire
+thoda: thora
+thoda sa
+bahut: bohot, bohut
+bahut accha
+bohot
+mast: mastt
+zabardast: zabardust
+badhiya: badia
+kamaal
+shabash: shabaash
+wah: waah
+waah
+hai na
+na
+haath
+batao: bataao
+chup
+pagal: pagol
+paagal
+bakwas: bakwaas
+faltu: faltoo
+bekar: bekaar
+tension nahi
+koi baat nahi
+chill maro
+timepass
+jhakaas: jhakas
+bindaas: bindas
+dhamaka: dhamaaka
+masala: masaala
+tamasha: tamaasha
+ghar: gher
+dil: deel
+dilli
+khushi: khushee
+pyaar: pyar
+mohabbat: muhabbat
+zindagi: zindagee
+dua: duaa, doa
+duas
+inshallah: inshaallah
+mashallah: mashaallah, masha'allah
+alhamdulillah: alhamdullilah, alhamdulilah
+subhanallah
+astaghfirullah: astagfirullah, astaghfurullah
+bismillah: bismillaah, bismilla
+jazakallah
+jazakallahu khairan
+barakallahu feek
+barakallah: baarakallah
+fisabilillah
+wallahi: wallahee, walahi
+allahu akbar
+allah hafiz
+khuda hafiz
+ameen
+salam
+salaam
+assalamu alaikum: assalamualaikum
+assalamualaikum
+wa alaikum assalam
+salam alaikum
+Eid: eed
+Eid Mubarak
+Eid ul-Adha
+chand raat
+Ramadan: ramzan, ramadhan
+Ramadan Mubarak
+Ramadan Kareem
+iftar: iftaar, ifthar
+suhoor: sehar
+sehri: sehry
+roza: roja, rozah
+rozas
+taraweeh: tarawih, taraveeh
+tarawih
+Jummah: jumuah, jumah
+Jummah Mubarak
+Zakat: zakaat, zakah
+fitra: fitrah, fitrana
+Sadaqah: sadaka, sadqa, sadaqa
+sadaqah jariyah
+Hajj: haj
+hajji
+Mecca: makkah
+Madinah
+Kaaba: kaba, kabah
+Quran: qur'an
+Hadith: hadees, hadis
+Sunnah: sunnat
+sunnat
+Sharia
+halal: halaal
+haram: haraam
+namaz: namaaz, namaj
+salah: salaah
+Fajr: fajar
+Zuhr: zohr, dhuhr
+Maghrib: magrib
+Isha: esha
+azan: adhan, azaan
+masjid: masjeed
+imam: emam
+madrasa: madrasha
+maulana: moulana, molana
+hafiz: hafez
+sheikh
+Allah
+Rasulullah
+Muhammad: mohammed
+jannah
+sabr: sabar
+shukr: shukar
+Diwali: divali, deepavali
+Deepavali
+Durga Puja
+Pohela Boishakh
+Subho Noboborsho
+Holi: holee
+Puja: pooja
+Saraswati Puja
+Lakshmi Puja
+Kali Puja
+Janmashtami: janmashtmi
+Rath Yatra: rathyatra
+Navratri: navaratri
+Dussehra: dusshera, dasara
+Vijaya Dashami
+Ganesh Chaturthi
+Raksha Bandhan
+rakhi: rakhee
+Onam: onum
+Baisakhi: vaisakhi
+Shivaratri: shivratri
+Ekushey: ekushe
+Ekushey February
+Pitha: peetha
+Shubho Noboborsho
+pandal: pandel
+dhunuchi
+dhaak
+aarti: aarathi
+prasad: prasadam
+mandir: mondir
+bhog: bhoag
+darshan: darshon
+shubho: subho
+biryani: briyani
+kacchi biryani
+tehari: tehri, tahari
+khichuri: khichdi, khichri
+polao
+roti: rooti
+naan
+paratha: porota, parotha
+porota
+luchi: loochi
+puri
+chapati
+dal
+bhorta: bhurta, vorta
+bhaji: bhajji
+bhuna: bhoona
+korma: kormah
+kebab
+tikka: tika
+tandoori: tandori
+haleem: halim
+nihari: nehari
+fuchka: phuchka, puchka
+chotpoti: chotpati, chhotpoti
+jhalmuri
+muri: moori
+singara: shingara
+samosa: somosa
+pakora: pakoda
+alu
+aloo bhorta
+begun: begoon
+shorshe ilish
+ilish
+hilsa
+maach
+bhat: bhaat
+maach bhat
+mishti: misti
+mishti doi
+doi: doy
+roshogolla: rasgulla, rosogolla
+rasgulla
+rasmalai: roshmalai
+gulab jamun
+jalebi: jilapi, jilebi
+sandesh: shondesh
+laddu: ladoo, laddoo
+barfi: burfi
+halwa: halua
+kheer: kheeer
+payesh: paesh
+firni: phirni
+lassi: lassee
+chai: chaay
+cha
+doodh chai
+doodh: dudh
+paan
+dhaba: dhabba
+chaat
+golgappa
+dosa: dosha
+idli
+sambar: sambhar
+chutney: chatni
+achar: achaar
+ghee: ghi
+paneer: panir
+masala chai
+taka: tk, taaka
+Tk
+paisa: poisha
+poisha
+rupee: rupya
+lakh
+lakhs
+crore: karor, kror
+bakshish: bakhshish
+dokan: dukan
+haat
+dam: daam
+daam
+CNG
+rickshaw
+gaari: gari
+chhutti: chutti, chuti
+desi: deshi, desee
+bidesh: bidesi
+probashi: probasi
+Bangladesh
+Bangla
+Bengali
+Banglish: benglish
+Dhaka
+Chittagong: chattogram, chittagang
+Chattogram
+Sylhet: sileth
+Urdu: oordu
+Hindi
+aunty
+Aunty ji
+saheb: sahab
+begum: begam
+guru: guroo
+pandit
+bhagwan: bhagban
+Rabindranath: robindronath
+Rabindra Sangeet
+Nazrul: nozrul
+Tagore
+Bollywood: bolywood
+adda
+bhalobasha: bhalobasa, valobasha
+ki korcho
+kothay: kothai
+kobe: kobay
+keno
+kemon: kemone
+ekdom: ekdum
+ekdum
+darun: daroon
+shundor: sundor, shundar
+pagol
+dhur dhur
+ore baba
+baap re
+baap re baap
+hay allah
+khamokha
+chinta nai
+chinta koro na
+kono problem nai
+dekha hobe
+pore dekha hobe
+jani na
+lagbe: lagbey
+dorkar: drkar
+Ramzan: ramzaan
+Muharram: moharram
+Shab-e-Barat
+Shihab: Shahab
+Tanvir: Tanbir
+Farhan
+Rahim: Raheem
+Karim
+Mahmud
+Arif
+Rafiq
+Mehedi: Mehadi
+Sabbir: Sabeer
+Shuvo: Shubo
+Rifat: Rifaat
+Tahmid: Tamid
+Nahid
+Rakib
+Rakibul
+Shakib
+Sakib
+Tamim
+Imran
+Jahid
+Zahid
+Masud
+Mamun
+Mizanur
+Rezaul
+Anisur
+Habib
+Hasan
+Hossain
+Hussain
+Kamal
+Jamal
+Jalal
+Nazmul
+Nasir
+Naeem
+Rubel
+Rony
+Rana
+Sohel
+Sohag
+Shamim
+Shawon
+Saiful
+Shafiq
+Shahin
+Shahriar
+Shakil
+Sharif
+Shanto
+Sumon
+Sajid
+Sajjad
+Tareq
+Tarek
+Tawhid
+Touhid
+Zubair
+Zia
+Ziaul
+Asif
+Ashik
+Ashraf
+Atiq
+Azizur
+Babu
+Bashir
+Belal
+Delwar
+Emon
+Enamul
+Fahim
+Fahad
+Faisal
+Faruk
+Fazle
+Firoz
+Foysal
+Hanif
+Harun
+Hasib
+Iftekhar
+Ikram
+Mahfuz
+Mahbub
+Mainul
+Mahin
+Moin
+Mojibur
+Monir
+Morshed
+Mostafa
+Motiur
+Mubin
+Mushfiq
+Mustafizur
+Nabil
+Nayeem
+Niaz
+Nurul
+Obaidul
+Parvez
+Rafi
+Rahat
+Rajib
+Rashed
+Rashid
+Raihan
+Rayhan
+Redwan
+Rubaiyat
+Sadman
+Safwan
+Sagor
+Sahin
+Sajib
+Sakhawat
+Salim
+Samir
+Sazzad
+Shadman
+Shahed
+Shahidul
+Shaheen
+Shaon
+Shohag
+Siam
+Sifat
+Tahsin
+Tajul
+Tanim
+Taufiq
+Tausif
+Titu
+Wasif
+Yasin
+Zakir
+Zobayer
+Zubayer
+Zunayed
+Anik
+Antor
+Apon
+Arafat
+Arman
+Asaduzzaman
+Ahsan
+Ariful
+Abir
+Adnan
+Afsar
+Akash
+Akib
+Alamin
+Amin
+Anwar
+Arefin
+Ariyan
+Ayman
+Azad
+Badhon
+Bappy
+Dipu
+Fuad
+Hridoy
+Imtiaz
+Irfan
+Jabir
+Jubayer
+Kabir
+Khaled
+Labib
+Maruf
+Masum
+Mohin
+Mukul
+Munna
+Nafis
+Naim
+Orko
+Piyal
+Rabiul
+Raju
+Rasel
+Sabit
+Sadik
+Sami
+Shourov
+Sourav
+Tahsan
+Tanzim
+Tonmoy
+Turjo
+Wahid
+Zawad
+Zihad
+Mohammad
+Mohammed
+Abdul
+Abdullah
+Ahmed
+Ahmad
+Ali
+Omar
+Umar
+Osman
+Hamid
+Humayun
+Mujib
+Mujibur
+Shamsul
+Shahidullah
+Alamgir
+Anowar
+Aminul
+Ashfaq
+Aslam
+Atikur
+Azim
+Badrul
+Bakhtiar
+Billal
+Dulal
+Fakhrul
+Farid
+Faridul
+Gulzar
+Hafizur
+Helal
+Jahangir
+Jashim
+Kader
+Kawsar
+Khairul
+Lutfur
+Mahabub
+Mahtab
+Masudur
+Matiur
+Minhaz
+Miraz
+Mithun
+Mizan
+Mobin
+Moinul
+Muktadir
+Munir
+Mushtaq
+Nadim
+Nahian
+Najmul
+Nasim
+Nawshad
+Noman
+Nayan
+Raiyan
+Rajon
+Rakin
+Rashedul
+Rasheed
+Ratul
+Rezwan
+Riad
+Riaz
+Rishad
+Rizvi
+Rubayet
+Rumi
+Sadat
+Saidur
+Sakif
+Samiul
+Sanaullah
+Sarwar
+Shafkat
+Shahadat
+Shahnewaz
+Shamsur
+Shariful
+Shihan
+Shoaib
+Shofiq
+Sohan
+Sumit
+Tahir
+Taher
+Taimur
+Tajwar
+Tamzid
+Tanvin
+Tarique
+Tasnim
+Tayeb
+Toufiq
+Towhid
+Ujjal
+Wahed
+Yeasin
+Zabir
+Zahin
+Zayed
+Zillur
+Zobair
+Nusrat: Nusrut
+Sadia
+Sumaiya
+Farzana
+Fatema
+Rokeya
+Rumana
+Rabeya
+Shabnam
+Shamima
+Shirin
+Sultana
+Sharmin
+Sabina
+Salma
+Sanjida
+Sabrina
+Tahmina
+Tamanna
+Taslima
+Tania
+Tithi
+Mahmuda
+Maliha
+Mahjabin
+Mariam
+Maksuda
+Moushumi
+Mim
+Mitu
+Munira
+Nadia
+Nafisa
+Nahar
+Naima
+Nasrin
+Nazia
+Nazneen
+Nilufar
+Nipa
+Nishat
+Nowshin
+Nupur
+Parveen
+Popy
+Rafa
+Rahima
+Rehana
+Reshma
+Rima
+Rina
+Rubina
+Ruma
+Runa
+Sadiya
+Sakila
+Samia
+Sanjana
+Sara
+Shafia
+Shahana
+Shahida
+Shaila
+Shapla
+Sharifa
+Sheuli
+Shila
+Sinthia
+Sonia
+Sraboni
+Sumi
+Sumona
+Suraiya
+Tabassum
+Tahia
+Tahsina
+Tanjila
+Tanzila
+Tashfia
+Tasfia
+Tasmia
+Wahida
+Zannat
+Zarin
+Zerin
+Jannat
+Jahanara
+Jesmin
+Jui
+Juthi
+Lamia
+Laboni
+Lima
+Lubna
+Lutfa
+Mahia
+Marufa
+Meherun
+Mehzabin
+Mou
+Moni
+Munia
+Aklima
+Afrin
+Afsana
+Anika
+Anisa
+Arifa
+Asma
+Bristy
+Bushra
+Dilruba
+Durdana
+Farhana
+Faria
+Fahmida
+Fariha
+Farjana
+Hafsa
+Halima
+Hasina
+Humayra
+Iffat
+Israt
+Jarin
+Joya
+Kaniz
+Khadija
+Mahzabin
+Nabila
+Nashita
+Nawrin
+Nuzhat
+Raisa
+Ritu
+Rubaiya
+Sabiha
+Sadiqa
+Sahana
+Sajeda
+Sakina
+Shanta
+Sharika
+Shathi
+Tahrima
+Taqwa
+Tasneem
+Tayeba
+Umme
+Wafa
+Zakia
+Zinnat
+Ashrafi
+Aleya
+Amena
+Anjuman
+Bilkis
+Champa
+Farida
+Ferdousi
+Fouzia
+Hosneara
+Jhorna
+Kulsum
+Lailun
+Mehnaz
+Minara
+Moriom
+Monira
+Nargis
+Nazma
+Nurjahan
+Papia
+Rahela
+Rashida
+Rezwana
+Roksana
+Rozina
+Sayeda
+Selina
+Shamsun
+Shahnaz
+Shewly
+Shuchi
+Sumaya
+Tahera
+Yasmin
+Zebunnesa
+Zubaida
+Ananya: Anunya
+Bijoy
+Biplab
+Dipak
+Dipankar
+Gopal
+Hari
+Kanai
+Kishore
+Krishna
+Liton
+Manik
+Nirmal
+Pranab
+Prodip
+Ratan
+Ripon
+Sajal
+Subrata
+Sudip
+Sujon
+Swapan
+Tapan
+Uttam
+Bidhan
+Biswajit
+Debasish
+Debabrata
+Gautam
+Haradhan
+Jayanta
+Kartik
+Madhab
+Mrinal
+Narayan
+Nikhil
+Pankaj
+Pijush
+Prosenjit
+Rabindra
+Ranjit
+Sanjib
+Shyamal
+Sukanta
+Tushar
+Bappa
+Dhruba
+Joydeb
+Shoumya
+Pritom
+Protik
+Prottoy
+Probal
+Shuvojit
+Anindya
+Avik
+Archi
+Disha
+Mithila
+Poushali
+Priyanka
+Rupa
+Shefali
+Sharmistha
+Swarna
+Tripti
+Urmila
+Mallika
+Lipi
+Kakoli
+Bonna
+Brishti
+Chaitali
+Dipa
+Gita
+Jharna
+Kajol
+Mamoni
+Moumita
+Nandini
+Piya
+Purnima
+Rupali
+Sathi
+Shikha
+Sima
+Sohini
+Suchitra
+Sumana
+Sunita
+Swapna
+Tuli
+Anindita
+Aparna
+Arpita
+Barsha
+Barnali
+Biman
+Bishwajit
+Gobinda
+Haripada
+Jagadish
+Jiban
+Kalyan
+Kamalesh
+Kanchan
+Mahadeb
+Mukti
+Nabendu
+Nitai
+Paresh
+Prabir
+Prasanta
+Pratap
+Rathindra
+Sadhan
+Sandip
+Shankar
+Shibu
+Shyam
+Sudhir
+Sukumar
+Tarun
+Tinku
+Vaskar
+Alok
+Amal
+Anup
+Ashim
+Asish
+Atanu
+Badal
+Bikash
+Bimal
+Chandan
+Dilip
+Dinesh
+Dwip
+Himel
+Indrajit
+Jitu
+Joydip
+Kaushik
+Nilay
+Palash
+Pinaki
+Pulak
+Rajat
+Sabuj
+Samaresh
+Shamol
+Shimul
+Soumen
+Subal
+Sujit
+Suman
+Swadesh
+Tanmoy
+Tapas
+Tirtha
+Utpal
+Babul
+Chinmoy
+Dhiman
+Dibakar
+Ujjwal
+Anirban
+Arnab
+Bappi
+Biswas
+Jyoti
+Mukut
+Nayon
+Rudro
+Sagar
+Shuvankar
+Shuvashis
+Somnath
+Soumik
+Abhinav: Avinav, Obhinob
+Aditya
+Priya
+Arjun
+Kavya
+Siddharth: Sidharth
+Lakshmi
+Harpreet: Harpreeth
+Rahul
+Rohit
+Amit
+Ankit
+Ankita
+Anil
+Anjali
+Ankur
+Arnav
+Aarav
+Aryan
+Ashish
+Ashok
+Avinash
+Ayush
+Deepak
+Deepika
+Dhruv
+Divya
+Gaurav
+Ganesh
+Girish
+Govind
+Harshad
+Harsha
+Hemant
+Himanshu
+Ishaan
+Ishita
+Jaya
+Jayesh
+Karan
+Karthik
+Kiran
+Kunal
+Kushal
+Madhav
+Mahesh
+Manish
+Manoj
+Meera
+Mohan
+Mukesh
+Naveen
+Neha
+Nitin
+Nisha
+Pooja
+Pradeep
+Prakash
+Pranav
+Prateek
+Preeti
+Rajesh
+Rajiv
+Rakesh
+Ramesh
+Ravi
+Riya
+Rohan
+Sachin
+Sanjay
+Sandeep
+Sangeeta
+Santosh
+Sarita
+Saurabh: Sourabh
+Shreya: Shriya
+Shruti
+Smita
+Sneha: Snayha
+Sonal
+Srinivas: Sreenivas
+Sunil
+Suresh
+Swati
+Tanvi
+Uday
+Varun
+Vijay
+Vikram
+Vikas
+Vinay
+Vishal
+Vivek
+Yash
+Yogesh
+Murugan
+Senthil
+Selvam
+Karthikeyan
+Venkatesh
+Subramanian
+Raghavan
+Meenakshi
+Lavanya
+Kalyani
+Gayathri
+Aishwarya: Ashwariya, Aiswarya
+Janani
+Revathi
+Saranya
+Vignesh
+Vijayalakshmi
+Arvind
+Balaji
+Ramya
+Sowmya
+Kamala
+Anbu
+Bharath
+Dhanush
+Elango
+Gokul
+Hariharan
+Ilango
+Jagan
+Kannan
+Kumaran
+Manikandan
+Muthu
+Nandhini
+Prabhu
+Rajan
+Saravanan
+Sathish
+Sundar
+Surya
+Thangaraj
+Vasanth
+Yamini
+Abirami
+Bhuvana
+Deepa
+Indira
+Kaviya
+Malathi
+Nithya
+Padma
+Pavithra
+Sangeetha
+Shanthi
+Sudha
+Uma
+Vaishnavi
+Valli
+Srikanth
+Sai
+Chaitanya
+Harika
+Venkat
+Ravindra
+Satish
+Sravani
+Bhavana
+Pavan
+Tejaswi
+Vamsi
+Nagarjuna
+Rajeshwari
+Anusha
+Bhaskar
+Charan
+Dhanunjay
+Gopi
+Hemanth
+Lokesh
+Mahidhar
+Naresh
+Pranith
+Raghu
+Rajendra
+Ramana
+Rohith
+Sashank
+Sravan
+Sudheer
+Sunitha
+Swathi
+Teja
+Vasu
+Vishnu
+Yamuna
+Keerthi
+Lalitha
+Madhavi
+Manasa
+Navya
+Padmaja
+Pravallika
+Rupesh
+Sireesha
+Soujanya
+Spandana
+Supriya
+Sushma
+Gurpreet
+Jaspreet
+Manpreet
+Simran
+Simranjeet
+Gurdeep
+Amandeep
+Harjit
+Balwinder
+Rajinder
+Jagdeep
+Navjot
+Kuldeep
+Sukhdev
+Parminder
+Gurmeet
+Tarsem
+Satnam
+Inderjeet
+Harleen
+Kiranjeet
+Amrit
+Amarjeet
+Arshdeep
+Baljit
+Charanjit
+Daljit
+Gagandeep
+Gurinder
+Gurvinder
+Harman
+Harmeet
+Hardeep
+Jasdeep
+Jaswinder
+Kamaljit
+Karamjit
+Lakhbir
+Mandeep
+Navdeep
+Pritpal
+Ramandeep
+Ravinder
+Sarabjit
+Sukhwinder
+Sukhpreet
+Taranjit
+Tejinder
+Yuvraj
+Jasleen
+Navneet
+Rupinder
+Rajvir
+Randeep
+Prabhjot
+Harnoor
+Omkar
+Swapnil
+Prathamesh
+Tejas
+Shivaji
+Sayali
+Pranali
+Rutuja
+Vaishali
+Amol
+Nilesh
+Pratik
+Mangesh
+Akshay
+Atharva
+Chinmay
+Gajanan
+Mayur
+Onkar
+Pranit
+Rushikesh
+Shubham
+Siddhesh
+Sushant
+Vedant
+Yogita
+Apurva
+Gauri
+Janhavi
+Kalpana
+Mrunal
+Neelam
+Pallavi
+Prajakta
+Rasika
+Sakshi
+Snehal
+Sonali
+Tejashri
+Vrushali
+Aniket
+Pushkar
+Suyash
+Jignesh: Jignash
+Hardik
+Bhavin
+Chirag
+Dhaval
+Mitesh
+Nirav
+Parth
+Ketan
+Hiral
+Krupa
+Urvi
+Kinjal
+Bhumi
+Dharmesh
+Jaydeep
+Kalpesh
+Kirit
+Mehul
+Nilam
+Rupal
+Tejal
+Vipul
+Yagnesh
+Hetal
+Foram
+Dhruvi
+Aarushi
+Jinal
+Anoop
+Arun
+Sreejith
+Jithin
+Rajeev
+Biju
+Anju
+Remya
+Sruthi
+Athira
+Nithin
+Akhil
+Midhun
+Aneesh
+Anand
+Gopakumar
+Jayakrishnan
+Manu
+Praveen
+Sajeev
+Sandhya
+Sreeja
+Sreenath
+Vineeth
+Aswathy
+Gopika
+Lekshmi
+Neethu
+Parvathy
+Sreelakshmi
+Anjana
+Manjunath
+Basavaraj
+Shivakumar
+Nagaraj
+Mallikarjun
+Raghavendra
+Srinath
+Vinayak
+Chetan
+Harish
+Jagadeesh
+Lakshman
+Prashanth
+Puneeth
+Rajashekar
+Shashank
+Sumanth
+Suhas
+Vinod
+Bhavya
+Chaitra
+Deepti
+Mamatha
+Nayana
+Rashmi
+Roopa
+Shwetha
+Spoorthi
+Vidya
+Saurav
+Subhasish
+Debjani
+Sudeshna
+Sayantan
+Abhijit
+Soumya
+Tanmay
+Rituparna
+Mahua
+Ipshita
+Sohom
+Ritwik
+Aritra
+Arindam
+Biswarup
+Dibyendu
+Indranil
+Koushik
+Partha
+Prasenjit
+Rajarshi
+Saikat
+Samrat
+Sandipan
+Shubhojit
+Sourabh
+Sudipta
+Supratik
+Swarnendu
+Tathagata
+Trisha
+Aditi
+Ahana
+Debarati
+Ishani
+Koel
+Madhumita
+Mitali
+Paromita
+Payel
+Rimjhim
+Ruchira
+Shreyasi
+Sutapa
+Tanushree
+Titas
+Abhishek: Abishek
+Aakash
+Akanksha
+Amrita
+Anshul
+Anushka
+Arti
+Ashwin
+Avni
+Bhavesh
+Charu
+Chetna
+Deepali
+Devika
+Dhiraj
+Eshan
+Falguni
+Gargi
+Hrithik: Rithik
+Ishwar
+Jatin
+Jhanvi
+Kajal
+Kanika
+Kartikeya
+Komal
+Kritika
+Lalit
+Madhuri
+Mansi
+Mayank
+Mihir
+Mohit
+Mridul
+Nainika
+Nakul
+Namrata
+Nandan
+Naman
+Navin
+Nidhi
+Niharika
+Nikita
+Nirmala
+Nishant
+Palak
+Parul
+Piyush
+Poonam
+Prachi
+Pramod
+Pranjal
+Prerna
+Pritam
+Radhika
+Raghav
+Rajni
+Ritika
+Rishabh
+Rishi
+Ritesh
+Rudra
+Sahil
+Samarth
+Sameer
+Sanchit
+Sanya
+Sarthak
+Shalini
+Shashi
+Shivam
+Shivani
+Shobha
+Shweta
+Siddhi
+Sudarshan
+Sumeet
+Sumitra
+Surbhi
+Tanishq
+Tanya
+Trilok
+Vaibhav
+Vandana
+Vani
+Vedika
+Vidhi
+Vimal
+Vineet
+Vrinda
+Yatin
+Zubin
+Rajnish
+Suhani
+Veena
+Vyom
+Aadhya
+Advait
+Anvi
+Ayaan
+Ira
+Kiaan
+Myra
+Reyansh
+Saanvi
+Shaurya
+Vihaan
+Vivaan
+Zara
+Ayesha
+Hamza
+Zainab
+Bilal
+Usman
+Fatima
+Hassan
+Zain
+Saad
+Talha
+Waqas
+Waqar
+Kamran
+Adeel
+Asad
+Aamir
+Amir
+Faizan
+Junaid
+Haris
+Hammad
+Iqbal
+Kashif
+Khurram
+Majid
+Mubashir
+Naveed
+Rizwan
+Sarmad
+Shahid
+Tariq
+Umair
+Wajid
+Yasir
+Zeeshan
+Zohaib
+Saqib
+Sohail
+Amna
+Anum
+Areeba
+Aliya
+Hira
+Iqra
+Mahnoor
+Maryam
+Mehwish
+Nimra
+Noor
+Rabia
+Sana
+Sidra
+Saima
+Sadaf
+Sehrish
+Shazia
+Tooba
+Uzma
+Zoya
+Laiba
+Eman
+Minahil
+Rida
+Fiza
+Hina
+Abid
+Abrar
+Adil
+Afzal
+Ahtisham
+Ajmal
+Akbar
+Akmal
+Aleem
+Anas
+Arslan
+Atif
+Awais
+Ayaz
+Azhar
+Babar
+Basit
+Danish
+Daniyal
+Ehsan
+Farooq
+Fawad
+Furqan
+Ghulam
+Haider
+Haroon
+Hashim
+Ihsan
+Ijaz
+Ikhlaq
+Irtaza
+Ismail
+Jawad
+Kamil
+Khalid
+Liaquat
+Luqman
+Mazhar
+Mudassir
+Mujahid
+Munawar
+Murtaza
+Mustafa
+Nadeem
+Nauman
+Nawaz
+Obaid
+Owais
+Qasim
+Rafay
+Raza
+Rehan
+Rehman
+Rohail
+Saeed
+Safdar
+Salman
+Sarfraz
+Shafqat
+Shahbaz
+Shahzad
+Sheraz
+Subhan
+Sufyan
+Suleman
+Taimoor
+Talal
+Tanveer
+Tayyab
+Wahab
+Waleed
+Wasim
+Yaqoob
+Zafar
+Zahoor
+Zaheer
+Zulfiqar
+Aiman
+Aleena
+Alina
+Almas
+Anam
+Aneeqa
+Aqsa
+Arooj
+Arsha
+Attiya
+Bakhtawar
+Beenish
+Faiza
+Farah
+Farwa
+Gulnaz
+Hadiqa
+Hajra
+Hania
+Hareem
+Huma
+Ifra
+Kinza
+Kulsoom
+Madiha
+Mahira
+Maira
+Mahrukh
+Mariyam
+Mashal
+Mehreen
+Mehak
+Memoona
+Mishal
+Mubeen
+Nabeela
+Nashit
+Natasha
+Nida
+Nighat
+Nosheen
+Quratulain
+Rafia
+Rubab
+Rukhsar
+Sabeen
+Sabahat
+Sahar
+Samina
+Sanam
+Sania
+Sarah
+Shaista
+Sharmeen
+Shumaila
+Sobia
+Sumbul
+Sundus
+Syeda
+Tabinda
+Tahira
+Tehmina
+Urooj
+Wajiha
+Yumna
+Zahra
+Zarnish
+Zehra
+Zubia
+Ayeza
+Alishba
+Hoor
+Mawra
+Mirha
+Minal
+Noreen
+Rimsha
+Sawera
+Zunaira
+Emre
+Mehmet
+Yusuf
+Ibrahim
+Murat
+Ahmet
+Ayse
+Fatma
+Elif
+Zeynep
+Siti
+Budi
+Agus
+Dewi
+Putri
+Amirul
+Reza
+Hossein
+Mahsa
+Parisa
+Kourosh
+Dariush
+Amina
+Fatou
+Mamadou
+Ousmane
+Abdi
+Hodan
+Ifrah
+Burak
+Cem
+Deniz
+Kerem
+Mert
+Onur
+Selim
+Serkan
+Tolga
+Umut
+Yagiz
+Aylin
+Beren
+Ceren
+Defne
+Ebru
+Esra
+Gizem
+Melek
+Merve
+Naz
+Selin
+Sevgi
+Tugba
+Azlan
+Faiz
+Haziq
+Hakim
+Hairul
+Iskandar
+Izzat
+Syafiq
+Syed
+Zulkifli
+Aisyah
+Hanis
+Liyana
+Nabilah
+Syafiqah
+Zulaikha
+Rizky
+Dian
+Eko
+Fajar
+Hendra
+Joko
+Sri
+Wahyu
+Yuni
+Mahdi
+Kazem
+Mohsen
+Nima
+Omid
+Payam
+Pouya
+Ramin
+Sasan
+Shahram
+Siavash
+Behnam
+Babak
+Arash
+Cyrus
+Farhad
+Farzad
+Hooman
+Kaveh
+Keyvan
+Mehrdad
+Navid
+Leila
+Mina
+Neda
+Niloufar
+Roya
+Shiva
+Somayeh
+Yasaman
+Amanullah
+Gul
+Hamidullah
+Jamshid
+Najibullah
+Rahmatullah
+Sayed
+Wahidullah
+Zalmai
+Abdirahman
+Abdullahi
+Farhia
+Nasra
+Sadiq
+Sahra
+Aminata
+Bakary
+Cheikh
+Fatoumata
+Idrissa
+Moussa
+Seydou
+Aliyu
+Musa
+Sani
+Umaru
+Aisha
+Hadiza
+Kemal
+Edin
+Emina
+Mirza
+Selma
+Alem
+Besnik
+Arben
+Dren
+Ardit
+Fatmir
+Liridon
+Valon
+Hussein
+Abdulrahman
+Saud
+Nasser
+Hamad
+Majed
+Walid
+Rami
+Ziad
+Zaid
+Layla
+Amira
+Noura
+Rania
+Hala
+Dina
+Lina
+Nour
+Huda
+Samira
+Souad
+Aya
+Malak
+Rawan
+Dalia
+Maha
+Abdel
+Bashar
+Fadi
+Firas
+Ghassan
+Hadi
+Hani
+Jamil
+Marwan
+Mazen
+Nizar
+Osama
+Rayan
+Wael
+Yasser
+Zakaria
+Abbas
+Badr
+Bassam
+Elias
+Fares
+Ghazi
+Hakeem
+Hazem
+Hisham
+Husam
+Imad
+Issa
+Jaber
+Kamel
+Lutfi
+Maher
+Mahmoud
+Mansour
+Mohannad
+Moataz
+Muneer
+Mutaz
+Naji
+Najib
+Nawaf
+Qais
+Raed
+Raji
+Ramzi
+Riyad
+Salem
+Shadi
+Suhail
+Thamer
+Tawfiq
+Turki
+Yahya
+Younes
+Yousef
+Zuhair
+Abeer
+Afaf
+Alaa
+Asmaa
+Basma
+Dania
+Duaa
+Fadwa
+Fatin
+Ghada
+Hanan
+Hanin
+Haya
+Hayat
+Ibtisam
+Inas
+Israa
+Jamila
+Joumana
+Khawla
+Lamis
+Latifa
+Majd
+Manal
+Marwa
+Mervat
+Mona
+Nada
+Nadine
+Najla
+Nawal
+Nisreen
+Nuha
+Rabab
+Rasha
+Rita
+Ruba
+Salwa
+Sawsan
+Sulafa
+Suha
+Tala
+Widad
+Yara
+Zeina
+Lujain
+Jood
+Razan
+Sondos
+Taima
+Caitlin
+Katelyn
+Kaitlyn
+Jon
+Zoe
+Sean
+Shawn
+Sian
+Geoffrey
+Jeffrey
+Stephen
+Steven
+Phillip
+Philip
+Brian
+Bryan
+Ryan
+Rhys
+Gareth
+Owen
+Ian
+Alastair
+Alasdair
+Andrea
+Hannah
+Hanna
+Sofia
+Sophia
+Sophie
+Isabel
+Isabelle
+Elisabeth
+Elizabeth
+Catherine
+Katherine
+Kathryn
+Jeanne
+Joanne
+Johanna
+Johan
+Jens
+Lars
+Soren
+Dmitri
+Dmitry
+Sergei
+Sergey
+Olga
+Pierre
+Jacques
+Francois
+Luc
+Giovanni
+Luca
+Matteo
+Marco
+Chiara
+Giulia
+Hans
+Klaus
+Jorge
+Jose
+Joao
+Joaquin
+Alejandro
+Santiago
+Lucia
+Mateo
+Piotr
+Krzysztof
+Agnieszka
+Katarzyna
+Wojciech
+Tomasz
+Chukwuemeka
+Oluwaseun
+Ngozi
+Adebayo
+Chidi
+Emeka
+Folake
+Tunde
+Kwame
+Kofi
+Chinedu
+Adaeze
+Amara
+Nneka
+Yetunde
+Olamide
+Ayodele
+Babatunde
+Ifeoma
+Uchenna
+Alexandre
+Aleksandr
+Alexis
+Alessandro
+Aron
+Adriana
+Aimee
+Alison
+Allison
+Alisha
+Ashleigh
+Beatrice
+Camila
+Karl
+Cecilia
+Celine
+Daniela
+Enrique
+Erik
+Erin
+Fabian
+Fernando
+Francesca
+Gabriella
+Gabrielle
+Gianna
+Greta
+Gustavo
+Helena
+Ingrid
+Isaiah
+Javier
+Jenna
+Jessie
+Jillian
+Juan
+Judith
+Katrina
+Kirsten
+Kristen
+Kristin
+Kristina
+Laurence
+Leonardo
+Lillian
+Lindsay
+Lorenzo
+Luis
+Madeleine
+Magdalena
+Mariana
+Marissa
+Maureen
+Meredith
+Miguel
+Mikhail
+Miriam
+Natalia
+Nathaniel
+Nicola
+Nicolas
+Paige
+Paula
+Paulo
+Randall
+Raphael
+Regina
+Renee
+Roxanne
+Sabine
+Sasha
+Sergio
+Simone
+Stefan
+Susanna
+Tamara
+Terrence
+Tobias
+Ulrich
+Valentina
+Igor
+Yuri
+Vladimir
+Nikolai
+Tatiana
+Svetlana
+Ekaterina
+Anastasia
+Astrid
+Freya
+Sigrid
+Henrik
+Anders
+Magnus
+Bjorn
+Gunnar
+Mats
+Jorgen
+Kasper
+Mads
+Rasmus
+Wolfgang
+Matthias
+Jurgen
+Heinrich
+Friedrich
+Gretchen
+Anja
+Katja
+Franziska
+Lukas
+Niklas
+Sven
+Bastian
+Giorgos
+Dimitris
+Nikos
+Kostas
+Eleni
+Katerina
+Vasilis
+Yannis
+Paolo
+Stefano
+Gianluca
+Federico
+Francesco
+Alessia
+Elisa
+Martina
+Silvia
+Rosario
+Mercedes
+Esperanza
+Itziar
+Xabier
+Iker
+Jordi
+Nuria
+Montserrat
+Merce
+Esteban
+Ignacio
+Mauricio
+Rocio
+Concepcion
+Guadalupe
+Tamika
+Latoya
+Deshawn
+Aaliyah
+Kareem
+Jamar
+Shanice
+Tanisha
+Marisol
+Soledad
+Dasha
+Galina
+Ludmila
+Tomas
+Jakub
+Ondrej
+Zuzana
+Istvan
+Laszlo
+Zoltan
+Attila
+Bence
+Csaba
+Siobhan: Shivawn, Shivon
+Niamh: Neev
+Saoirse: Sersha, Seersha
+Aoife: Eefah
+Ciaran
+Cian
+Oisin
+Eoin
+Padraig: Pawdrig
+Caoimhe: Keeva, Queeva
+Aisling
+Sinead
+Roisin
+Grainne
+Orla
+Mairead
+Deirdre
+Eimear
+Fionnuala
+Cillian
+Declan
+Donal
+Diarmuid
+Tadhg
+Seamus
+Colm
+Conor
+Cormac
+Fergal
+Fintan
+Lorcan
+Ronan
+Rory
+Ruairi
+Brendan
+Brigid
+Clodagh
+Dearbhla
+Eabha
+Fiadh
+Ailbhe
+Aine
+Una
+Maeve
+Meabh
+Nuala
+Oonagh
+Sorcha: Sirka
+Cathal
+Darragh
+Dermot
+Eamon
+Eoghan
+Finbar
+Kieran
+Liam
+Malachy
+Naoise
+Odhran
+Senan
+Aidan
+Blathnaid
+Cliodhna
+Dairine
+Emer
+Fionn
+Gearoid
+Mairin
+Caitriona
+Caoilfhionn
+Cara
+Ciara
+Deaglan
+Dara
+Daire
+Fiachra
+Gobnait
+Iarlaith
+Labhaoise
+Lasairfhiona
+Muireann
+Nessa
+Oran
+Orlaith
+Padhraic
+Piaras
+Proinsias
+Rian
+Riona
+Shane
+Sheena
+Tara
+Treasa
+Tiarnan
+Ultan
+Aodhan
+Aodh
+Bairbre
+Cahal
+Ceallach
+Eibhlin
+Eilis
+Eithne
+Feargal
+Fearghal
+Mairtin
+Micheal
+Nollaig
+Peadar
+Ruadhan
+Seoirse
+Sile
+Wei
+Chen
+Ming
+Jing
+Xin
+Yan
+Jun
+Yu
+Hao
+Jie
+Xiao
+Ying
+Mei
+Yi
+Zhi
+Kai
+Qing
+Yue
+Xiaoming
+Haruto
+Yuki
+Hiroshi
+Takashi
+Kenji
+Satoshi
+Akira
+Yuto
+Sakura
+Hana
+Aiko
+Keiko
+Yumi
+Naoki
+Kazuki
+Ryota
+Daiki
+Haruka
+Mika
+Miyu
+Hyun
+Jin
+Soo
+Eun
+Joon
+Jae
+Minh
+Linh
+Huy
+Thanh
+Anh
+Trang
+Hoa
+Xiaoyu
+Xiaohui
+Jianhua
+Jianguo
+Guoqiang
+Zhiqiang
+Mingyu
+Yifan
+Zihan
+Yuxuan
+Haoran
+Ziyi
+Meiling
+Lihua
+Xiuying
+Weiwei
+Yong
+Zhen
+Zhou
+Peng
+Qiang
+Chun
+Rui
+Xiang
+Yun
+Xuan
+Ning
+Jia
+Tian
+Zhang
+Feng
+Shu
+Yao
+Hiro
+Kenta
+Shota
+Ren
+Riku
+Hinata
+Yui
+Rin
+Mio
+Emi
+Misaki
+Ayumi
+Ayaka
+Chihiro
+Haruki
+Hayato
+Hideo
+Isamu
+Jiro
+Kaito
+Koji
+Makoto
+Masaru
+Noboru
+Ryo
+Shinji
+Tomoko
+Toshi
+Yasuo
+Yoko
+Yoshi
+Min-jun
+Seo-yeon
+Ji-woo
+Ji-hoon
+Ji-yeon
+Hyun-woo
+Min-ji
+Soo-jin
+Eun-ji
+Seung
+Tae
+Ha-eun
+Do-yoon
+Joo-won
+Chul
+Hyo
+Kwang
+Myung
+Nam
+Duc
+Khoa
+Phuong
+Quang
+Tuan
+Thao
+Viet
+Vy
+Hieu
+Kim
+Hanh
+Bao
+Ngoc
+Thu
+Giang
+Hien
+Phuc
+Tien
+Dat
+Khanh
+Nhi
+Trinh
+Somchai
+Sunisa
+Nattapong
+Siriporn
+Arthit
+Pimchanok
+Kanya
+Anong
+Jirayu
+Lalita
+Rizal
+Maricel
+Jocelyn
+Rowena
+Jun-ho
+Seo-jun
+Ye-jin

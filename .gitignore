@@ -1,0 +1,10 @@
+/target/
+/models/
+# people's voices: never committed
+/recordings/
+.DS_Store
+.claude/
+/datasets/
+/data-src/
+/.night/
+/dist/

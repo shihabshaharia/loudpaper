@@ -1,0 +1,15 @@
+আজকে অফিসে অনেক কাজ ছিল, তাই বাসায় ফিরতে দেরি হয়ে গেল।
+আম্মু বলেছে রাতে ভাত আর মাছের তরকারি রান্না করবে।
+কালকে সকাল দশটায় আমাদের একটা মিটিং আছে, ভুলে যেও না।
+ঢাকার জ্যামে আজকে দুই ঘণ্টা আটকে ছিলাম।
+তুমি কি আমাকে ফাইলটা আবার পাঠাতে পারবে?
+ভাই, meeting টা কি postpone হয়ে গেছে?
+আমি laptop টা charge দিয়ে আসছি, five minutes লাগবে।
+Aditya কে বলো যে deploy টা আজকে রাতে করব।
+This feature is almost done, শুধু একটা bug fix করা বাকি।
+Let's push the release to Friday, কারণ testing এখনো শেষ হয়নি।
+Claude দিয়ে code review করিয়ে নিও, তারপর merge করো।
+Okay bhai, আমি GitHub এ PR টা খুলে দিচ্ছি।
+I'll send the invoice tomorrow morning. আর টাকাটা পেলে আমাকে জানিও।
+मुझे कल सुबह जल्दी ऑफिस जाना है।
+Yaar, यह bug बहुत annoying है, let's fix it today.

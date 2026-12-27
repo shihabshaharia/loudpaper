@@ -1,0 +1,372 @@
+bhai | bangla | bhaai, bhaee
+bhaiya | bangla | bhaiyya
+bhabi | family | bhabhi, babi
+apu | bangla | appu, apoo
+apa | family | aapa
+dada | bangla | dadah
+didi | bangla | didee
+boudi | bangla | bowdi
+bon | family | bhon
+acha | bangla | achha
+thik ache | bangla | thik achhe, theek ache
+khub | bangla | khoob
+khub bhalo | bangla | khub valo
+bhalo | bangla | valo
+bhalo achi | bangla | valo achi
+ki obostha | bangla | ki obosta
+kemon acho | bangla | kemon achho
+kemon aso | bangla | kemon asho
+ki khobor | bangla | ki khabar
+dhonnobad | bangla | dhanyabad, dhonyobad
+accha | hindi-urdu | achha, achcha
+joss | bangla | jos
+mama | family | maama
+mami | family | maami
+khala | family | khalamoni
+khalu | family | khaloo
+chacha | family | chachu
+chachi | family | chaachi
+dadi | family | daadi
+nani | family | naani
+ammu | family | ammoo, amu
+abbu | family | abbo, abu
+amma | family | ammah
+abba | family | abbah
+baba | family | babaa
+ma | family | maa
+beta | family | betaa
+beti | family | betee
+bachha | family | bacha, bachcha
+bou | family | bau
+bhai jaan | hindi-urdu | bhaijaan, bhai jan
+bhaijaan | hindi-urdu |
+jaan | hindi-urdu | jan
+yaar | hindi-urdu | yar, yaaar
+dost | hindi-urdu | dosth
+haan | hindi-urdu | han, haa
+nahi | hindi-urdu | nahin, nai
+nahin | hindi-urdu |
+theek hai | hindi-urdu | thik hai, theek hay
+thik hai | hindi-urdu |
+chalo | hindi-urdu | chaloo
+chal | hindi-urdu | chaal
+jugaad | hindi-urdu | jugad, jugaar
+bas | hindi-urdu |
+arre | hindi-urdu | arey, are re
+arey | hindi-urdu |
+ji | hindi-urdu | jee
+ji haan | hindi-urdu | jee haan
+matlab | hindi-urdu | matlub
+kya | hindi-urdu | kyaa
+kya hua | hindi-urdu | kya hoa
+kya baat hai | hindi-urdu | kya bat hai
+kaise ho | hindi-urdu | kaisay ho
+kaisa hai | hindi-urdu | kaisa hay
+sab theek | hindi-urdu | sab thik
+bilkul | hindi-urdu | bilkool
+zaroor | hindi-urdu | zarur
+shukriya | hindi-urdu | shukria, shukriyaa
+dhanyavaad | hindi-urdu | dhanyavad
+namaste | hindi-urdu | namastay
+namaskar | hindi-urdu | namaskaar
+pranam | hindi-urdu | pranaam
+kal | hindi-urdu | kaal
+aaj | hindi-urdu |
+abhi | hindi-urdu | abhee
+abhi abhi | hindi-urdu | abhee abhee
+jaldi | hindi-urdu | jaldee
+dhire dhire | hindi-urdu | dheere dheere
+thoda | hindi-urdu | thora
+thoda sa | hindi-urdu | thora sa
+bahut | hindi-urdu | bohot, bohut
+bahut accha | hindi-urdu | bohot accha
+bohot | hindi-urdu |
+mast | hindi-urdu | mastt
+zabardast | hindi-urdu | zabardust
+badhiya | hindi-urdu | badia
+kamaal | hindi-urdu | kamal
+shabash | hindi-urdu | shabaash
+wah | hindi-urdu | waah
+waah | hindi-urdu |
+hai na | hindi-urdu | hain na
+na | hindi-urdu | naa
+haath | hindi-urdu | hath
+suno | hindi-urdu | sunoo
+batao | hindi-urdu | bataao
+chup | hindi-urdu | choop
+pagal | hindi-urdu | pagol
+paagal | hindi-urdu |
+bakwas | hindi-urdu | bakwaas
+faltu | hindi-urdu | faltoo
+bekar | hindi-urdu | bekaar
+tension nahi | hindi-urdu | tension nahin
+koi baat nahi | hindi-urdu | koi baat nahin
+chill maro | hindi-urdu | chill maaro
+timepass | other | time pass
+jhakaas | hindi-urdu | jhakas
+bindaas | hindi-urdu | bindas
+dhamaka | hindi-urdu | dhamaaka
+masala | food | masaala
+tamasha | hindi-urdu | tamaasha
+ghar | hindi-urdu | gher
+dil | hindi-urdu | deel
+dilli | hindi-urdu | dilly
+khushi | hindi-urdu | khushee
+pyaar | hindi-urdu | pyar
+mohabbat | hindi-urdu | muhabbat
+zindagi | hindi-urdu | zindagee
+dua | islamic | duaa, doa
+duas | islamic |
+inshallah | islamic | insha allah, inshaallah, insha'allah
+mashallah | islamic | masha allah, mashaallah, masha'allah
+alhamdulillah | islamic | alhamdullilah, alhamdulilah, al hamdulillah
+subhanallah | islamic | subhan allah
+astaghfirullah | islamic | astagfirullah, astaghfurullah
+bismillah | islamic | bismillaah, bismilla
+jazakallah | islamic | jazak allah
+jazakallahu khairan | islamic | jazak allah khair, jazakallah khair
+barakallahu feek | islamic | barakallah feek
+barakallah | islamic | baarakallah
+fisabilillah | islamic | fi sabilillah
+wallahi | islamic | wallahee, walahi
+allahu akbar | islamic | allah hu akbar
+allah hafiz | islamic | allah hafez
+khuda hafiz | islamic | khuda hafez
+ameen | islamic | amin
+salam | islamic | salaam
+salaam | islamic |
+assalamu alaikum | islamic | assalamualaikum, assalamu alaykum, asalam alaikum
+assalamualaikum | islamic |
+wa alaikum assalam | islamic | walaikum assalam, wa alaykum salam
+salam alaikum | islamic | salam aleikum
+Eid | islamic | eed
+Eid Mubarak | islamic | eed mubarak
+Eid ul-Adha | islamic | eid ul adha, eid al adha
+chand raat | islamic | chaand raat
+Ramadan | islamic | ramzan, ramadhan
+Ramadan Mubarak | islamic | ramadan kareem
+Ramadan Kareem | islamic | ramzan kareem
+iftar | islamic | iftaar, ifthar
+suhoor | islamic | sehri, sehar, suhur
+sehri | islamic | sehry
+roza | islamic | roja, rozah
+rozas | islamic |
+taraweeh | islamic | tarawih, taraveeh
+tarawih | islamic |
+Jummah | islamic | jumma, jumuah, jumah
+Jummah Mubarak | islamic | jumma mubarak
+Zakat | islamic | zakaat, zakah
+fitra | islamic | fitrah, fitrana
+Sadaqah | islamic | sadaka, sadqa, sadaqa
+sadaqah jariyah | islamic | sadaqa jariya
+Hajj | islamic | haj
+hajji | islamic | haji
+Mecca | islamic | makkah
+Madinah | islamic | medina
+Kaaba | islamic | kaba, kabah
+Quran | islamic | koran, qur'an
+Hadith | islamic | hadees, hadis
+Sunnah | islamic | sunnat
+sunnat | islamic |
+Sharia | islamic | shariah, sharia'h
+halal | islamic | halaal
+haram | islamic | haraam
+namaz | islamic | namaaz, namaj
+salah | islamic | salat, salaah
+Fajr | islamic | fajar
+Zuhr | islamic | zohr, dhuhr
+Asr | islamic | asar
+Maghrib | islamic | magrib
+Isha | islamic | esha
+azan | islamic | adhan, azaan
+masjid | islamic | masjeed
+imam | islamic | emam
+madrasa | islamic | madrasah, madrasha
+maulana | islamic | moulana, molana
+hafiz | islamic | hafez
+sheikh | islamic | shaykh
+Allah | islamic |
+Rasulullah | islamic | rasul allah
+Muhammad | islamic | mohammad, mohammed
+jannah | islamic | janna
+sabr | islamic | sabar
+shukr | islamic | shukar
+Diwali | festival | divali, deepavali
+Deepavali | festival |
+Durga Puja | festival | durga pooja
+Pohela Boishakh | festival | pohela baisakh, pahela boishakh, pohela boisakh
+Subho Noboborsho | festival | shubho noboborsho, shuvo nababarsha
+Holi | festival | holee
+Puja | festival | pooja
+Saraswati Puja | festival | saraswati pooja
+Lakshmi Puja | festival | laxmi puja
+Kali Puja | festival | kali pooja
+Janmashtami | festival | janmashtmi
+Rath Yatra | festival | rathyatra
+Navratri | festival | navaratri
+Dussehra | festival | dusshera, dasara
+Vijaya Dashami | festival | bijoya dashami
+Ganesh Chaturthi | festival | ganesh chathurthi
+Raksha Bandhan | festival | rakhi bandhan
+rakhi | festival | rakhee
+Onam | festival | onum
+Baisakhi | festival | vaisakhi
+Shivaratri | festival | shivratri
+Ekushey | festival | ekushe
+Ekushey February | festival | ekushe february
+Pitha | food | peetha
+Shubho Noboborsho | festival |
+pandal | festival | pandel
+dhunuchi | festival | dhunuchi naach
+dhaak | festival | dhak
+aarti | festival | arati, aarathi
+prasad | festival | prasadam
+mandir | festival | mondir
+bhog | food | bhoag
+darshan | festival | darshon
+shubho | bangla | subho
+biryani | food | biriyani, biriani, briyani
+kacchi biryani | food | kacchi biriyani, kachchi biryani
+tehari | food | tehri, tahari
+khichuri | food | khichdi, khichri
+polao | food | pulao, pilau
+roti | food | rooti
+naan | food | nan
+paratha | food | porota, parotha
+porota | food |
+luchi | food | loochi
+puri | food | poori
+chapati | food | chapatti
+dal | food | daal, dhal
+bhorta | food | bhurta, vorta
+bhaji | food | bhajji
+bhuna | food | bhoona
+korma | food | kormah
+kebab | food | kabab
+tikka | food | tika
+tandoori | food | tandori
+haleem | food | halim
+nihari | food | nehari
+fuchka | food | phuchka, puchka
+chotpoti | food | chotpati, chhotpoti
+jhalmuri | food | jhal muri
+muri | food | moori
+singara | food | shingara
+samosa | food | somosa
+pakora | food | pakoda
+alu | food | aloo
+aloo bhorta | food | alu vorta
+begun | food | begoon
+shorshe ilish | food | sorshe ilish
+ilish | food | hilsa
+hilsa | food |
+maach | food | mach
+bhat | food | bhaat
+maach bhat | food | mach vat
+mishti | food | misti
+mishti doi | food | misti doi
+doi | food | doy
+roshogolla | food | rasgulla, rosogolla
+rasgulla | food |
+rasmalai | food | roshmalai
+gulab jamun | food | golap jamun
+jalebi | food | jilapi, jilebi
+sandesh | food | shondesh
+laddu | food | ladoo, laddoo
+barfi | food | burfi
+halwa | food | halua
+kheer | food | khir, kheeer
+payesh | food | paesh
+firni | food | phirni
+lassi | food | lassee
+chai | food | chaay, chay
+cha | food | chaa
+doodh chai | food | dudh cha
+doodh | food | dudh
+paan | food |
+dhaba | food | dhabba
+chaat | food |
+golgappa | food | gol gappa
+dosa | food | dosha
+idli | food | idly
+sambar | food | sambhar
+chutney | food | chatni
+achar | food | achaar
+ghee | food | ghi
+paneer | food | panir
+masala chai | food | masala cha
+taka | money | tk, taaka
+Tk | money |
+paisa | money | paise, poisha
+poisha | money |
+rupee | money | rupya
+lakh | money | lac, lakhs
+lakhs | money | lacs
+crore | money | karor, kror
+bakshish | money | baksheesh, bakhshish
+dokan | other | dukan
+haat | other |
+dam | money | daam
+daam | money |
+bkash | money | b kash, bikash
+Nagad | money | nagod
+Pathao | other | pathau
+Foodpanda | other | food panda
+CNG | other | c n g
+rickshaw | other | rikshaw, riksha
+gaari | other | gari
+chhutti | hindi-urdu | chutti, chuti
+desi | other | deshi, desee
+bidesh | bangla | bidesi
+probashi | bangla | probasi
+Bangladesh | other |
+Bangla | bangla | bengali
+Bengali | bangla |
+Banglish | bangla | benglish
+Dhaka | other | dacca
+Chittagong | other | chattogram, chittagang
+Chattogram | other |
+Sylhet | other | sileth
+Urdu | hindi-urdu | oordu
+Hindi | hindi-urdu |
+aunty | family | auntie
+Aunty ji | family | auntie ji
+saheb | hindi-urdu | sahab, sahib
+begum | hindi-urdu | begam
+guru | other | guroo
+pandit | festival |
+bhagwan | festival | bhagban
+Rabindranath | bangla | robindronath
+Rabindra Sangeet | bangla | robindro shongeet, rabindra sangit
+Nazrul | bangla | nozrul
+Tagore | bangla | thakur
+Bollywood | other | bolywood
+adda | bangla | adaa
+bhalobasha | bangla | bhalobasa, valobasha
+ki korcho | bangla | ki korso
+kothay | bangla | kothai
+kobe | bangla | kobay
+keno | bangla | kano
+kemon | bangla | kemone
+ekdom | bangla | ekdum
+ekdum | hindi-urdu |
+darun | bangla | daroon
+shundor | bangla | sundor, shundar
+pagol | bangla |
+dhur dhur | bangla |
+ore baba | bangla | ore baaba
+baap re | hindi-urdu | baap re baap
+baap re baap | hindi-urdu |
+hay allah | islamic | haye allah
+khamokha | hindi-urdu |
+chinta nai | bangla | chinta nei
+chinta koro na | bangla |
+kono problem nai | bangla | kono problem nei
+dekha hobe | bangla | dekha hobey
+pore dekha hobe | bangla |
+jani na | bangla | jaani na
+lagbe | bangla | lagbey
+dorkar | bangla | drkar
+Ramzan | islamic | ramzaan
+Muharram | islamic | moharram
+Shab-e-Barat | islamic | shab e barat

@@ -1,0 +1,37 @@
+Short phrases: one dictation each (hold the shortcut, say it, let go).
+Say them in this order, so each recording can be matched to its line.
+
+English
+ 1. undo
+ 2. send it
+ 3. new line
+ 4. yes
+ 5. no
+ 6. okay
+ 7. thanks
+ 8. delete that
+ 9. sounds good
+10. stop
+
+Bangla
+11. ঠিক আছে
+12. হ্যাঁ
+13. না
+14. আচ্ছা
+15. ধন্যবাদ
+16. পাঠাও
+17. কেমন আছো
+18. চলো
+19. বাদ দাও
+20. এক মিনিট
+
+Hindi
+21. theek hai
+22. haan
+23. nahi
+24. accha
+25. shukriya
+26. chalo
+27. ek minute
+28. kya hua
+

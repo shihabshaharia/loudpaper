@@ -1,0 +1,84 @@
+//! Short sounds for what the person can't always see: a dictation has begun, it's over, a meeting's summary is ready.
+//! Two soft kalimba notes up and down, and three up, made for Loudpaper with earshot, which leaves them free to use.
+
+use crate::settings;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sound {
+    /// The microphone is open: talk.
+    Start,
+    /// Heard, and being written.
+    Stop,
+    /// A meeting's summary is there to read.
+    Ready,
+}
+
+impl Sound {
+    fn wav(self) -> &'static [u8] {
+        match self {
+            Self::Start => include_bytes!("../sounds/start.wav"),
+            Self::Stop => include_bytes!("../sounds/stop.wav"),
+            Self::Ready => include_bytes!("../sounds/ready.wav"),
+        }
+    }
+}
+
+static HUSHED: AtomicBool = AtomicBool::new(false);
+
+/// No sounds while a meeting is being recorded: from the speakers they'd go into the call, and into its notes.
+pub fn hush(on: bool) {
+    HUSHED.store(on, Ordering::Relaxed);
+}
+
+/// Whether a meeting is being recorded, when nothing is played.
+pub fn hushed() -> bool {
+    HUSHED.load(Ordering::Relaxed)
+}
+
+/// Plays it, unless sounds are turned off in Settings. Returns at once.
+pub fn play(sound: Sound) {
+    if !HUSHED.load(Ordering::Relaxed) && settings::load().sounds {
+        system::play(sound.wav());
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod system {
+    use objc2::AllocAnyThread;
+    use objc2_app_kit::NSSound;
+    use objc2_foundation::NSData;
+
+    pub fn play(wav: &'static [u8]) {
+        // a new one each time, so one still ringing doesn't keep the next from playing; AppKit holds it until it ends
+        match NSSound::initWithData(NSSound::alloc(), &NSData::with_bytes(wav)) {
+            Some(sound) if sound.play() => {}
+            _ => eprintln!("sounds: couldn't play one"),
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+mod system {
+    // TODO(windows): PlaySoundW with SND_MEMORY | SND_ASYNC
+    pub fn play(_: &'static [u8]) {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_is_short_quiet_and_its_own() {
+        let all = [Sound::Start, Sound::Stop, Sound::Ready].map(Sound::wav);
+        for wav in all {
+            assert_eq!((&wav[..4], &wav[8..12]), (&b"RIFF"[..], &b"WAVE"[..]));
+            // 16-bit mono at 48 kHz
+            let seconds = wav.len() as f32 / 96_000.;
+            assert!((0.2..0.8).contains(&seconds), "{seconds} s");
+            let loudest = wav[44..].as_chunks::<2>().0.iter().map(|s| i16::from_le_bytes(*s).unsigned_abs()).max();
+            assert!((2_000..20_000).contains(&loudest.unwrap()), "{loudest:?}");
+        }
+        assert!(all[0] != all[1] && all[1] != all[2]);
+    }
+}
