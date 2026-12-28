@@ -226,7 +226,9 @@ def page(source, lang):
     others += f'<link rel="alternate" hreflang="x-default" href="{HOME}">\n'
     out = out.replace("</head>", others + '<script type="application/ld+json">' + json.dumps(faq, ensure_ascii=False) + "</script>\n</head>", 1)
     links = "".join(f'<a href="{address(l).replace(HOME, "/")}" lang="{l}" hreflang="{l}">{n}</a>' for l, n in NAMES.items() if l != lang)
-    out = out.replace("</footer>", links + f"<span>{COUNTED[lang]}</span></footer>", 1)
+    # the page's own footer is the last one: the demo's window has one too
+    body, end = out.rsplit("</footer>", 1)
+    out = body + links + f"<span>{COUNTED[lang]}</span></footer>" + end
     out = out.replace("</head>", COUNT + "</head>", 1)
     return re.sub(r'<meta name="claude:search"[^>]*>\n', "", out).replace('"logos/', '"/logos/').replace('href="icon.svg"', 'href="/icon.svg"')
 
