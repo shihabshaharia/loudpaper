@@ -1,0 +1,25 @@
+# Loudpaper
+
+> Loudpaper is a free, open-source Mac app for voice typing in Bangla (Bengali), Hindi and English, and for meeting notes without a bot in the call. Speech is turned into text on the Mac itself: no recording is sent anywhere.
+
+- Voice typing: hold Fn (or another key), talk, let go. The words are typed into the app the cursor is in. Fn and Space together is hands-free.
+- Bangla can be typed in Bangla letters or in English letters (Banglish). Hindi can be typed in Devanagari or in English letters (Hinglish). The choice can differ per app.
+- Meeting notes: works in Google Meet, Slack and WhatsApp by listening to the microphone and the Mac's own sound. Names come from Google Meet in Chrome or Arc, and from Slack. Elsewhere speakers are numbered.
+- Summaries and questions about meetings are optional: written on the Mac, or by Google Gemini with the person's own key.
+- AI apps (Claude, Codex, Cursor) can read the meeting notes through MCP, if the person turns it on.
+- Works offline once the speech models are downloaded: English 830 MB, Bangla 268 MB, Hindi 1.3 GB.
+- Price: free. Licence: AGPL v3. No account.
+
+## Limits
+
+- Needs a Mac with Apple silicon (M1 or newer) and macOS 26 or later. No Windows, iPhone or Intel version.
+- It is a beta. macOS asks for "Open Anyway" in System Settings the first time, because the app isn't registered with Apple.
+- No punctuation in Bangla or Hindi yet. Mixing languages inside one sentence is less reliable. Bijoy and Kruti Dev fonts aren't supported.
+
+## Links
+
+- [Download](https://github.com/shihabshaharia/loudpaper/releases): the installer and what's new
+- [Source code and full instructions](https://github.com/shihabshaharia/loudpaper)
+- [Report a problem](https://github.com/shihabshaharia/loudpaper/issues)
+- [Website in Bangla](https://loudpaper.oclasp.com/bn)
+- [Website in Hindi](https://loudpaper.oclasp.com/hi)
