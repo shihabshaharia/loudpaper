@@ -1,32 +1,115 @@
 <p align="center">
-  <img src="crates/app/icon/loudpaper/voice-to-face.gif" width="440" alt="The bars of a voice become the Loudpaper face">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/pictures/hero-phone-still.webp">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/hero-still.webp">
+    <source media="(max-width: 600px)" srcset="docs/pictures/hero-phone.webp">
+    <img src="docs/pictures/hero.webp" width="100%" alt="Loudpaper hears a sentence in Bangla, then Hindi, then English, while Fn is held down. Each one is typed into a message when the key is let go.">
+  </picture>
 </p>
 
-# Loudpaper: voice typing for Mac in Bangla, Hindi and English
+<h1 align="center">Loudpaper: free voice typing and meeting notes for Mac</h1>
 
-**Free, open-source dictation and meeting notes that run on your own Mac.** Hold a key, talk, and your words land
-wherever your cursor is. In calls, it writes down what each side says, without a bot joining. Your voice never leaves
-your Mac.
+<p align="center">
+  Hold a key, talk, and your words land wherever your cursor is, in <b>Bangla, Hindi or English</b>.<br>
+  In calls, it writes down what each side says, without a bot joining.<br>
+  Open source, and it runs on your own Mac: your voice never leaves it.
+</p>
 
-**[Download for Mac](https://github.com/shihabshaharia/loudpaper/releases)** · Apple silicon, macOS 26 or later · No account, no subscription
+<p align="center">
+  <a href="https://github.com/shihabshaharia/loudpaper/releases"><img src="docs/pictures/download.png" height="52" alt="Download for Mac"></a>
+  &nbsp;
+  <a href="https://github.com/shihabshaharia/loudpaper"><img src="docs/pictures/star.png" height="52" alt="Star Loudpaper on GitHub"></a>
+</p>
 
-![Loudpaper's Home: the next meeting with a Join button, and earlier meetings with one line of each summary](docs/pictures/home.png)
+<p align="center">
+  Apple silicon, macOS 26 or later. No account, no subscription.<br>
+  <b>This is a beta.</b> It has been used for real on one Mac so far, so expect rough edges.
+</p>
 
-**This is a beta.** It has been used for real on one Mac so far, so expect rough edges.
+<p align="center">
+  <a href="#meeting-notes-and-no-bot-in-the-call">Meetings</a> ·
+  <a href="#banglish-in-chats-bangla-in-documents">Languages</a> ·
+  <a href="#what-leaves-your-mac">Privacy</a> ·
+  <a href="#install-loudpaper-on-a-mac">Install</a> ·
+  <a href="#questions">Questions</a> ·
+  <a href="#বাংলা">বাংলা</a> ·
+  <a href="#हिन्दी">हिन्दी</a>
+</p>
 
-## What it does
+## Meeting notes, and no bot in the call
 
-- **Voice typing in any app.** Hold Fn, talk, let go. Fn+Space keeps going hands-free. You can pick the right ⌥ or ⌘
-  instead.
-- **Bangla voice typing.** In Bangla letters, or in English letters (Banglish), as in chats: "ami ekhon".
-- **Hindi voice typing.** In Hindi letters, or in English letters (Hinglish), as in chats: "lekin kal subah".
-- **Meeting notes without a bot.** What each side of a call said, live, with speakers told apart, in Google Meet, Slack,
-  WhatsApp and others. If your Mac restarts halfway through, it goes on in the same notes.
-- **Summaries and questions.** What was decided and who does what, and answers about any meeting. Optional: with your
-  own Gemini key (recommended, no download), or all on your Mac (3.3 GB more).
-- **Meeting notes for your AI apps.** Claude, Codex and Cursor can read them over MCP, if you turn that on.
+Loudpaper listens to your microphone and your Mac's own sound, in Google Meet, Slack, WhatsApp and others. You see who
+said what while you talk, then what was decided and who does what. Afterwards, ask it anything about the call. If your
+Mac restarts halfway through, it goes on in the same notes.
 
-![A meeting in Loudpaper: what was decided, who does what, and what's still open](docs/pictures/meeting.png)
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/pictures/call-phone-still.webp">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/call-still.webp">
+    <source media="(max-width: 600px)" srcset="docs/pictures/call-phone.webp">
+    <img src="docs/pictures/call.webp" width="100%" alt="One made-up call from start to finish: Loudpaper offers to take notes, writes down who said what, sums it up, and answers a question about it.">
+  </picture>
+</p>
+
+Summaries and answers are optional. They're written by Google with your own Gemini key (recommended, no download), or
+all on your Mac (3.3 GB more).
+
+## Banglish in chats, Bangla in documents
+
+Pick the letters for each app. Say the same thing in both, and each gets it the way you'd write it there. Hindi works
+the same way: Hindi letters, or Hinglish, as in "lekin kal subah".
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/pictures/letters-phone.webp">
+    <img src="docs/pictures/letters.webp" width="100%" alt="The same Bangla sentence, typed in English letters in a chat and in Bangla letters in a document.">
+  </picture>
+</p>
+
+## Long thought? Let go of the keys
+
+Press <kbd>Fn</kbd> and <kbd>Space</kbd>, and it keeps listening while you walk around. Press <kbd>Fn</kbd> again when
+you're done, and all of it is typed at once. You can hold the right <kbd>⌥</kbd> or <kbd>⌘</kbd> instead of Fn.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/pictures/handsfree-phone-still.webp">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/handsfree-still.webp">
+    <source media="(max-width: 600px)" srcset="docs/pictures/handsfree-phone.webp">
+    <img src="docs/pictures/handsfree.webp" width="100%" alt="Fn and Space are pressed, Loudpaper listens hands-free, and the whole thought is typed at the end.">
+  </picture>
+</p>
+
+## Your AI apps can read your meetings
+
+Claude, Codex and Cursor can read your notes over MCP. Connect one in a click, then ask it there: "What did I agree to do
+in my meetings this week?" It's off until you turn it on, and what an app reads goes to its maker.
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/pictures/apps-phone.webp">
+    <img src="docs/pictures/apps.webp" width="100%" alt="Claude is connected to Loudpaper. Codex and Cursor can be connected with one click.">
+  </picture>
+</p>
+
+## What the app looks like
+
+<p align="center">
+  <img src="docs/pictures/app-home.webp" width="100%" alt="Loudpaper's Home: the next meeting with a Join button, and earlier meetings with one line of each summary">
+</p>
+
+<p align="center">
+  <img src="docs/pictures/app-meeting.webp" width="100%" alt="A meeting in Loudpaper: what was decided, who does what, and what's still open">
+</p>
+
+## What leaves your Mac
+
+<table>
+  <tr><td><b>Your voice</b></td><td><b>Never.</b> No recording is sent anywhere.</td></tr>
+  <tr><td><b>What you type by voice</b></td><td><b>Never sent by Loudpaper.</b> It goes to the app your cursor is in.</td></tr>
+  <tr><td><b>Your meetings' words</b></td><td><b>Only if you choose.</b> Summaries can be written on your Mac, or by Google with your own Gemini key. AI apps read them only if you connect them.</td></tr>
+  <tr><td><b>Looking for a new version</b></td><td><b>Once a day.</b> It asks GitHub, and sends nothing you said or wrote. You can turn it off.</td></tr>
+</table>
 
 ## Install Loudpaper on a Mac
 
@@ -67,7 +150,9 @@ There's no punctuation in Hindi yet, and Kruti Dev isn't supported yet.
 Yes. Tick all the languages you speak, and each dictation is read in the one it sounds like. Mixing languages inside one
 sentence is less reliable.
 
-![Loudpaper's dictation settings: the key to hold, the microphone, and which letters Bangla and Hindi are typed in](docs/pictures/dictation.png)
+<p align="center">
+  <img src="docs/pictures/app-dictation.webp" width="100%" alt="Loudpaper's dictation settings: the key to hold, the microphone, and which letters Bangla and Hindi are typed in">
+</p>
 
 ### Does a bot join my meetings?
 
@@ -109,6 +194,14 @@ Meeting notes are plain text files on your Mac, in `~/Library/Application Suppor
 
 [Open an issue](https://github.com/shihabshaharia/loudpaper/issues). Anyone can read it, so leave out private parts of
 your meetings.
+
+## Like it? Give it a star
+
+Loudpaper is free, and there are no ads for it. Stars are how other people who speak Bangla and Hindi come across it.
+
+<p>
+  <a href="https://github.com/shihabshaharia/loudpaper"><img src="docs/pictures/star.png" height="52" alt="Star Loudpaper on GitHub"></a>
+</p>
 
 ## Building it, and the licence
 
