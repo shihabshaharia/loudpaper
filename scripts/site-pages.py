@@ -185,6 +185,12 @@ TEXT = [
  (">Source code</a>", ">সোর্স কোড</a>", ">सोर्स कोड</a>"), (">AGPL v3 licence</a>", ">AGPL v3 লাইসেন্স</a>", ">AGPL v3 लाइसेंस</a>"),
  (">Report a problem</a>", ">সমস্যা জানান</a>", ">समस्या बताएँ</a>"),
 ]
+# visits are counted by Vercel, without cookies; the page says so in its footer
+COUNT = '''<script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};</script>
+<script defer src="/_vercel/insights/script.js"></script>
+'''
+COUNTED = {"en": "This site counts visits, without cookies", "bn": "এই সাইট কুকি ছাড়াই ভিজিট গোনে",
+           "hi": "यह साइट बिना कुकी के विज़िट गिनती है"}
 FONT = {"bn": "Noto Serif Bengali", "hi": "Noto Serif Devanagari"}
 NAMES = {"en": "English", "bn": "বাংলা", "hi": "हिन्दी"}
 
@@ -220,7 +226,8 @@ def page(source, lang):
     others += f'<link rel="alternate" hreflang="x-default" href="{HOME}">\n'
     out = out.replace("</head>", others + '<script type="application/ld+json">' + json.dumps(faq, ensure_ascii=False) + "</script>\n</head>", 1)
     links = "".join(f'<a href="{address(l).replace(HOME, "/")}" lang="{l}" hreflang="{l}">{n}</a>' for l, n in NAMES.items() if l != lang)
-    out = out.replace("</footer>", links + "</footer>", 1)
+    out = out.replace("</footer>", links + f"<span>{COUNTED[lang]}</span></footer>", 1)
+    out = out.replace("</head>", COUNT + "</head>", 1)
     return re.sub(r'<meta name="claude:search"[^>]*>\n', "", out).replace('"logos/', '"/logos/').replace('href="icon.svg"', 'href="/icon.svg"')
 
 

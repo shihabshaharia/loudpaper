@@ -22,6 +22,10 @@
 </p>
 
 <p align="center">
+  <a href="https://loudpaper.oclasp.com"><b>Try it in your browser</b></a> · <a href="https://loudpaper.oclasp.com/bn">বাংলায়</a> · <a href="https://loudpaper.oclasp.com/hi">हिन्दी में</a>
+</p>
+
+<p align="center">
   Apple silicon, macOS 26 or later. No account, no subscription.<br>
   <b>This is a beta.</b> It has been used for real on one Mac so far, so expect rough edges.
 </p>
