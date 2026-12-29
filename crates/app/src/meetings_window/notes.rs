@@ -714,6 +714,7 @@ mod tests {
         assert_eq!(with_invited("# Sync\n\n<!-- 1:00 long -->\n", &[]), "# Sync\n\n<!-- 1:00 long -->\n");
     }
 
+    #[cfg(unix)]
     #[test]
     fn only_a_changed_meeting_is_read_again_and_links_are_not_followed() {
         let root = std::env::temp_dir().join(format!("loudpaper-list-again-{}", std::process::id()));

@@ -470,6 +470,7 @@ mod tests {
         assert_eq!(command(App::Claude, server), None);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_linked_settings_file_stays_linked_and_as_private_as_it_was() {
         use std::os::unix::fs::{PermissionsExt, symlink};
