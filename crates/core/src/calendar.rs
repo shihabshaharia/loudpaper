@@ -30,6 +30,22 @@ impl Event {
         self.start - now <= JOIN_BEFORE && now < self.end.max(self.start + 1)
     }
 
+    /// Where its call is held, by its link, as people call it.
+    pub fn place(&self) -> Option<&'static str> {
+        const PLACES: [(&str, &str); 6] = [
+            ("meet.google.com", "Google Meet"),
+            ("slack.com", "Slack"),
+            ("whatsapp.com", "WhatsApp"),
+            ("zoom.us", "Zoom"),
+            ("teams.microsoft.com", "Teams"),
+            ("teams.live.com", "Teams"),
+        ];
+        let link = self.link.as_ref()?.to_ascii_lowercase();
+        let host = link.split("://").nth(1)?.split(['/', '?', '#']).next()?;
+        let at = |place: &str| host == place || host.strip_suffix(place).is_some_and(|rest| rest.ends_with('.'));
+        PLACES.iter().find(|(place, _)| at(place)).map(|(_, name)| *name)
+    }
+
     /// Its call is held somewhere this call isn't: a WhatsApp call isn't the Google Meet one in the calendar. A browser
     /// may hold any of them.
     fn is_elsewhere(&self, call: CallApp) -> bool {
@@ -63,6 +79,22 @@ pub fn to_remind<'a>(events: &'a [Event], now: i64, before: i64, reminded: &[(St
         .filter(|e| e.start - before <= now && now < e.start + REMIND_LATE && now < e.end.max(e.start + 1))
         .filter(|e| !reminded.iter().any(|(title, start)| *title == e.title && *start == e.start))
         .min_by_key(|e| (e.start, e.end))
+}
+
+/// From how many minutes before a meeting, 15, it's counted down in the menu bar.
+const COUNT_FROM: i64 = 15;
+
+/// The next meeting to count down to, and what the menu bar says: "in 5 min", then "now" as it starts, for as long as
+/// its reminder shows. One with a call to join or with others invited: not lunch, nor a whole day.
+pub fn counting_down(events: &[Event], now: i64) -> Option<(&Event, String)> {
+    let event = events
+        .iter()
+        .filter(|e| (e.link.is_some() || !e.people.is_empty()) && e.end - e.start < DAY)
+        .filter(|e| e.start - now <= COUNT_FROM && now < e.start + REMIND_LATE && now < e.end.max(e.start + 1))
+        // one still to come before one that has begun; of two at once, one that can be joined
+        .min_by_key(|e| (e.start < now, (e.start - now).abs(), e.link.is_none()))?;
+    let left = event.start - now;
+    Some((event, if left > 0 { format!("in {left} min") } else { "now".into() }))
 }
 
 /// Notes started this many minutes before an event, 10, are taken in it.
@@ -152,6 +184,46 @@ fn is_call(link: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_next_meeting_is_counted_down_to() {
+        let event = |title: &str, start, end, link: Option<&str>, people: &[&str]| Event {
+            title: title.into(),
+            start,
+            end,
+            link: link.map(String::from),
+            people: people.iter().map(|name| name.to_string()).collect(),
+        };
+        let link = Some("https://meet.google.com/abc-defg-hij");
+        let events = [
+            event("Holiday", 0, DAY, link, &[]),
+            event("Lunch", 95, 130, None, &[]),
+            event("Review", 100, 130, link, &[]),
+            event("Prices", 110, 140, None, &["Dev Patel"]),
+        ];
+        let says = |now| counting_down(&events, now).map(|(event, says)| (event.title.clone(), says));
+        let is = |title: &str, words: &str| Some((title.to_string(), words.to_string()));
+        assert_eq!(says(84), None);
+        assert_eq!(says(85), is("Review", "in 15 min"));
+        assert_eq!(says(99), is("Review", "in 1 min"));
+        assert_eq!(says(100), is("Review", "now"));
+        assert_eq!(says(101), is("Prices", "in 9 min"));
+        assert_eq!(says(114), is("Prices", "now"));
+        assert_eq!(says(115), None);
+    }
+
+    #[test]
+    fn it_says_where_a_call_is_held() {
+        let place = |link: &str| {
+            let link = Some(link.to_string());
+            Event { title: "Call".into(), start: 0, end: 30, link, people: Vec::new() }.place()
+        };
+        assert_eq!(place("https://meet.google.com/abc-defg-hij?authuser=x"), Some("Google Meet"));
+        assert_eq!(place("https://us02web.zoom.us/j/123"), Some("Zoom"));
+        assert_eq!(place("https://app.slack.com/huddle/T1/C1"), Some("Slack"));
+        assert_eq!(place("https://notzoom.us/j/123"), None);
+        assert_eq!(place("https://example.com/?to=zoom.us"), None);
+    }
 
     fn event(title: &str, start: i64, end: i64) -> Event {
         Event { title: title.into(), start, end, link: None, people: Vec::new() }

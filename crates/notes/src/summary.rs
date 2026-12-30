@@ -582,6 +582,19 @@ fn steps_in(md: &str) -> Vec<&str> {
     md[last..].lines().filter(|line| OWNED_BY.is_match(line)).collect()
 }
 
+/// The next steps in a summary, as who and what: "You", "Send the deck, by Friday".
+pub fn next_steps(md: &str) -> Vec<(String, String)> {
+    let step = |line: &str| {
+        let owner = OWNED_BY.captures(line)?;
+        let what = line[owner.get(0)?.end()..].replace("**", "");
+        let what = what.trim().trim_end_matches('.');
+        let mut letters = what.chars();
+        let first = letters.next()?;
+        Some((owner[1].trim().to_string(), first.to_uppercase().chain(letters).collect()))
+    };
+    steps_in(md).into_iter().filter_map(step).collect()
+}
+
 /// The notes for one meeting. When the transcript fits the model's context it is read whole; otherwise each part is
 /// summarised first and the notes are written from the summaries, in order.
 pub fn summarize(engine: &mut dyn Engine, meeting: &Meeting) -> Result<String, Error> {
@@ -1104,6 +1117,17 @@ mod tests {
         }
         assert_eq!(steps("- **Riley:** send the deck"), format!("{notes}\n## Next steps\n- **Riley:** send the deck"));
         assert_eq!(steps_for_someone(notes, &lines), notes);
+    }
+
+    #[test]
+    fn next_steps_are_told_apart_by_who_does_them() {
+        let steps = next_steps(
+            "## Price\n- **Up:** a bit\n## Next steps\n- **You:** send the **deck**.\n- **Ana Ruiz:** new photos",
+        );
+        let step = |who: &str, what: &str| (who.to_string(), what.to_string());
+        assert_eq!(steps, [step("You", "Send the deck"), step("Ana Ruiz", "New photos")]);
+        assert_eq!(next_steps("## দাম\n- কম\n## পরবর্তী পদক্ষেপ\n- **আপনি:** কাল পাঠাবেন"), [step("আপনি", "কাল পাঠাবেন")]);
+        assert_eq!(next_steps("## Price\n- **You:** want it lower"), []);
     }
 
     #[test]

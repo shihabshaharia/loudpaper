@@ -112,14 +112,25 @@ in my meetings this week?" It's off until you turn it on, and what an app reads 
   <tr><td><b>Your voice</b></td><td><b>Never.</b> No recording is sent anywhere.</td></tr>
   <tr><td><b>What you type by voice</b></td><td><b>Never sent by Loudpaper.</b> It goes to the app your cursor is in.</td></tr>
   <tr><td><b>Your meetings' words</b></td><td><b>Only if you choose.</b> Summaries can be written on your Mac, or by Google with your own Gemini key. AI apps read them only if you connect them.</td></tr>
-  <tr><td><b>Looking for a new version</b></td><td><b>Once a day.</b> It asks GitHub, and sends nothing you said or wrote. You can turn it off.</td></tr>
+  <tr><td><b>Looking for a new version</b></td><td><b>Once a day.</b> It asks GitHub, which counts it, so we know about how many Macs use Loudpaper. Nothing about you is sent. You can turn it off.</td></tr>
 </table>
 
 ## Install Loudpaper on a Mac
 
 You need a Mac with Apple silicon (M1 or newer), **macOS 26 or later**, and about 4 GB free (8 GB with summaries).
 
-1. Download `Loudpaper-0.1.0.dmg` from the [Releases page](https://github.com/shihabshaharia/loudpaper/releases), open it, and drag Loudpaper into Applications.
+**The quick way:** open Terminal, paste this and press Return.
+
+```sh
+curl -fsSL https://loudpaper.oclasp.com/install.sh | sh
+```
+
+It downloads the newest Loudpaper, checks its signature, puts it in Applications and opens it. No password needed, and
+macOS doesn't stop it. [Read the script](site/install.sh) first if you like.
+
+**Or by hand:**
+
+1. Download `Loudpaper-0.1.1.dmg` from the [Releases page](https://github.com/shihabshaharia/loudpaper/releases), open it, and drag Loudpaper into Applications.
 2. Open Loudpaper from Applications. macOS says it can't check the app. Click **Done**.
 3. Open **System Settings > Privacy & Security**, scroll down, and click **Open Anyway** beside Loudpaper.
 4. Follow the setup. It asks which languages you speak, and downloads their speech models: 830 MB for English, 268 MB

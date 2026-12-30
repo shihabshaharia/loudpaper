@@ -5,7 +5,7 @@
 
 pub mod place;
 
-use crate::settings;
+use crate::{meetings_window::notes::When, settings};
 use std::{
     process::{Command, Stdio},
     sync::Mutex,
@@ -99,6 +99,7 @@ pub fn look(asked: bool) {
         {
             state.next = Some(SystemTime::now() + EVERY);
         }
+        count();
         say(news);
         if let News::New(version) = news
             && settings::load().updates_itself()
@@ -162,6 +163,29 @@ fn ask() -> Option<Version> {
         .output()
         .ok()?;
     out.status.success().then(|| newest(&String::from_utf8_lossy(&out.stdout))).flatten()
+}
+
+/// How many Macs Loudpaper is used on, about, without knowing whose: each fetches this small file of its own version once
+/// a day, along with looking for a new one, and GitHub counts how often a file is fetched. Nothing is sent but the
+/// asking, there's no number to know a Mac by, and it goes with "Look for new versions".
+fn count() {
+    let Some(today) = When::now().map(|now| format!("{}-{:02}-{:02}", now.year, now.month, now.day)) else { return };
+    let Some(counted) = settings::beside("Counted.txt") else { return };
+    // builds for development aren't anyone's
+    if cfg!(debug_assertions) || std::fs::read_to_string(&counted).is_ok_and(|day| day.trim() == today) {
+        return;
+    }
+    let file = format!("{VERSIONS}/download/v{}/daily-count.txt", env!("CARGO_PKG_VERSION"));
+    let fetched = Command::new("/usr/bin/curl")
+        .args(["--fail", "--location", "--silent", "--max-time", "20", "--max-filesize", "10000", "--proto", "=https"])
+        .arg(file)
+        .stdin(Stdio::null())
+        .output();
+    if fetched.is_ok_and(|out| out.status.success())
+        && let Err(error) = std::fs::write(&counted, today)
+    {
+        eprintln!("updates: {error}");
+    }
 }
 
 /// Whether to say on Home that `version` is out: not once they've said not now to it.

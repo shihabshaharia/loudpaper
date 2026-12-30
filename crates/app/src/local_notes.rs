@@ -45,6 +45,17 @@ fn with<T>(wait: bool, work: impl FnOnce(&mut Asking) -> Result<T, Error>) -> Re
     work(&mut Notes::new(&mut crate::gemini::start(wait)?)).map_err(|error| error.to_string())
 }
 
+/// Runs `work` with the model on this Mac even if Gemini writes the summaries, or says so if something else has it.
+pub fn on_this_mac<T>(work: impl FnOnce(&mut dyn Engine) -> Result<T, Error>) -> Result<T, String> {
+    with_model(false, |notes| work(&mut notes.engine))
+}
+
+/// Lets the model go now.
+#[cfg(test)]
+pub fn let_go() {
+    *LOADED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+}
+
 /// Runs `work` with the model on this Mac, starting it if it isn't running. Waits while another question or summary has it, or
 /// with `wait` false says it's busy instead.
 fn with_model<T>(wait: bool, work: impl FnOnce(&mut Notes) -> Result<T, Error>) -> Result<T, String> {

@@ -338,6 +338,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    #[cfg(unix)]
     #[test]
     fn links_are_not_followed_and_an_unreadable_meeting_leaves_the_rest() {
         use std::os::unix::fs::{PermissionsExt, symlink};

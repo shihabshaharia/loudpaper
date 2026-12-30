@@ -61,6 +61,8 @@ pub enum Hold {
     Cancel,
     /// Hands-free ended by pressing the key again: finish however short it was.
     Stop,
+    /// Hands-free ended with Return: finish, type it, and send it.
+    Send,
     /// Escape, which twice throws a dictation away.
     Escape,
 }
@@ -85,6 +87,8 @@ pub enum Key {
     /// The key itself went down, or came up.
     Talk(bool),
     Space,
+    /// Return on its own while listening hands-free, kept from the app in front.
+    Return,
     /// Any other ordinary key.
     Other,
     /// Shift, Control, Option or Command went down or came up.
@@ -104,6 +108,11 @@ impl HoldKey {
     /// One thing that happened, in the order it did, and when. `modifier`: whether one is down now.
     pub fn hear(&mut self, key: Key, modifier: bool, at: Millis) -> Option<Hold> {
         self.modifier = modifier;
+        if key == Key::Return {
+            // also when hands-free began without the key, by the wake word
+            self.state = if self.down { State::Ignored } else { State::Up };
+            return Some(Hold::Send);
+        }
         if let Key::Talk(down) = key {
             self.down = down;
         }
@@ -294,6 +303,26 @@ mod tests {
             holds.extend(key.wait(now));
         }
         holds
+    }
+
+    #[test]
+    fn return_ends_hands_free_and_sends() {
+        let mut key = HoldKey::default();
+        assert_eq!(key.hear(Key::Talk(true), false, 0), None);
+        assert_eq!(key.hear(Key::Space, false, 50), Some(Hold::Start));
+        assert_eq!(key.hear(Key::Talk(false), false, 200), None);
+        assert_eq!(key.hear(Key::Return, false, 5_000), Some(Hold::Send));
+        assert!(!key.is_hands_free() && key.is_up());
+        // the next press starts afresh
+        assert_eq!(key.hear(Key::Talk(true), false, 6_000), None);
+        assert_eq!(key.wait(6_200), Some(Hold::Start));
+        // with the key still down, nothing more until it comes up
+        let mut key = HoldKey::default();
+        key.hear(Key::Talk(true), false, 0);
+        key.hear(Key::Space, false, 50);
+        assert_eq!(key.hear(Key::Return, false, 900), Some(Hold::Send));
+        assert_eq!(key.wait(3_000), None);
+        assert_eq!(key.hear(Key::Talk(false), false, 3_100), None);
     }
 
     #[test]

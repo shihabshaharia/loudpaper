@@ -102,9 +102,134 @@ pub fn put(root: &Path, meeting: &Meeting, folder: Option<&str>) -> io::Result<s
     Ok(to)
 }
 
+/// Where a meeting could go, worked out from where others like it are.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Suggested {
+    Into(String),
+    /// A new folder of this name, for all of these.
+    New(String, Vec<std::path::PathBuf>),
+}
+
+/// What a meeting is called, for finding others of the same; None for a name that says nothing about it.
+pub fn called(meeting: &Meeting) -> Option<String> {
+    const SAY_NOTHING: [&str; 6] = ["meeting", "call", "untitled", "slack call", "whatsapp call", "google meet"];
+    let name = meeting.named()?.trim().to_lowercase();
+    (!name.is_empty() && !SAY_NOTHING.contains(&name.as_str())).then_some(name)
+}
+
+/// The others in it, by name, who spoke or were invited.
+fn with(meeting: &Meeting) -> Vec<String> {
+    let (spoke, _) = meeting.notes.others();
+    let mut all: Vec<_> =
+        spoke.into_iter().chain(meeting.notes.invited.iter().map(String::as_str)).map(str::to_lowercase).collect();
+    all.sort();
+    all.dedup();
+    all
+}
+
+/// The last meeting before one in the calendar: of its name, or else with just the same people.
+pub fn last_like<'a>(meetings: &'a [Meeting], title: &str, people: &[String]) -> Option<&'a Meeting> {
+    let title = title.trim().to_lowercase();
+    let mut people: Vec<_> = people.iter().map(|name| name.to_lowercase()).collect();
+    people.sort();
+    people.dedup();
+    let last = |all: &mut dyn Iterator<Item = &'a Meeting>| all.max_by_key(|meeting| meeting.at().minutes());
+    last(&mut meetings.iter().filter(|meeting| called(meeting).as_ref() == Some(&title)))
+        .or_else(|| last(&mut meetings.iter().filter(|meeting| !people.is_empty() && with(meeting) == people)))
+}
+
+/// For a meeting in no folder: the one the last of the same name went to, then a folder of that name, then the one that
+/// all with just the same people went to, two or more. If none has one yet, a new folder for those of its name.
+pub fn suggest(folders: &[Folder], meetings: &[Meeting], this: &Meeting) -> Option<Suggested> {
+    if this.folder.is_some() {
+        return None;
+    }
+    let others = || meetings.iter().filter(|other| other.path != this.path);
+    let name = called(this);
+    if let Some(name) = &name {
+        let same = others().filter(|other| called(other).as_ref() == Some(name) && other.folder.is_some());
+        if let Some(last) = same.max_by_key(|other| other.at().minutes()) {
+            return last.folder.clone().map(Suggested::Into);
+        }
+        if let Some(folder) = folders.iter().find(|folder| folder.name.to_lowercase() == *name) {
+            return Some(Suggested::Into(folder.name.clone()));
+        }
+    }
+    let people = with(this);
+    if !people.is_empty() {
+        let mut to = others().filter(|other| with(other) == people).filter_map(|other| other.folder.as_ref());
+        if let (Some(first), Some(second)) = (to.next(), to.next())
+            && first == second
+            && to.all(|folder| folder == first)
+        {
+            return Some(Suggested::Into(first.clone()));
+        }
+    }
+    let name = name?;
+    let mut all: Vec<_> =
+        others().filter(|other| called(other).as_ref() == Some(&name)).map(|other| other.path.clone()).collect();
+    if all.is_empty() {
+        return None;
+    }
+    all.push(this.path.clone());
+    Some(Suggested::New(clean(this.named()?)?, all))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_meeting_is_suggested_where_others_like_it_went() {
+        let root = scratch("suggest");
+        let mut day = 0;
+        let mut held = |folder: Option<&str>, title: &str, who: &[&str]| {
+            day += 1;
+            let dir = folder.map_or(root.clone(), |folder| root.join(folder));
+            fs::create_dir_all(&dir).unwrap();
+            let path = dir.join(format!("Meeting 2026-12-{day:02} 10.00.md"));
+            let said: String = who.iter().map(|who| format!("**{who}** · 0:03\nHi.\n\n")).collect();
+            fs::write(&path, format!("# {title}\n\n{said}")).unwrap();
+            Meeting::read(&path, folder.map(String::from))
+        };
+        let into = |folder: &str| Some(Suggested::Into(folder.into()));
+
+        // by name, whatever its capitals, where the last one went
+        let mut all = vec![held(Some("Old"), "Weekly catch-up", &["Riley Chen"])];
+        all.push(held(Some("Team"), "Weekly catch-up", &["Riley Chen"]));
+        let next = held(None, "weekly Catch-up", &["Ana Ruiz"]);
+        assert_eq!(suggest(&list(&root), &all, &next), into("Team"));
+        assert_eq!(suggest(&list(&root), &all, &all[0]), None, "it's in one");
+        // to a folder of its own name
+        assert_eq!(suggest(&list(&root), &[], &held(None, "team", &[])), into("Team"));
+        // by who was there: only with two before, all in the one folder
+        let mut all = vec![held(Some("Prices"), "Spring", &["Dev Patel", "Kim Park"])];
+        let next = held(None, "Autumn", &["Kim Park", "Dev Patel"]);
+        assert_eq!(suggest(&list(&root), &all, &next), None);
+        all.push(held(Some("Prices"), "Summer", &["Dev Patel", "Kim Park"]));
+        assert_eq!(suggest(&list(&root), &all, &next), into("Prices"));
+        assert_eq!(suggest(&list(&root), &all, &held(None, "Autumn", &["Kim Park"])), None);
+        assert_eq!(suggest(&list(&root), &all, &held(None, "Autumn", &["Speaker 1"])), None);
+        all.push(held(Some("Team"), "Winter", &["Dev Patel", "Kim Park"]));
+        assert_eq!(suggest(&list(&root), &all, &next), None);
+        // none of its name has one yet
+        let one = held(None, "Design review", &[]);
+        let two = held(None, "Design review", &[]);
+        let both = vec![one.path.clone(), two.path.clone()];
+        assert_eq!(suggest(&list(&root), &[one], &two), Some(Suggested::New("Design review".into(), both)));
+        // the last one before a meeting in the calendar
+        let last = |title: &str, who: &[&str]| {
+            let who: Vec<_> = who.iter().map(|name| name.to_string()).collect();
+            last_like(&all, title, &who).and_then(|meeting| meeting.named().map(String::from))
+        };
+        assert_eq!(last("spring ", &["Omar"]).as_deref(), Some("Spring"));
+        assert_eq!(last("Plans", &["Dev Patel", "Kim Park"]).as_deref(), Some("Winter"), "the newest with them");
+        assert_eq!((last("Plans", &["Dev Patel"]), last("Plans", &[])), (None, None));
+        // a name that says nothing
+        let calls = [held(Some("Team"), "Slack call", &[]), held(None, "Slack call", &[])];
+        assert_eq!(suggest(&list(&root), &calls, &calls[1]), None);
+        fs::remove_dir_all(&root).unwrap();
+    }
 
     fn scratch(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("loudpaper-folders-{name}-{}", std::process::id()));
