@@ -1817,7 +1817,7 @@ impl MeetingsWindow {
         self.menu = None;
         cx.notify();
         let Some(meeting) = self.shown() else { return };
-        if let Err(error) = std::process::Command::new("open").arg(&meeting.path).status() {
+        if let Err(error) = std::process::Command::new(crate::onboarding::OPENER).arg(&meeting.path).status() {
             eprintln!("meetings: {error}");
         }
     }

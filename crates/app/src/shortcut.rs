@@ -1,5 +1,5 @@
-//! The key that's held to talk: Fn on a Mac unless the right-hand ⌥ or ⌘ is chosen. Windows never sees Fn, so it has
-//! a normal shortcut until it gets its own.
+//! The key that's held to talk: Fn on a Mac unless the right-hand ⌥ or ⌘ is chosen. Windows never sees Fn: there it's
+//! the right Control, or the right Alt or F9.
 
 pub use system::{Shortcut, hands_free, listens_free, name, returns, sent, use_key};
 
@@ -511,67 +511,286 @@ mod system {
 
 #[cfg(not(target_os = "macos"))]
 mod system {
-    use global_hotkey::{
-        GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState,
-        hotkey::{Code, HotKey, Modifiers},
+    use std::{
+        sync::{
+            Mutex,
+            atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering},
+            mpsc,
+        },
+        time::Instant,
     };
     use voice_core::{
         Millis,
-        hold::{Hold, TalkKey},
+        hold::{Hold, HoldKey, Key, TalkKey},
+    };
+    use windows::Win32::{
+        Foundation::{LPARAM, LRESULT, WPARAM},
+        UI::{
+            Input::KeyboardAndMouse::{
+                GetAsyncKeyState, VK_ESCAPE, VK_F9, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_RCONTROL, VK_RETURN,
+                VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SPACE,
+            },
+            WindowsAndMessaging::{
+                CallNextHookEx, GetMessageW, KBDLLHOOKSTRUCT, MSG, SetWindowsHookExW, WH_KEYBOARD_LL, WM_KEYDOWN,
+                WM_SYSKEYDOWN,
+            },
+        },
     };
 
+    /// The key held to talk, by its place in [`TalkKey::ALL`].
+    static TALK: AtomicU8 = AtomicU8::new(0);
+    /// What was pressed since the app last looked, whether a modifier was down, and when. Never which key, other than
+    /// the talk key, Space, and Return while it listens hands-free.
+    static HEARD: Mutex<Vec<(Key, bool, Instant)>> = Mutex::new(Vec::new());
+    /// The ordinary key that's down, so its repeats aren't more presses.
+    static DOWN: AtomicU32 = AtomicU32::new(0);
+    /// Which of [`MODIFIERS`] are down.
+    static MODIFIERS_DOWN: AtomicU8 = AtomicU8::new(0);
+    static TALK_DOWN: AtomicBool = AtomicBool::new(false);
+    static SPACE_HELD: AtomicBool = AtomicBool::new(false);
+    static RETURN_HELD: AtomicBool = AtomicBool::new(false);
+    static FREE: AtomicBool = AtomicBool::new(false);
+    static RETURNS: AtomicU64 = AtomicU64::new(0);
+
+    const MODIFIERS: [u32; 8] = [
+        VK_LSHIFT.0 as u32,
+        VK_RSHIFT.0 as u32,
+        VK_LCONTROL.0 as u32,
+        VK_RCONTROL.0 as u32,
+        VK_LMENU.0 as u32,
+        VK_RMENU.0 as u32,
+        VK_LWIN.0 as u32,
+        VK_RWIN.0 as u32,
+    ];
+
+    pub fn use_key(key: TalkKey) {
+        let at = TalkKey::ALL.iter().position(|k| *k == key).unwrap_or(0);
+        if TALK.swap(at as u8, Ordering::Relaxed) != at as u8 {
+            eprintln!("hold to talk: {}", key.name());
+        }
+    }
+
+    fn talk() -> TalkKey {
+        TalkKey::ALL.get(usize::from(TALK.load(Ordering::Relaxed))).copied().unwrap_or_default()
+    }
+
     pub fn name() -> &'static str {
-        "Ctrl+Shift+Space"
+        talk().name()
     }
 
-    /// Only Ctrl+Shift+Space here, for now.
-    pub fn use_key(_key: TalkKey) {}
-
-    pub fn listens_free(_free: bool) {}
-
-    pub fn sent() {}
-
-    /// Return isn't heard here.
-    pub fn returns() -> u64 {
-        0
-    }
-    /// A quick tap of the shortcut already leaves it listening until the next one.
     pub fn hands_free() -> &'static str {
-        "a tap"
+        talk().hands_free()
     }
 
+    pub fn listens_free(free: bool) {
+        FREE.store(free, Ordering::Relaxed);
+    }
+
+    pub fn sent() {
+        RETURNS.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn returns() -> u64 {
+        RETURNS.load(Ordering::Relaxed)
+    }
+
+    /// The names are the Mac's: what each is here is what [`TalkKey::name`] says.
+    fn code_of(key: TalkKey) -> u32 {
+        u32::from(match key {
+            TalkKey::Fn => VK_RCONTROL.0,
+            TalkKey::RightOption => VK_RMENU.0,
+            TalkKey::RightCommand => VK_F9.0,
+        })
+    }
+
+    /// Whether a modifier other than the talk key is down.
+    fn other_modifier(talk: u32) -> bool {
+        let mut down = MODIFIERS_DOWN.load(Ordering::Relaxed);
+        for (n, code) in MODIFIERS.iter().enumerate() {
+            // where the right Alt is AltGr, Windows presses the left Control with it
+            if *code == talk || talk == u32::from(VK_RMENU.0) && *code == u32::from(VK_LCONTROL.0) {
+                down &= !(1 << n);
+            }
+        }
+        down != 0
+    }
+
+    /// What's done with a key: whether the app in front is kept from it.
+    fn heard(code: u32, down: bool) -> bool {
+        let talk = code_of(talk());
+        let place = MODIFIERS.iter().position(|modifier| *modifier == code);
+        if let Some(n) = place {
+            if down {
+                MODIFIERS_DOWN.fetch_or(1 << n, Ordering::Relaxed);
+            } else {
+                MODIFIERS_DOWN.fetch_and(!(1 << n), Ordering::Relaxed);
+            }
+        }
+        let modifier = other_modifier(talk);
+        let note = |key| {
+            if let Ok(mut heard) = HEARD.lock() {
+                heard.push((key, modifier, Instant::now()));
+            }
+        };
+        if code == talk {
+            TALK_DOWN.store(down, Ordering::Relaxed);
+            note(Key::Talk(down));
+            // a key that does something by itself doesn't, while it's the one to talk with
+            return place.is_none();
+        }
+        if place.is_some() {
+            note(Key::Modifier);
+            return false;
+        }
+        let (space, returned) = (code == u32::from(VK_SPACE.0), code == u32::from(VK_RETURN.0));
+        if down && DOWN.swap(code, Ordering::Relaxed) != code {
+            // Shift+Return and the like are the app's own, for a new line
+            let ends = returned && !modifier && FREE.swap(false, Ordering::Relaxed);
+            if returned {
+                RETURN_HELD.store(ends, Ordering::Relaxed);
+                if !ends {
+                    RETURNS.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+            note(match () {
+                () if ends => Key::Return,
+                () if space => Key::Space,
+                () => Key::Other,
+            });
+            if space {
+                SPACE_HELD.store(TALK_DOWN.load(Ordering::Relaxed) && !modifier, Ordering::Relaxed);
+            }
+        }
+        if !down {
+            let _ = DOWN.compare_exchange(code, 0, Ordering::Relaxed, Ordering::Relaxed);
+        }
+        space && SPACE_HELD.load(Ordering::Relaxed) || returned && RETURN_HELD.load(Ordering::Relaxed)
+    }
+
+    fn is_down(code: u32) -> bool {
+        // SAFETY: a plain value in and out
+        unsafe { GetAsyncKeyState(code as i32) < 0 }
+    }
+
+    /// Hears each key as it's pressed, in order. Every key waits for this, so it only notes what [`Key`] says.
+    unsafe extern "system" fn hear(code: i32, what: WPARAM, event: LPARAM) -> LRESULT {
+        if code >= 0 {
+            // SAFETY: with a code of 0 or more, Windows hands a key event that's valid for this call
+            let key = unsafe { &*(event.0 as *const KBDLLHOOKSTRUCT) };
+            let down = matches!(what.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
+            // the app's own paste: nobody pressed it
+            if key.dwExtraInfo != enigo::EVENT_MARKER as usize && heard(key.vkCode, down) {
+                return LRESULT(1);
+            }
+        }
+        // SAFETY: passed on as it came
+        unsafe { CallNextHookEx(None, code, what, event) }
+    }
+
+    /// Hears the keys on a thread of its own, which must never wait for the app.
+    fn hear_keys() -> Result<(), String> {
+        let (tell, told) = mpsc::channel();
+        let run = move || {
+            // SAFETY: the hook is a function of this program, and lives as long as this thread, which is as long as the app
+            unsafe {
+                let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hear), None, 0);
+                let _ = tell.send(hook.as_ref().map(|_| ()).map_err(ToString::to_string));
+                let mut message = MSG::default();
+                while hook.is_ok() && GetMessageW(&mut message, None, 0, 0).0 > 0 {}
+            }
+        };
+        std::thread::Builder::new().name("keys".into()).spawn(run).map_err(|error| error.to_string())?;
+        told.recv().map_err(|error| error.to_string())?
+    }
+
+    /// Hears every key, to hold one to talk. Windows needs no permission for it.
     pub struct Shortcut {
-        key: HotKey,
-        // stops working when dropped
-        _manager: GlobalHotKeyManager,
+        key: HoldKey,
+        escape_down: bool,
     }
 
     impl Shortcut {
         pub fn new() -> Result<Self, Box<dyn std::error::Error>> {
-            let manager = GlobalHotKeyManager::new()?;
-            let key = HotKey::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Space);
-            manager.register(key)?;
-            Ok(Self { key, _manager: manager })
+            hear_keys()?;
+            Ok(Self { key: HoldKey::default(), escape_down: false })
         }
 
-        pub fn events(&mut self, _now: Millis) -> Vec<Hold> {
-            GlobalHotKeyEvent::receiver()
-                .try_iter()
-                .filter(|event| event.id == self.key.id())
-                .map(|event| if event.state == HotKeyState::Pressed { Hold::Start } else { Hold::Finish })
-                .collect()
+        pub fn events(&mut self, now: Millis) -> Vec<Hold> {
+            let mut events: Vec<Hold> = Vec::new();
+            let heard = HEARD.lock().map(|mut heard| std::mem::take(&mut *heard)).unwrap_or_default();
+            for (key, modifier, at) in heard {
+                let at = now.saturating_sub(at.elapsed().as_millis() as Millis);
+                events.extend(self.key.hear(key, modifier, at));
+            }
+            // its coming up wasn't heard, as when the screen was locked or a program run by an administrator is in front
+            if self.key.is_down() && !is_down(code_of(talk())) && place_is_modifier() {
+                events.extend(self.key.hear(Key::Talk(false), false, now));
+            }
+            events.extend(self.key.wait(now));
+            let escape = is_down(u32::from(VK_ESCAPE.0));
+            if escape && !std::mem::replace(&mut self.escape_down, escape) {
+                events.push(Hold::Escape);
+            }
+            self.escape_down = escape;
+            events
         }
 
         pub fn pasted(&mut self, _now: Millis) {}
 
-        pub fn ended(&mut self) {}
+        pub fn ended(&mut self) {
+            self.key.ended();
+        }
 
         pub fn is_hands_free(&self) -> bool {
-            false
+            self.key.is_hands_free()
         }
 
         pub fn is_busy(&self) -> bool {
-            false
+            !self.key.is_up()
+        }
+    }
+
+    /// A key kept from the app in front isn't one Windows says is down.
+    fn place_is_modifier() -> bool {
+        MODIFIERS.contains(&code_of(talk()))
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn the_talk_key_space_and_return_are_heard_and_kept_back_as_they_should_be() {
+            let taken = || std::mem::take(&mut *HEARD.lock().unwrap()).into_iter().map(|(key, m, _)| (key, m));
+            assert!(!heard(u32::from(VK_RCONTROL.0), true), "Control is still Control for the app in front");
+            assert!(!heard(0x41, true));
+            assert!(!heard(0x41, true), "a repeat");
+            assert!(!heard(0x41, false));
+            assert!(!heard(u32::from(VK_RCONTROL.0), false));
+            assert!(taken().eq([(Key::Talk(true), false), (Key::Other, false), (Key::Talk(false), false)]));
+            heard(u32::from(VK_LSHIFT.0), true);
+            listens_free(true);
+            assert!(!heard(u32::from(VK_RETURN.0), true), "Shift+Return is a new line");
+            heard(u32::from(VK_RETURN.0), false);
+            heard(u32::from(VK_LSHIFT.0), false);
+            taken();
+            assert!(heard(u32::from(VK_RETURN.0), true));
+            assert!(heard(u32::from(VK_RETURN.0), false));
+            assert!(taken().eq([(Key::Return, false)]));
+            assert!(!heard(u32::from(VK_RETURN.0), true), "the next is the app's again");
+            heard(u32::from(VK_RETURN.0), false);
+            use_key(TalkKey::RightCommand);
+            assert!(heard(u32::from(VK_F9.0), true) && heard(u32::from(VK_F9.0), false), "F9 does nothing else");
+            use_key(TalkKey::RightOption);
+            taken();
+            // AltGr: the left Control comes with it
+            heard(u32::from(VK_LCONTROL.0), true);
+            heard(u32::from(VK_RMENU.0), true);
+            assert!(taken().eq([(Key::Modifier, false), (Key::Talk(true), false)]));
+            heard(u32::from(VK_RMENU.0), false);
+            heard(u32::from(VK_LCONTROL.0), false);
+            use_key(TalkKey::Fn);
+            taken();
         }
     }
 }

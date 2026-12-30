@@ -79,17 +79,37 @@ mod system {
 #[cfg(not(target_os = "macos"))]
 mod system {
     use super::State;
+    use std::{os::windows::process::CommandExt, process::Command};
 
-    // TODO(windows): the Run key in the registry
-    pub fn state() -> State {
-        State::Off
+    /// What the person's own programs that start with Windows are listed under.
+    const RUN: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+    const NAME: &str = "Loudpaper";
+    /// How it's opened then, with no window.
+    const QUIETLY: &str = "--at-login";
+    /// No black window for the program that's asked.
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    fn reg(args: &[&str]) -> bool {
+        let done = Command::new(r"C:\Windows\System32\reg.exe").args(args).creation_flags(CREATE_NO_WINDOW).output();
+        done.is_ok_and(|out| out.status.success())
     }
 
-    pub fn set(_on: bool) -> Result<(), String> {
-        Err("not built yet".into())
+    pub fn state() -> State {
+        if reg(&["query", RUN, "/v", NAME]) { State::On } else { State::Off }
+    }
+
+    pub fn set(on: bool) -> Result<(), String> {
+        let done = if on {
+            let program = std::env::current_exe().map_err(|error| error.to_string())?;
+            let opens = format!("\"{}\" {QUIETLY}", program.display());
+            reg(&["add", RUN, "/v", NAME, "/t", "REG_SZ", "/d", &opens, "/f"])
+        } else {
+            state() == State::Off || reg(&["delete", RUN, "/v", NAME, "/f"])
+        };
+        if done { Ok(()) } else { Err("Windows didn't change it".into()) }
     }
 
     pub fn opened_at_login() -> bool {
-        false
+        std::env::args().any(|arg| arg == QUIETLY)
     }
 }

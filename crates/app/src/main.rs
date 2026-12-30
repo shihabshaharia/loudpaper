@@ -1,5 +1,8 @@
 //! Menu bar app: hold the key, talk, let go, and the words go into the app in front.
 
+// no black window behind it
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod again;
 mod ai_apps;
 mod app_log;
@@ -2503,7 +2506,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let carried = onboarding::bundle().and_then(|_| settings::carry_over());
     // opened from Applications, Spotlight or the Dock: there's a window to see
-    let by_hand = std::env::args().len() == 1 && onboarding::bundle().is_some();
+    let by_hand = (std::env::args().len() == 1 || login_item::opened_at_login()) && onboarding::bundle().is_some();
     let demo = match args.next().as_deref() {
         Some("--demo") => {
             let path = args.next().ok_or("usage: loudpaper --demo FILE.wav")?;

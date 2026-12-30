@@ -42,7 +42,7 @@ pub fn now() -> i64 {
 /// Opens a call's link in the browser, or in the app it belongs to.
 pub fn join(link: &str) -> std::io::Result<()> {
     // TODO(windows): `open` is the Mac's
-    std::process::Command::new("open").arg(link).status().map(|_| ())
+    std::process::Command::new(crate::onboarding::OPENER).arg(link).status().map(|_| ())
 }
 
 #[cfg(target_os = "macos")]

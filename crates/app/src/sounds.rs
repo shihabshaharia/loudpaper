@@ -60,8 +60,18 @@ mod system {
 
 #[cfg(not(target_os = "macos"))]
 mod system {
-    // TODO(windows): PlaySoundW with SND_MEMORY | SND_ASYNC
-    pub fn play(_: &'static [u8]) {}
+    use windows::{
+        Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT},
+        core::PCWSTR,
+    };
+
+    pub fn play(wav: &'static [u8]) {
+        // SAFETY: with SND_MEMORY it's the sound itself, which is part of the program and so there until it has played
+        let played = unsafe { PlaySoundW(PCWSTR(wav.as_ptr().cast()), None, SND_MEMORY | SND_ASYNC | SND_NODEFAULT) };
+        if !played.as_bool() {
+            eprintln!("sounds: couldn't play one");
+        }
+    }
 }
 
 #[cfg(test)]

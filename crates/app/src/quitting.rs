@@ -43,7 +43,11 @@ pub fn open_again() {
     let Some(bundle) = crate::onboarding::bundle() else {
         return eprintln!("restart: not running from the app bundle");
     };
-    let again = std::process::Command::new("sh").args(["-c", "sleep 1; open \"$0\""]).arg(bundle).spawn();
+    let again = if cfg!(windows) {
+        std::process::Command::new(bundle.join("loudpaper.exe")).spawn()
+    } else {
+        std::process::Command::new("sh").args(["-c", "sleep 1; open \"$0\""]).arg(bundle).spawn()
+    };
     if let Err(error) = again {
         eprintln!("restart: {error}");
     }

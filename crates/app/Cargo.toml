@@ -35,5 +35,17 @@ raw-window-handle = "0.6"
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", default-features = false, features = ["font-kit", "runtime_shaders"] }
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
-global-hotkey = "0.11"
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", default-features = false }
+# the same as GPUI's own
+windows = { version = "0.62.2", features = [
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_System_Com",
+    "Win32_System_Console",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_System_SystemInformation",
+    "Win32_UI_Accessibility",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }

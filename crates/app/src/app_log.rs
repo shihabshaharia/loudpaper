@@ -26,11 +26,15 @@ pub fn file_name(path: &Path) -> String {
 /// Keeps what goes to stderr from here on, if it would be lost: run from a terminal, or with `open --stderr`, it goes
 /// where it was sent.
 pub fn keep() {
-    // TODO(windows): where a log goes there
-    if !cfg!(target_os = "macos") || !is_lost() {
+    if !is_lost() {
         return;
     }
-    let Some(file) = std::env::home_dir().map(|home| home.join("Library/Logs/Loudpaper/Loudpaper.log")) else { return };
+    let folder = if cfg!(target_os = "macos") {
+        std::env::home_dir().map(|home| home.join("Library/Logs"))
+    } else {
+        std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+    };
+    let Some(file) = folder.map(|folder| folder.join("Loudpaper").join("Loudpaper.log")) else { return };
     if start(&file).is_err() {
         return;
     }
@@ -72,10 +76,11 @@ fn is_lost() -> bool {
     null.rdev() == stderr.rdev() && null.ino() == stderr.ino()
 }
 
-/// Not kept there yet.
+/// Whether there's no console and nothing it was sent to, as when it's opened with a click.
 #[cfg(not(target_os = "macos"))]
 fn is_lost() -> bool {
-    false
+    use std::os::windows::io::AsRawHandle;
+    io::stderr().as_raw_handle().is_null()
 }
 
 /// Sends stderr to the end of `file`, after putting a long one aside.
@@ -88,7 +93,15 @@ fn start(file: &Path) -> io::Result<()> {
 
 #[cfg(not(target_os = "macos"))]
 fn start(file: &Path) -> io::Result<()> {
-    open(file).map(drop)
+    use std::os::windows::io::IntoRawHandle;
+    use windows::Win32::{
+        Foundation::HANDLE,
+        System::Console::{STD_ERROR_HANDLE, SetStdHandle},
+    };
+    // left open: it's where stderr goes for as long as the app runs
+    let log = HANDLE(open(file)?.into_raw_handle());
+    // SAFETY: an open file's own handle
+    unsafe { SetStdHandle(STD_ERROR_HANDLE, log) }.map_err(io::Error::other)
 }
 
 fn open(file: &Path) -> io::Result<File> {
@@ -107,7 +120,15 @@ fn before(file: &Path) -> PathBuf {
 
 /// The date and time, as this Mac has it.
 fn now() -> String {
+    #[cfg(not(target_os = "macos"))]
+    {
+        // SAFETY: takes nothing, and gives back plain numbers
+        let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+        format!("{}-{:02}-{:02} {:02}:{:02}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond)
+    }
+    #[cfg(target_os = "macos")]
     let out = std::process::Command::new("/bin/date").arg("+%Y-%m-%d %H:%M:%S").output();
+    #[cfg(target_os = "macos")]
     out.map_or_else(|_| "?".into(), |out| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 

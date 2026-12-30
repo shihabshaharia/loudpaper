@@ -360,7 +360,7 @@ impl Preferences {
     fn show_notes_folder(&mut self, cx: &mut Context<Self>) {
         let shown = meetings_window::folder().ok_or(std::io::ErrorKind::NotFound.into()).and_then(|folder| {
             std::fs::create_dir_all(&folder)?;
-            std::process::Command::new("open").arg(folder).status()
+            std::process::Command::new(crate::onboarding::OPENER).arg(folder).status()
         });
         self.problem = shown.err().map(|error| format!("Couldn’t open it: {error}"));
         cx.notify();

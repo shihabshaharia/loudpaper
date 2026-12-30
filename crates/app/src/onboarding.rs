@@ -1120,8 +1120,11 @@ impl Onboarding {
     }
 }
 
+/// Opens a file, a folder or an address with whatever it's for.
+pub const OPENER: &str = if cfg!(windows) { "explorer.exe" } else { "open" };
+
 pub fn open_settings(pane: &str) {
-    if let Err(error) = std::process::Command::new("open").arg(pane).status() {
+    if let Err(error) = std::process::Command::new(crate::onboarding::OPENER).arg(pane).status() {
         eprintln!("settings: {error}");
     }
 }
@@ -1271,6 +1274,10 @@ impl Render for Onboarding {
 /// The app this runs from. A bare binary has none.
 pub fn bundle() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
+    // there an app is a folder with its program in it
+    if cfg!(windows) {
+        return exe.parent().filter(|_| !cfg!(debug_assertions)).map(PathBuf::from);
+    }
     exe.ancestors().nth(3).filter(|path| path.extension().is_some_and(|e| e == "app")).map(PathBuf::from)
 }
 

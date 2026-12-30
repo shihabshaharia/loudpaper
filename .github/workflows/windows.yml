@@ -43,5 +43,22 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - run: cargo check -p voice-app --keep-going
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: windows-app-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: windows-app-
       - run: cargo build -p voice-app
+      - run: cargo test -p voice-app --no-fail-fast
+        continue-on-error: true
+      # what it looks like: each window, photographed on GitHub's own machine
+      - run: ./scripts/look-windows.ps1
+        if: success()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: looks
+          path: looks
+          retention-days: 5

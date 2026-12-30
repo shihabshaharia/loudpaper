@@ -651,34 +651,187 @@ mod system {
 
 #[cfg(not(target_os = "macos"))]
 mod system {
-    // TODO(windows): save and put back every format, as on the Mac
-    pub type Saved = ();
+    use std::{sync::mpsc, thread, time::Duration};
+    use windows::{
+        Win32::{
+            Foundation::{HANDLE, HGLOBAL},
+            System::{
+                Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize},
+                DataExchange::{
+                    CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData, GetClipboardSequenceNumber,
+                    IsClipboardFormatAvailable, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
+                },
+                Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock},
+            },
+            UI::Accessibility::{CUIAutomation, IUIAutomation},
+        },
+        core::w,
+    };
+
+    /// What was on the clipboard, in every form that's plain memory.
+    pub type Saved = Vec<(u32, Vec<u8>)>;
+
+    const CF_UNICODETEXT: u32 = 13;
+    /// Forms that aren't memory but something of Windows' own (CF_BITMAP, CF_METAFILEPICT, CF_PALETTE, CF_ENHMETAFILE,
+    /// and the ones their owner draws): a picture is there as CF_DIB too.
+    const NOT_MEMORY: [u32; 8] = [2, 3, 9, 14, 0x80, 0x82, 0x83, 0x8E];
+    /// More than this isn't copied to be put back.
+    const MOST: usize = 200_000_000;
+
+    /// The clipboard, open until dropped. Another program may have it for a moment.
+    struct Open;
+
+    impl Open {
+        fn new() -> Option<Self> {
+            for _ in 0..10 {
+                // SAFETY: closed again when this is dropped
+                if unsafe { OpenClipboard(None) }.is_ok() {
+                    return Some(Self);
+                }
+                thread::sleep(Duration::from_millis(10));
+            }
+            None
+        }
+    }
+
+    impl Drop for Open {
+        fn drop(&mut self) {
+            // SAFETY: it's open
+            let _ = unsafe { CloseClipboard() };
+        }
+    }
+
+    /// The mark password managers put on what no clipboard history may keep, and which must not be put back where they
+    /// had already cleared it. Loudpaper puts it on what it pastes.
+    fn private() -> u32 {
+        // SAFETY: a constant string
+        unsafe { RegisterClipboardFormatW(w!("ExcludeClipboardContentFromMonitorProcessing")) }
+    }
 
     pub fn save() -> Option<Saved> {
-        None
+        let _open = Open::new()?;
+        // SAFETY: the clipboard is open; its memory is only read, while it's locked
+        unsafe {
+            if IsClipboardFormatAvailable(private()).is_ok() {
+                return None;
+            }
+            let (mut saved, mut total, mut form) = (Saved::new(), 0, 0);
+            loop {
+                form = EnumClipboardFormats(form);
+                if form == 0 {
+                    return Some(saved);
+                }
+                if NOT_MEMORY.contains(&form) || (0x300..0x400).contains(&form) {
+                    continue;
+                }
+                let Ok(handle) = GetClipboardData(form) else { continue };
+                let memory = HGLOBAL(handle.0);
+                let (at, long) = (GlobalLock(memory), GlobalSize(memory));
+                if at.is_null() {
+                    continue;
+                }
+                total += long;
+                if total <= MOST {
+                    saved.push((form, std::slice::from_raw_parts(at.cast::<u8>(), long).to_vec()));
+                }
+                let _ = GlobalUnlock(memory);
+                if total > MOST {
+                    return None;
+                }
+            }
+        }
+    }
+
+    /// With the clipboard open and emptied.
+    fn put(form: u32, bytes: &[u8]) -> bool {
+        // SAFETY: memory of its own, as long as what's written to it; the clipboard owns it once it's taken
+        unsafe {
+            let Ok(memory) = GlobalAlloc(GMEM_MOVEABLE, bytes.len().max(1)) else { return false };
+            let at = GlobalLock(memory);
+            if at.is_null() {
+                return false;
+            }
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), at.cast::<u8>(), bytes.len());
+            let _ = GlobalUnlock(memory);
+            SetClipboardData(form, Some(HANDLE(memory.0))).is_ok()
+        }
     }
 
     pub fn put_on_clipboard(text: &str) -> Option<isize> {
-        arboard::Clipboard::new().and_then(|mut c| c.set_text(text)).ok().map(|()| 0)
+        let open = Open::new()?;
+        // SAFETY: the clipboard is open
+        unsafe { EmptyClipboard() }.ok()?;
+        // lines end the way Windows ends them
+        let text = text.replace("\r\n", "\n").replace('\n', "\r\n");
+        let bytes: Vec<u8> = text.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect();
+        let written = put(CF_UNICODETEXT, &bytes);
+        put(private(), &[0]);
+        drop(open);
+        // closing it counts as a change too
+        written.then(clipboard_changes)
     }
 
     pub fn clipboard_changes() -> isize {
-        0
+        // SAFETY: takes nothing
+        unsafe { GetClipboardSequenceNumber() as isize }
     }
 
-    pub fn restore(_saved: Saved) {}
+    pub fn restore(saved: Saved) {
+        let Some(_open) = Open::new() else { return };
+        // SAFETY: the clipboard is open
+        if unsafe { EmptyClipboard() }.is_ok() {
+            for (form, bytes) in &saved {
+                put(*form, bytes);
+            }
+        }
+    }
 
-    // TODO(windows): ask UI Automation whether the focused field is a password, as Yogurt's win.rs does
+    /// Whether the cursor is in a password field, as the app in front tells screen readers. One that doesn't answer in
+    /// time counts as not. On a thread of its own: asked from a window's own, it could wait for itself.
     pub fn secure_typing() -> bool {
-        false
+        let (tell, told) = mpsc::channel();
+        thread::spawn(move || {
+            // SAFETY: COM is started and ended on this thread, and what's made with it is gone before that
+            unsafe {
+                if CoInitializeEx(None, COINIT_MULTITHREADED).is_err() {
+                    return;
+                }
+                let password = CoCreateInstance::<_, IUIAutomation>(&CUIAutomation, None, CLSCTX_INPROC_SERVER)
+                    .and_then(|all| all.GetFocusedElement()?.CurrentIsPassword());
+                let _ = tell.send(password.is_ok_and(|password| password.as_bool()));
+                CoUninitialize();
+            }
+        });
+        told.recv_timeout(Duration::from_millis(300)).unwrap_or(false)
     }
 
+    /// Windows needs no permission for it.
     pub fn may_press_keys() -> bool {
         true
     }
 
     pub fn own_id() -> Option<String> {
         None
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn what_was_copied_comes_back_after_a_paste() {
+            let copied: Vec<u8> = "copied".encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect();
+            restore(vec![(CF_UNICODETEXT, copied.clone())]);
+            let before = save().expect("something to save");
+            let ours = put_on_clipboard("কথা\ntwo").expect("written");
+            assert_eq!(clipboard_changes(), ours);
+            assert_eq!(arboard::Clipboard::new().unwrap().get_text().unwrap(), "কথা\r\ntwo");
+            assert!(save().is_none(), "the dictation is marked, so a later save would skip it");
+            restore(before);
+            let after = save().expect("put back");
+            let text = after.iter().find(|(form, _)| *form == CF_UNICODETEXT).expect("text");
+            assert_eq!(text.1[..copied.len()], copied);
+        }
     }
 }
 

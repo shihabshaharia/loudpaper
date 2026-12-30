@@ -24,6 +24,9 @@ impl TalkKey {
     /// As it's shown: "Fn", "Right ⌥", "Right ⌘".
     pub fn name(self) -> &'static str {
         match self {
+            Self::Fn if cfg!(windows) => "Right Ctrl",
+            Self::RightOption if cfg!(windows) => "Right Alt",
+            Self::RightCommand if cfg!(windows) => "F9",
             Self::Fn => "Fn",
             Self::RightOption => "Right ⌥",
             Self::RightCommand => "Right ⌘",
@@ -33,6 +36,9 @@ impl TalkKey {
     /// With Space, which keeps listening after it comes up.
     pub fn hands_free(self) -> &'static str {
         match self {
+            Self::Fn if cfg!(windows) => "Right Ctrl+Space",
+            Self::RightOption if cfg!(windows) => "Right Alt+Space",
+            Self::RightCommand if cfg!(windows) => "F9+Space",
             Self::Fn => "Fn+Space",
             Self::RightOption => "Right ⌥+Space",
             Self::RightCommand => "Right ⌘+Space",
