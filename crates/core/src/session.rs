@@ -146,8 +146,6 @@ struct Take {
     replaced_at: Option<Millis>,
     /// It started in a password field, so it is never kept.
     secure: bool,
-    /// Ended with Return: sent once it's typed.
-    send: bool,
     text: String,
     /// When to stop waiting for it to be read: a helper that hangs mustn't leave the pill on "Finishing" for good.
     give_up_at: Option<Millis>,
@@ -288,7 +286,6 @@ impl Session {
             escape_at: None,
             replaced_at: None,
             secure: secure_field,
-            send: false,
             text: String::new(),
             give_up_at: None,
         });
@@ -309,15 +306,6 @@ impl Session {
     pub fn stop(&mut self) -> Vec<Effect> {
         self.holding = false;
         if self.is_listening() { self.finish() } else { Vec::new() }
-    }
-
-    /// Hands-free ended with Return: finish, and send it once it's typed. With no words in it, Return is pressed all the
-    /// same, as whatever they typed by hand is there to send.
-    pub fn send(&mut self) -> Vec<Effect> {
-        if let Some(take) = self.current.as_mut().filter(|take| !take.finishing) {
-            take.send = true;
-        }
-        self.stop()
     }
 
     /// 16 kHz mono samples from the microphone.
@@ -414,9 +402,6 @@ impl Session {
             }
             Err(_) => (String::new(), None),
         };
-        // a command they said comes first, and one overtaken by a newer dictation isn't sent by itself
-        let sends = self.current.as_ref().is_some_and(|take| take.id == id && take.send);
-        let then = then.or(sends.then_some(Command::Send));
         if is_current {
             if text.is_empty() && then.is_none() {
                 // said, so a take that types nothing doesn't look like one that went missing
@@ -672,25 +657,17 @@ mod tests {
     }
 
     #[test]
-    fn return_types_it_and_sends_it() {
+    fn its_only_sent_when_they_say_so() {
         let ends = |said: &str| {
             let mut s = session();
             s.press(0, false);
             s.audio(&seconds(2));
-            let (take, _) = read_take(&s.send()).expect("read");
+            let (take, _) = read_take(&s.stop()).expect("read");
             s.read_done(take, Ok(said.into()), 3_000)
         };
-        let sent = |text: &str, then| vec![Effect::Deliver { take: 0, text: text.into(), then: Some(then) }];
-        assert_eq!(ends("see you at five"), sent("see you at five", Command::Send));
-        // nothing said: what they typed by hand is sent
-        assert_eq!(ends(""), sent("", Command::Send));
-        assert_eq!(ends("Send it."), sent("", Command::Send));
-        // stopped with the key, it's only typed
-        let mut s = session();
-        s.press(0, false);
-        s.audio(&seconds(2));
-        let (take, _) = read_take(&s.stop()).expect("read");
-        let typed = s.read_done(take, Ok("see you".into()), 3_000);
+        let then = |then| vec![Effect::Deliver { take: 0, text: String::new(), then: Some(then) }];
+        assert_eq!(ends("Send it."), then(Command::Send));
+        let typed = ends("see you at five");
         assert!(matches!(&typed[..], [Effect::Deliver { then: None, .. }]), "{typed:?}");
     }
 
@@ -699,7 +676,7 @@ mod tests {
         let mut s = session();
         s.press(0, false);
         s.audio(&seconds(2));
-        let (take, _) = read_take(&s.send()).expect("read");
+        let (take, _) = read_take(&s.stop()).expect("read");
         let effects = s.read_done(take, Err(ReadError::Failed), 3_000);
         assert!(!effects.iter().any(|effect| matches!(effect, Effect::Deliver { .. })), "{effects:?}");
     }

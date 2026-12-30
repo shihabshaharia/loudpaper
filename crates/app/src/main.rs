@@ -1548,7 +1548,6 @@ impl VoiceApp {
                 Hold::Cancel if !self.session.is_listening() => self.session.release(now),
                 Hold::Cancel => self.session.cancel(),
                 Hold::Stop => self.session.stop(),
-                Hold::Send => self.session.send(),
                 Hold::Escape => self.session.escape(now),
             };
             self.run(effects, cx);

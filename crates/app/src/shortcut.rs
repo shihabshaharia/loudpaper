@@ -211,7 +211,7 @@ mod system {
     /// Return and the keypad's Enter.
     const RETURN_KEYS: [i64; 2] = [0x24, 0x4C];
 
-    /// Listening hands-free: Return ends it and sends, instead of going to the app in front.
+    /// Listening hands-free: Return ends it, instead of going to the app in front.
     static FREE: AtomicBool = AtomicBool::new(false);
     /// A Return was held back: its repeats and its coming up are too.
     static RETURN_HELD: AtomicBool = AtomicBool::new(false);

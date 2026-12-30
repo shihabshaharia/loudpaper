@@ -586,7 +586,7 @@ impl Preferences {
             }
             _ => row("Hold to talk", "Let go, and it types", choose),
         };
-        let again = format!("Same key, with Space. {} again stops, Return also sends", talk.name());
+        let again = format!("Same key, with Space. {} or Return stops", talk.name());
         let word = &self.saved.wake_word;
         let typed = div()
             .flex()
