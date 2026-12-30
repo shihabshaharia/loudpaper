@@ -958,7 +958,9 @@ mod typing_for_real {
     fn words_arrive_and_the_clipboard_comes_back() {
         let file = std::env::temp_dir().join("loudpaper-typed.txt");
         let _ = std::fs::remove_file(&file);
-        assert!(system::put_on_clipboard("copied before").is_some());
+        // as a person copies: what Loudpaper itself puts there is marked, and isn't kept
+        let copy = ["-NoProfile", "-Command", "Set-Clipboard 'copied before'"];
+        assert!(Command::new(POWERSHELL).args(copy).status().unwrap().success());
         let mut window = field(false, &file);
         let mut paster = Paster::default();
         let delivery = paster.type_into_front_app(WORDS);

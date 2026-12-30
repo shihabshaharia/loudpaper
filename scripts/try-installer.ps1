@@ -19,6 +19,33 @@ $info = (Get-Item "$home_/loudpaper.exe").VersionInfo
 "sharp on every screen: $([bool](Select-String -Path "$home_/loudpaper.exe" -Pattern 'PerMonitorV2' -Quiet))"
 "--- its log"
 Get-Content "$env:LOCALAPPDATA/Loudpaper/Loudpaper.log" -Tail 20
+# the English models, fetched as after setup, then the talk key: there's no microphone here, and it should say so
+Get-Process loudpaper | Stop-Process
+Start-Sleep 2
+$data = "$env:LOCALAPPDATA/Loudpaper"
+"setup = done`nwrite meeting summaries = no" | Set-Content "$data/settings.txt"
+$began = Get-Date
+Start-Process "$home_/loudpaper.exe"
+$fetched = $false
+foreach ($n in 1..60) {
+  Start-Sleep 5
+  $size = (Get-ChildItem $data -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
+  if ($size -eq $before -and $size -gt 600MB) { $fetched = $true; break }
+  $before = $size
+}
+"models: $([int]($size / 1MB)) MB in $([int]((Get-Date) - $began).TotalSeconds) s, all there: $fetched"
+Get-ChildItem $data -Recurse -Directory | ForEach-Object { $_.FullName.Substring($data.Length) }
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class Keys { [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra); }
+"@
+Start-Sleep 10
+[Keys]::keybd_event(0xA3, 0, 1, [UIntPtr]::Zero); Start-Sleep 2
+[System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+$picture.Save("$PWD/looks/no-microphone.png")
+[Keys]::keybd_event(0xA3, 0, 3, [UIntPtr]::Zero); Start-Sleep 3
+"--- its log after that"
+Get-Content "$data/Loudpaper.log" -Tail 30
 Start-Process "$home_/unins000.exe" "/VERYSILENT", "/SUPPRESSMSGBOXES" -Wait
 Start-Sleep 3
 "left after uninstalling: $(Test-Path "$home_/loudpaper.exe")"
