@@ -477,7 +477,11 @@ impl Preferences {
                         asks,
                     ),
                     row("New versions", versions, newer),
-                    row("Look for new versions", "Once a day, on GitHub. Nothing you say or write is sent", tells),
+                    row(
+                        "Look for new versions",
+                        "Once a day, on GitHub, which counts it. Nothing about you is sent",
+                        tells,
+                    ),
                     row(
                         "Update by itself",
                         "Downloads a new version, and puts it in place the next time Loudpaper restarts",
@@ -561,7 +565,7 @@ impl Preferences {
             TalkKey::RightOption => row("Hold to talk", "Let go, and it types", choose),
             TalkKey::RightCommand => row("Hold to talk", "Let go, and it types", choose),
         };
-        let again = format!("Keeps going until you press {} again", talk.name());
+        let again = format!("Same key, with Space. {} again stops, Return also sends", talk.name());
         let word = &self.saved.wake_word;
         let typed = div()
             .flex()
@@ -585,6 +589,18 @@ impl Preferences {
             this.change(cx, |s| s.wake_word_on = !s.wake_word_on);
         }));
         let wake = div().flex().flex_none().items_center().gap(px(10.)).child(typed).child(listens);
+        let tidies = switch("tidy", self.saved.tidy)
+            .on_click(cx.listener(|this, _, _, cx| this.change(cx, |s| s.tidy = !s.tidy)));
+        let coming = crate::fetch::fetcher().map(crate::fetch::Fetcher::status).unwrap_or_default();
+        let tidy_note = if crate::fetch::here(crate::fetch::Pack::Summaries) {
+            "English only, on this Mac. Takes a second or two more, and 3.3 GB of memory while you dictate".to_string()
+        } else if self.saved.tidy
+            && let Some(line) = coming.line()
+        {
+            format!("Works once its model is here. Downloading ({line})")
+        } else {
+            "English only, on this Mac. Downloads a 3.3 GB model, which stays in memory while you dictate".to_string()
+        };
         let wake_note = format!("“{word}, send it.” The mic stays on for this");
         vec![
             head("Dictation"),
@@ -593,6 +609,7 @@ impl Preferences {
                 vec![hold, row("Hands-free", again, keys(talk.hands_free())), row("Wake word", wake_note, wake)],
             ),
             group("Microphone", vec![self.microphone_row(cx)]),
+            group("Before it types", vec![row("Tidy grammar and punctuation", tidy_note, tidies)]),
             group("Languages", self.language_rows(cx)),
         ]
     }
@@ -828,6 +845,12 @@ impl Preferences {
             Permission::Allowed => "",
             _ => "Connect your calendar first",
         };
+        let counts = switch("count-down", saved.count_down)
+            .on_click(cx.listener(|this, _, _, cx| this.change(cx, |s| s.count_down = !s.count_down)));
+        let counts_note = match self.calendar {
+            Permission::Allowed => "For the last 15 minutes before a meeting",
+            _ => "Connect your calendar first",
+        };
         let left = saved.keep_meeting_audio;
         let keeps = switch("keeps", left > 0).on_click(cx.listener(|this, _, _, cx| {
             this.change(cx, |s| s.keep_meeting_audio = if s.keep_meeting_audio > 0 { 0 } else { kept_audio::MEETINGS });
@@ -896,6 +919,7 @@ impl Preferences {
                 vec![
                     row("Show your next meetings on Home", calendar_note, calendar),
                     row("Remind me before a meeting", remind_note, remind),
+                    row("Count down in the menu bar", counts_note, counts),
                 ],
             ),
             group("Afterwards", vec![row("Keep the sound", audio_note, audio), row("Where notes are kept", "", show)]),

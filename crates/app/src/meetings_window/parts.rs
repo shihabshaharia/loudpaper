@@ -56,15 +56,18 @@ pub fn offer(
         .gap(px(1.))
         .child(div().child(what.into()))
         .child(quiet(note).text_size(px(13.)));
+    // where there's no room for both beside each other, the buttons go under the words
+    let about = div().flex().flex_1().min_w(px(230.)).items_center().gap(px(14.));
     let line = div()
         .flex()
+        .flex_wrap()
         .items_center()
-        .gap(px(14.))
+        .gap_x(px(14.))
+        .gap_y(px(10.))
         .pl(px(8.))
         .pr(px(10.))
         .py(px(6.))
-        .child(square.bg(rgba(SOFTER)).child(sign))
-        .child(words)
+        .child(about.child(square.bg(rgba(SOFTER)).child(sign)).child(words))
         .child(div().flex().flex_none().items_center().gap(px(6.)).children(buttons));
     div().flex().flex_col().bg(rgb(CARD)).border_1().border_color(rgba(LINE)).rounded(px(16.)).p(px(5.)).child(line)
 }

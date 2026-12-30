@@ -36,6 +36,7 @@ mod shortcut;
 mod sounds;
 mod system_audio;
 mod text_box;
+mod tidy;
 mod updates;
 mod voices;
 mod wake;
@@ -67,7 +68,7 @@ use updates::{News, place};
 use voice_core::{
     Language, Millis,
     ahead::{Ahead, Next},
-    calendar::{REMIND_LATE, to_remind},
+    calendar::{REMIND_LATE, counting_down, to_remind},
     calls::{ASKED_MS, CallApp, Calls, Event, Notes},
     clean,
     hold::Hold,
@@ -114,6 +115,8 @@ const QUIT_ASKED_MS: Millis = 30_000;
 const READ_WITHIN_MS: Millis = 10_000;
 /// How long quitting waits for the notes and their summary.
 const QUIT_WITHIN_MS: Millis = 3 * 60_000;
+/// How long after the words Return is pressed to send them.
+const SEND_AFTER_MS: Millis = 150;
 /// How long after a dictation was typed it asks how it was, when it does.
 const ASK_HOW_MS: Millis = 2_500;
 /// How long the pill says there's no speech model yet.
@@ -221,6 +224,8 @@ struct VoiceApp {
     /// How many dictations were typed since the app opened, and when to ask how the last one went.
     typed: u32,
     ask_how_at: Option<Millis>,
+    /// When to press Return for words just typed, and the app they went to.
+    send_at: Option<(Millis, Option<i32>)>,
     /// When the pill showing what the wake word did goes away, while it's up.
     wake_pill: Option<(View, Millis)>,
     /// A dictation the wake word started, which ends when they stop talking.
@@ -286,10 +291,16 @@ struct VoiceApp {
     /// The sound of the last two dictations not yet read, and whether each was read again: one the speech helper fails
     /// on (it crashed) is read once more, not lost, even when the next dictation has started meanwhile.
     unread: Vec<(TakeId, Vec<f32>, bool)>,
+    /// The dictation whose words are being tidied before they're typed.
+    tidying: Option<tidy::Tidying>,
+    /// The last one read, and the language it was read in.
+    read_in: Option<(TakeId, Language)>,
     /// `--keep FOLDER`: every recording is also saved there, to compare models on. Never on by default.
     keep: Option<PathBuf>,
     // goes away when dropped
-    _tray: TrayIcon,
+    tray: TrayIcon,
+    /// What the menu bar counts down to, the words beside its icon, and its line in the menu.
+    counting: Option<(calendar::Event, String, MenuItem)>,
 }
 
 /// A window of the app's own, which GPUI opens in its own time.
@@ -511,6 +522,7 @@ impl VoiceApp {
             wake_moves: false,
             typed: 0,
             ask_how_at: None,
+            send_at: None,
             wake_pill: None,
             ends_on_pause: None,
             meeting: None,
@@ -546,8 +558,11 @@ impl VoiceApp {
             ahead: Ahead::default(),
             ended: None,
             unread: Vec::new(),
+            tidying: None,
+            read_in: None,
             keep,
-            _tray: tray,
+            tray,
+            counting: None,
         })
     }
 
@@ -1030,7 +1045,8 @@ impl VoiceApp {
     /// notes, as many minutes before as they chose.
     fn tend_reminders(&mut self, cx: &mut Context<Self>) {
         let before = self.saved.remind_before;
-        if before == 0 || self.demo.is_some() {
+        if before == 0 && !self.saved.count_down || self.demo.is_some() {
+            self.count_down_to(None);
             return;
         }
         // meetings start on the minute: a look a second is plenty
@@ -1043,6 +1059,7 @@ impl VoiceApp {
             // looking never asks
             if calendar::permission() != Permission::Allowed {
                 self.events.clear();
+                self.count_down_to(None);
                 return;
             }
             self.reading_events = true;
@@ -1057,6 +1074,13 @@ impl VoiceApp {
             .detach();
         }
         let now = calendar::now();
+        let next = counting_down(&self.events, now).filter(|_| self.saved.count_down);
+        // begun, with notes being taken: they're in it
+        let next = next.filter(|(event, _)| event.start > now || self.meeting.is_none());
+        self.count_down_to(next.map(|(event, says)| (event.clone(), says)));
+        if before == 0 {
+            return;
+        }
         let Some(event) = to_remind(&self.events, now, i64::from(before), &self.reminded).cloned() else { return };
         // in a moment, after what's being asked now
         if self.card.is_some() || self.starting.is_some() || self.setup.is_some() {
@@ -1073,6 +1097,54 @@ impl VoiceApp {
         let stays = (event.start + REMIND_LATE - now).max(1) as Millis * 60_000;
         self.show_card(card, About::Coming(event.start), stays, cx);
         self.reminding = Some(event);
+    }
+
+    /// Says beside the menu bar icon how long it is until this one. Its title is only in the menu, where a shared
+    /// screen doesn't show it.
+    fn count_down_to(&mut self, next: Option<(calendar::Event, String)>) {
+        let same = match (&self.counting, &next) {
+            (None, None) => true,
+            (Some((event, says, _)), Some((next, words))) => event == next && says == words,
+            _ => false,
+        };
+        if same {
+            return;
+        }
+        if let Some((_, _, item)) = self.counting.take() {
+            let _ = self.menu.remove(&item);
+        }
+        self.tray.set_title(next.as_ref().map(|(_, says)| says));
+        let Some((event, says)) = next else { return };
+        let mut title: String = event.title.chars().take(40).collect();
+        if title.len() < event.title.len() {
+            title.push('…');
+        }
+        let does = if event.link.is_some() { "Join" } else { "Take notes of" };
+        // "&" marks a key in a menu
+        let item = MenuItem::new(format!("{does} “{title}”, {says}").replace('&', "&&"), true, None);
+        if let Err(error) = self.menu.insert(&item, 0) {
+            eprintln!("menu: {error}");
+        }
+        self.counting = Some((event, says, item));
+    }
+
+    /// Into the call, with notes of it named after it, unless others are being taken.
+    fn join_counted(&mut self, cx: &mut Context<Self>) {
+        let Some((event, ..)) = &self.counting else { return };
+        let event = event.clone();
+        if let Some(Err(error)) = event.link.as_ref().map(|link| calendar::join(link)) {
+            eprintln!("calendar: couldn't open the call: {error}");
+        }
+        // joined already: no box to ask it again
+        if let Some((_, about @ About::Coming(_), _)) = &self.card {
+            let about = *about;
+            self.close_card(&about, cx);
+        }
+        self.reminded.push((event.title.clone(), event.start));
+        if self.meeting.is_none() {
+            self.notes_for = Some(event);
+            self.start_reminded = true;
+        }
     }
 
     /// Puts up a box about a call for this long, in place of any other.
@@ -1413,6 +1485,8 @@ impl VoiceApp {
                     }
                     _ => {}
                 }
+            } else if self.counting.as_ref().is_some_and(|(_, _, item)| event.id == *item.id()) {
+                self.join_counted(cx);
             } else if event.id == *self.meeting_item.id() {
                 self.toggle_meeting();
             } else if event.id == self.open_meetings {
@@ -1464,11 +1538,14 @@ impl VoiceApp {
                 Hold::Cancel if !self.session.is_listening() => self.session.release(now),
                 Hold::Cancel => self.session.cancel(),
                 Hold::Stop => self.session.stop(),
+                Hold::Send => self.session.send(),
                 Hold::Escape => self.session.escape(now),
             };
             self.run(effects, cx);
         }
         self.was_free |= self.shortcut.as_ref().is_some_and(Shortcut::is_hands_free);
+        shortcut::listens_free(self.session.is_listening() && self.is_free() && self.demo.is_none());
+        self.send_typed();
         self.paster.tick();
         self.play_demo(cx);
         if let Some(samples) = self.mic.as_mut().map(Mic::take) {
@@ -1594,11 +1671,15 @@ impl VoiceApp {
                 let (said, took) = (samples as f32 / SAMPLE_RATE as f32, at.elapsed().as_secs_f32());
                 eprintln!("dictation: {said:.1} s said, read {took:.2} s after it ended");
             }
+            self.read_in = Some((take, language));
             let effects = self.session.read_done_in(take, text, language, self.now());
             if effects.contains(&Effect::Show(View::HeardNothing)) {
                 eprintln!("{}: heard nothing", shortcut::name());
             }
             self.run(effects, cx);
+        }
+        if let Some(text) = self.tidying.as_ref().and_then(tidy::Tidying::done) {
+            self.type_tidied(text, cx);
         }
         for fix in self.watcher.fixes() {
             match word_list::add(&fix) {
@@ -1845,7 +1926,7 @@ impl VoiceApp {
         self.close_if_hidden(cx);
         let now = self.now();
         // the key counts as held until it's pressed again, but nobody is holding it
-        let free = !self.session.is_holding() || self.shortcut.as_ref().is_some_and(Shortcut::is_hands_free);
+        let free = self.is_free();
         self.pill.update(cx, |pill, cx| pill.set_hands_free(free, cx));
         if used {
             self.session.hold_note(now + HELD_MS);
@@ -2019,6 +2100,50 @@ impl VoiceApp {
         self.reader.read(take, samples, all_hints(self.session.words()), self.session.reading(), going_on);
     }
 
+    /// Nobody holds the key: hands-free, once it listens.
+    fn is_free(&self) -> bool {
+        !self.session.is_holding() || self.shortcut.as_ref().is_some_and(Shortcut::is_hands_free)
+    }
+
+    /// Presses Return for words typed a moment ago, if they're still where they went.
+    fn send_typed(&mut self) {
+        let now = self.now();
+        let Some((_, app)) = self.send_at.take_if(|(at, _)| now >= *at) else { return };
+        if text_box::front_app_id() != app {
+            return eprintln!("command: another app came to the front, so it isn't sent");
+        }
+        self.press_send();
+    }
+
+    fn press_send(&mut self) -> bool {
+        if let Err(error) = deliver::run(&Command::Send) {
+            eprintln!("command: {error}");
+            return false;
+        }
+        shortcut::sent();
+        true
+    }
+
+    /// Whether this dictation's words are tidied before they're typed. Not what goes into a password field.
+    fn to_tidy(&self, take: TakeId, text: &str) -> bool {
+        self.saved.tidy
+            && self.demo.is_none()
+            && self.tidying.is_none()
+            && self.session.current_take() == Some(take)
+            && !self.session.is_secure(take)
+            && self.read_in.is_some_and(|(read, language)| read == take && tidy::is_for(text, language))
+    }
+
+    /// Types the one that was being tidied, unless it was cancelled meanwhile.
+    fn type_tidied(&mut self, text: String, cx: &mut Context<Self>) {
+        let Some(tidy::Tidying { take, then, .. }) = self.tidying.take() else { return };
+        if self.session.waits(take) {
+            self.session.tidied(take, &text);
+            self.read_in = None;
+            self.run(vec![Effect::Deliver { take, text, then }], cx);
+        }
+    }
+
     fn run(&mut self, effects: Vec<Effect>, cx: &mut Context<Self>) {
         // ended with nothing to read: thrown away
         if effects.contains(&Effect::StopListening)
@@ -2038,7 +2163,14 @@ impl VoiceApp {
                             self.fronts.remove(0);
                         }
                     }
+                    // the one before is typed as it was said, ahead of this one
+                    if let Some(text) = self.tidying.as_ref().map(|tidying| tidying.text.clone()) {
+                        self.type_tidied(text, cx);
+                    }
                     self.reader.warm();
+                    if self.saved.tidy && self.demo.is_none() {
+                        tidy::warm();
+                    }
                     self.session.set_words(word_list::load());
                     self.session.set_apps(AppCatalog::new(deliver::installed_apps()));
                     if self.demo.is_some() {
@@ -2066,6 +2198,9 @@ impl VoiceApp {
                     let last = self.ahead.over(take, samples);
                     self.read(last.take, last.samples, last.going_on);
                 }
+                Effect::Deliver { take, text, then } if self.to_tidy(take, &text) => {
+                    self.tidying = Some(tidy::Tidying::start(take, text, then));
+                }
                 Effect::Deliver { take, text, then } => {
                     let (mut in_setup, free, plain) = (false, self.was_free, then.is_none());
                     let how = if self.demo.is_some() {
@@ -2079,7 +2214,7 @@ impl VoiceApp {
                         onboarding.update(cx, |onboarding, cx| onboarding.show_text(shown.trim().into(), free, cx));
                         in_setup = true;
                         Delivery::Pasted
-                    } else if !text.trim().is_empty()
+                    } else if (!text.trim().is_empty() || then == Some(Command::Send))
                         && self
                             .fronts
                             .iter()
@@ -2090,8 +2225,13 @@ impl VoiceApp {
                         eprintln!(
                             "dictation: another app came to the front meanwhile; the words wait on the clipboard"
                         );
-                        let text = self.in_chosen_letters(&text);
-                        self.paster.copy(&text)
+                        if text.trim().is_empty() {
+                            // only Return, which was for the other one
+                            Delivery::Secure
+                        } else {
+                            let text = self.in_chosen_letters(&text);
+                            self.paster.copy(&text)
+                        }
                     } else {
                         self.deliver(&text, then.as_ref(), cx)
                     };
@@ -2143,6 +2283,13 @@ impl VoiceApp {
                 }
                 // still finishing the last one, or the folder couldn't be made: nothing started
                 if *start && self.meeting.is_none() {
+                    how = Delivery::Failed;
+                }
+            } else if *command == Command::Send {
+                // an app may still be taking in the paste, and would leave a Return right behind it out
+                if how == Delivery::Pasted {
+                    self.send_at = Some((self.now() + SEND_AFTER_MS, text_box::front_app_id()));
+                } else if !self.press_send() {
                     how = Delivery::Failed;
                 }
             } else if let Err(error) = deliver::run(command) {

@@ -1,7 +1,7 @@
 //! The key that's held to talk: Fn on a Mac unless the right-hand ⌥ or ⌘ is chosen. Windows never sees Fn, so it has
 //! a normal shortcut until it gets its own.
 
-pub use system::{Shortcut, hands_free, name, returns, use_key};
+pub use system::{Shortcut, hands_free, listens_free, name, returns, sent, use_key};
 
 #[cfg(target_os = "macos")]
 mod system {
@@ -144,7 +144,7 @@ mod system {
     static TAP: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 
     /// What was pressed since the app last looked, whether a modifier was down, and when. Never which key, other than
-    /// Fn and Space.
+    /// Fn, Space, and Return while it listens hands-free.
     static HEARD: Mutex<Vec<(Key, bool, Instant)>> = Mutex::new(Vec::new());
     /// A Space was held back: its repeats and its coming up are too, also when Fn comes up first.
     static SPACE_HELD: AtomicBool = AtomicBool::new(false);
@@ -154,6 +154,21 @@ mod system {
     static RETURNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     /// Return and the keypad's Enter.
     const RETURN_KEYS: [i64; 2] = [0x24, 0x4C];
+
+    /// Listening hands-free: Return ends it and sends, instead of going to the app in front.
+    static FREE: AtomicBool = AtomicBool::new(false);
+    /// A Return was held back: its repeats and its coming up are too.
+    static RETURN_HELD: AtomicBool = AtomicBool::new(false);
+
+    /// Whether it's listening with nobody holding the key.
+    pub fn listens_free(free: bool) {
+        FREE.store(free, Ordering::Relaxed);
+    }
+
+    /// The app pressed Return itself, which isn't heard: what's typed was sent.
+    pub fn sent() {
+        RETURNS.fetch_add(1, Ordering::Relaxed);
+    }
 
     /// How many times Return has been pressed since Loudpaper started: what's typed may have been sent since.
     pub fn returns() -> u64 {
@@ -199,17 +214,29 @@ mod system {
                 return std::ptr::null_mut();
             }
             KEY_DOWN if field(REPEAT_FIELD) == 0 => {
-                if RETURN_KEYS.contains(&code) {
-                    RETURNS.fetch_add(1, Ordering::Relaxed);
+                let returned = RETURN_KEYS.contains(&code);
+                // Shift+Return and the like are the app's own, for a new line
+                let ends = returned && !modifier && FREE.swap(false, Ordering::Relaxed);
+                if returned {
+                    RETURN_HELD.store(ends, Ordering::Relaxed);
+                    if !ends {
+                        RETURNS.fetch_add(1, Ordering::Relaxed);
+                    }
                 }
-                note(if space { Key::Space } else { Key::Other });
+                note(match () {
+                    () if ends => Key::Return,
+                    () if space => Key::Space,
+                    () => Key::Other,
+                });
                 if space {
                     SPACE_HELD.store(talk_down(key, flags) && !modifier, Ordering::Relaxed);
                 }
             }
             _ => {}
         }
-        let held = space && kind != FLAGS_CHANGED && SPACE_HELD.load(Ordering::Relaxed);
+        let held = kind != FLAGS_CHANGED
+            && (space && SPACE_HELD.load(Ordering::Relaxed)
+                || RETURN_KEYS.contains(&code) && RETURN_HELD.load(Ordering::Relaxed));
         if held { std::ptr::null_mut() } else { event }
     }
 
@@ -332,8 +359,9 @@ mod system {
                 }
                 let pasted = self.pasted_at.is_some_and(|at| now.saturating_sub(at) < PASTE_MS);
                 // a paste may also look like someone else's
-                for (key, modifier, at) in
-                    heard.into_iter().filter(|(key, ..)| !pasted || matches!(key, Key::Talk(_) | Key::Space))
+                for (key, modifier, at) in heard
+                    .into_iter()
+                    .filter(|(key, ..)| !pasted || matches!(key, Key::Talk(_) | Key::Space | Key::Return))
                 {
                     let at = now.saturating_sub(at.elapsed().as_millis() as Millis);
                     events.extend(self.key.hear(key, modifier, at));
@@ -378,6 +406,86 @@ mod system {
     mod tests {
         use super::*;
 
+        /// What the tap keeps is one for the whole app: one test at a time.
+        static KEYS: Mutex<()> = Mutex::new(());
+
+        #[link(name = "ApplicationServices", kind = "framework")]
+        unsafe extern "C" {
+            fn CGEventCreateKeyboardEvent(source: *const c_void, key: u16, down: bool) -> *mut c_void;
+            fn CGEventSetFlags(event: *mut c_void, flags: u64);
+            fn CGEventSetIntegerValueField(event: *mut c_void, field: u32, value: i64);
+        }
+
+        /// What the tap does with an event like this one, which is made here and never pressed: whether the app in
+        /// front, or Spotlight, gets it.
+        fn passes(kind: u32, code: u16, down: bool, flags: u64) -> bool {
+            // SAFETY: an event of our own, let go after the call
+            unsafe {
+                let event = CGEventCreateKeyboardEvent(std::ptr::null(), code, down);
+                CGEventSetFlags(event, flags);
+                // as from a keyboard: the app's own presses are let through unheard
+                CGEventSetIntegerValueField(event, MADE_BY_FIELD, 0);
+                let after = hear(std::ptr::null_mut(), kind, event, std::ptr::null_mut());
+                CFRelease(event);
+                !after.is_null()
+            }
+        }
+
+        #[test]
+        fn return_while_hands_free_is_kept_from_the_app_once() {
+            let _one = KEYS.lock();
+            for code in [0x24, 0x4C] {
+                listens_free(false);
+                assert!(passes(KEY_DOWN, code, true, 0), "not listening, it's the app's");
+                assert!(passes(KEY_UP, code, false, 0));
+                listens_free(true);
+                assert!(passes(KEY_DOWN, code, true, 0x2_0000), "Shift+Return is a new line");
+                assert!(passes(KEY_UP, code, false, 0x2_0000));
+                HEARD.lock().unwrap().clear();
+                assert!(!passes(KEY_DOWN, code, true, 0));
+                assert!(!passes(KEY_UP, code, false, 0));
+                assert!(matches!(HEARD.lock().unwrap()[..], [(Key::Return, false, _)]));
+                assert!(passes(KEY_DOWN, code, true, 0), "the next is the app's again");
+            }
+        }
+
+        #[test]
+        fn space_with_whichever_key_is_chosen_goes_hands_free() {
+            let _one = KEYS.lock();
+            let keys = [
+                (TalkKey::Fn, FN_FLAG),
+                (TalkKey::RightOption, OPTION_FLAG | RIGHT_OPTION_FLAG),
+                (TalkKey::RightCommand, COMMAND_FLAG | RIGHT_COMMAND_FLAG),
+            ];
+            for (talk, flags) in keys {
+                use_key(talk);
+                HEARD.lock().unwrap().clear();
+                assert!(passes(FLAGS_CHANGED, code_of(talk), true, flags));
+                assert!(!passes(KEY_DOWN, SPACE_KEY, true, flags), "{talk:?}: the space is held back");
+                assert!(!passes(KEY_UP, SPACE_KEY, false, flags), "{talk:?}: and its coming up");
+                assert!(passes(FLAGS_CHANGED, code_of(talk), false, 0));
+                assert!(passes(FLAGS_CHANGED, code_of(talk), true, flags));
+                let heard = std::mem::take(&mut *HEARD.lock().unwrap());
+                let mut key = HoldKey::default();
+                let mut free = Vec::new();
+                let holds: Vec<Hold> = heard
+                    .into_iter()
+                    .zip((0..).step_by(300))
+                    .filter_map(|((what, modifier, _), at)| {
+                        let hold = key.hear(what, modifier, at);
+                        free.push(key.is_hands_free());
+                        hold
+                    })
+                    .collect();
+                // the key, Space, the key let go: still listening; the key again: done
+                assert_eq!(free, [false, true, true, false], "{talk:?}");
+                assert_eq!(holds, [Hold::Start, Hold::Stop], "{talk:?}");
+            }
+            // the other side's ⌘ with Space is still Spotlight's
+            assert!(passes(KEY_DOWN, SPACE_KEY, true, COMMAND_FLAG | LEFT_COMMAND_FLAG));
+            use_key(TalkKey::Fn);
+        }
+
         #[test]
         fn the_right_hand_key_is_told_from_the_left_and_from_other_modifiers() {
             // right ⌥ down: the generic ⌥ flag and its right-hand one
@@ -418,6 +526,10 @@ mod system {
 
     /// Only Ctrl+Shift+Space here, for now.
     pub fn use_key(_key: TalkKey) {}
+
+    pub fn listens_free(_free: bool) {}
+
+    pub fn sent() {}
 
     /// Return isn't heard here.
     pub fn returns() -> u64 {

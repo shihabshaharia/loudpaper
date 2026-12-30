@@ -3,7 +3,7 @@
 
 use super::{
     MeetingsWindow, Menu, Page,
-    parts::{button_with, offer, over, plain_button, quiet, raised, rule, still, title},
+    parts::{button_with, offer, over, plain_button, quiet, raised, rule, sign, still, title},
 };
 use crate::{
     ai_apps::{self, APPS, App, Home},
@@ -428,7 +428,7 @@ impl MeetingsWindow {
             Some(App::Cursor) => "Ask in Cursor",
             None => "Ask an AI app",
         };
-        let copied = self.has_copied("link") || self.has_copied("prompt");
+        let copied = self.has_copied("prompt");
         let shape = match first {
             _ if copied => icon(Icon::Check, 14., INK_BODY).into_any_element(),
             Some(app) => logo(app.logo(), 14.),
@@ -442,6 +442,25 @@ impl MeetingsWindow {
         .on_click(cx.listener(|this, _, _, cx| this.toggle(Menu::AskIn, cx)));
         let menu = (self.menu == Some(Menu::AskIn)).then(|| over(self.ask_in_menu(cx)));
         div().relative().child(opener).children(menu).into_any_element()
+    }
+
+    /// At the top of a meeting: its link, to paste into an AI app, which reads the meeting by it. `short` of room, only
+    /// its sign.
+    pub(super) fn copy_link_button(&self, short: bool, cx: &mut Cx) -> AnyElement {
+        let copied = self.has_copied("link");
+        let shape = if copied { Icon::Check } else { Icon::Link };
+        let button = if short {
+            sign("copy-link", shape, 28., "Copy link, to paste into an AI app")
+        } else {
+            plain_button("copy-link", shape, if copied { "Copied" } else { "Copy link" })
+        };
+        still(button)
+            .on_click(cx.listener(|this, _, _, cx| {
+                let Some(meeting) = this.shown() else { return };
+                let link = link(&this.root, &meeting.path);
+                this.copy("link", link, cx);
+            }))
+            .into_any_element()
     }
 
     fn ask_in_menu(&self, cx: &mut Cx) -> Div {
@@ -479,14 +498,6 @@ impl MeetingsWindow {
                 },
             ))
         });
-        let copy_link = line("copy-link".into(), own(Icon::Link), "Copy link for AI apps".into()).on_click(
-            cx.listener(|this, _, _, cx| {
-                this.menu = None;
-                let Some(meeting) = this.shown() else { return };
-                let link = link(&this.root, &meeting.path);
-                this.copy("link", link, cx);
-            }),
-        );
         let copy_prompt = line("copy-prompt".into(), own(Icon::Copy), "Copy the question".into()).on_click(
             cx.listener(|this, _, _, cx| {
                 this.menu = None;
@@ -495,16 +506,11 @@ impl MeetingsWindow {
                 this.copy("prompt", prompt, cx);
             }),
         );
-        div().absolute().top(px(34.)).right_0().child(
-            raised(14.)
-                .w(px(230.))
-                .p(px(5.))
-                .children(apps)
-                .children(none)
-                .child(rule())
-                .child(copy_link)
-                .child(copy_prompt),
-        )
+        div()
+            .absolute()
+            .top(px(34.))
+            .right_0()
+            .child(raised(14.).w(px(230.)).p(px(5.)).children(apps).children(none).child(rule()).child(copy_prompt))
     }
 }
 

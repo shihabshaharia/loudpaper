@@ -12,6 +12,8 @@ mod how_was_it;
 pub(crate) mod notes;
 mod pages;
 pub(crate) mod parts;
+mod series;
+mod to_do;
 mod trash;
 mod update_card;
 mod weave;
@@ -237,6 +239,10 @@ pub struct MeetingsWindow {
     trashed: Vec<Gone>,
     dictations: Vec<Dictation>,
     coming_up: ComingUp,
+    to_do: to_do::ToDo,
+    filing: series::Filing,
+    /// The last line of the to dos, to type another.
+    new_to_do: Entity<TextField>,
     ai: ai::Ai,
     /// A new version to say on Home is out.
     new_version: Option<voice_core::versions::Version>,
@@ -499,6 +505,7 @@ impl MeetingsWindow {
         let find = cx.new(|cx| TextField::bare(LONGEST_SEARCH, "Find in what was said", cx));
         let title = cx.new(|cx| TextField::new(LONGEST_TITLE, cx));
         let speaker = cx.new(|cx| TextField::new(LONGEST_NAME, cx));
+        let new_to_do = cx.new(|cx| TextField::bare(to_do::LONGEST, "Add a to-do", cx));
         let folder_name = cx.new(|cx| TextField::new(LONGEST_NAME, cx));
         let pad = cx.new(|cx| TextField::lines(LONGEST_NOTES, "Type anything. It goes into the summary.", cx));
         let settings = cx.new(|cx| Preferences::new(window, cx));
@@ -555,6 +562,9 @@ impl MeetingsWindow {
             trashed: Vec::new(),
             dictations: Vec::new(),
             coming_up: ComingUp::new(),
+            to_do: to_do::ToDo::new(),
+            filing: series::Filing::read(),
+            new_to_do,
             ai: ai::Ai::new(),
             new_version: None,
             getting_update: false,
@@ -728,7 +738,10 @@ impl MeetingsWindow {
                 self.hearing = None;
             }
         }
-        if self.copied.take_if(|(_, at)| at.elapsed() >= COPIED_FOR).is_some() {
+        if self.copied.take_if(|(_, at)| at.elapsed() >= COPIED_FOR).is_some() || self.rating.fades() {
+            cx.notify();
+        }
+        if self.to_do.sweep() {
             cx.notify();
         }
     }
@@ -890,9 +903,13 @@ impl MeetingsWindow {
         self.today = When::now();
         // only those changed since are read again: with hundreds, this happens each time the window comes forward
         self.meetings = notes::list_again(&self.root, std::mem::take(&mut self.meetings));
+        if self.file_by_itself() {
+            self.meetings = notes::list_again(&self.root, std::mem::take(&mut self.meetings));
+        }
         self.folders = folders::list(&self.root);
         self.trashed = trash::list();
         self.dictations = dictations::load();
+        self.to_do.read(&self.meetings);
         let has_meeting = |path: &PathBuf| self.meetings.iter().any(|m| &m.path == path);
         let has = |page: &Page| match page {
             Page::Meeting(path) => has_meeting(path),
@@ -962,7 +979,8 @@ impl MeetingsWindow {
         self.menu = None;
         (self.finding, self.twice) = (false, false);
         self.tab = Some(tab);
-        self.scroll.set_offset(Point::default());
+        // from its beginning: under the tabs, if they're at the top already
+        self.scroll.set_offset(self.under_tabs());
         if tab == Tab::Mine {
             // read again: they may have changed since
             self.pad_of = None;
@@ -1326,6 +1344,7 @@ impl MeetingsWindow {
                 Err(std::io::Error::other(format!("wait until the notes in “{folder}” are finished")))
             }
             Dialog::RenameFolder(folder) => folders::rename(&self.root, &folder, &typed).map(|name| {
+                self.filing.renamed(&folder, &name);
                 self.page = Page::Folder(name);
                 self.rescan(cx);
             }),
@@ -1394,9 +1413,12 @@ impl MeetingsWindow {
             return;
         }
         let Some(meeting) = self.meeting_in(path) else { return };
+        let name = folders::called(meeting);
         match folders::put(&self.root, meeting, folder.as_deref()) {
             Ok(to) => {
+                self.filing.moved(name, folder.as_deref());
                 self.problem = None;
+                self.filing.just_put = Some(to.clone());
                 // what's typed in its notes from here on goes to where it is now
                 if self.pad_of.as_deref() == Some(path) {
                     self.pad_of = Some(to.clone());
@@ -1414,6 +1436,23 @@ impl MeetingsWindow {
             }
             Err(error) => self.problem = Some(format!("Couldn’t move it: {error}")),
         }
+    }
+
+    /// Makes a folder and moves these to it, but for any whose notes are still being written.
+    fn put_all(&mut self, name: &str, paths: &[PathBuf], window: &mut Window, cx: &mut Context<Self>) {
+        match folders::make(&self.root, name) {
+            Ok(folder) => {
+                self.rescan(cx);
+                for path in paths.iter().filter(|path| !is_busy(path)) {
+                    self.put(path, Some(folder.clone()), window, cx);
+                    if self.problem.is_some() {
+                        break;
+                    }
+                }
+            }
+            Err(error) => self.problem = Some(format!("Couldn’t make the folder: {error}")),
+        }
+        cx.notify();
     }
 
     /// Takes away a folder with nothing in it.
@@ -1631,6 +1670,21 @@ impl MeetingsWindow {
         cx.stop_propagation();
     }
 
+    fn adding_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if !is_plain(&self.new_to_do, event, cx) {
+            return;
+        }
+        match event.keystroke.key.as_str() {
+            "enter" => self.add_to_do(window, cx),
+            "escape" => {
+                self.new_to_do.update(cx, |field, cx| field.clear(window, cx));
+                window.focus(&self.focus, cx);
+            }
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
+
     /// Return keeps what's typed for a title or a speaker's name, Escape doesn't.
     fn name_key(&mut self, title: bool, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if !is_plain(if title { &self.title } else { &self.speaker }, event, cx) {
@@ -1681,7 +1735,7 @@ impl MeetingsWindow {
     }
 
     /// The text fields, and whether each is on the window now.
-    fn fields(&self) -> [(&Entity<TextField>, bool); 7] {
+    fn fields(&self) -> [(&Entity<TextField>, bool); 8] {
         let named = matches!(self.dialog, Some(Dialog::NewFolder(_) | Dialog::RenameFolder(_)));
         let shown = self.shown().map(|meeting| &meeting.path);
         [
@@ -1691,6 +1745,7 @@ impl MeetingsWindow {
             (&self.title, shown.is_some() && self.renaming.as_ref() == shown),
             (&self.speaker, self.naming.is_some() && self.tab() == Tab::Said),
             (&self.folder_name, named),
+            (&self.new_to_do, self.page == Page::Home && !self.meetings.is_empty()),
             (&self.pad, self.is_live() || (shown.is_some() && self.tab() == Tab::Mine)),
         ]
     }

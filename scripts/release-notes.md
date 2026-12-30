@@ -1,12 +1,22 @@
-# Loudpaper 0.1.0 beta
+# Loudpaper 0.1.1 beta
 
 Talk instead of typing, and get notes of your meetings. It runs on your own Mac: your voice never leaves it.
 
 **You need** an Apple silicon Mac (M1 or newer), macOS 26 or later, and about 4 GB free (8 GB with summaries).
 
+## New in 0.1.1
+
+- **Today**: Home shows your to-dos from the last two weeks of meetings with your own, and what was left from last time under your next meeting
+- **Hands-free**: Return stops it, types, and sends
+- **Coming up**: join any meeting at any time, and see the next one counting down in the menu bar
+- **Folders**: Loudpaper suggests one for a meeting like earlier ones, and can put future ones there by itself
+- **Copy link** on a meeting, to paste into Claude once it's connected
+- **Tidy grammar and punctuation** before it types: English only, on your Mac, off until you turn it on in Settings
+- GitHub now counts the daily look for a new version, so we know about how many Macs use Loudpaper. Nothing about you is sent, and it stops if you turn off looking for new versions
+
 ## Install
 
-1. Download `Loudpaper-0.1.0.dmg`, open it, and drag Loudpaper into Applications.
+1. Download `Loudpaper-0.1.1.dmg`, open it, and drag Loudpaper into Applications.
 2. Open Loudpaper. macOS says it can't check the app. Click **Done**.
 3. Open **System Settings > Privacy & Security**, scroll down, and click **Open Anyway**.
 4. Follow the setup. It asks which languages you speak, and downloads their speech models: 830 MB for English, 268 MB

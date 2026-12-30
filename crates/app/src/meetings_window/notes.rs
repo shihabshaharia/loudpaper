@@ -455,6 +455,11 @@ impl Meeting {
         summary_lines(&self.summed).filter(|line| line.kind != Kind::Heading).map(|line| line.text)
     }
 
+    /// Who said they'd do what after it, as its summary has it.
+    pub fn next_steps(&self) -> Vec<(String, String)> {
+        voice_notes::summary::next_steps(&self.summed)
+    }
+
     /// What came of it in one line: the first thing its summary says.
     pub fn gist(&self) -> Option<String> {
         self.summed().next()

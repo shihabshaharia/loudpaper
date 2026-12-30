@@ -48,6 +48,11 @@ fn path() -> Option<PathBuf> {
     }
 }
 
+/// A file of this name beside the settings: a copy being tried, with settings of its own, has its own of these too.
+pub fn beside(name: &str) -> Option<PathBuf> {
+    Some(path()?.with_file_name(name))
+}
+
 /// The defaults for anything not in the file, or when there's no file.
 pub fn load() -> Settings {
     // a stray byte that isn't UTF-8, from an edit by hand, costs that letter, not the whole file

@@ -13,8 +13,12 @@
 ## Limits
 
 - Needs a Mac with Apple silicon (M1 or newer) and macOS 26 or later. No Windows, iPhone or Intel version.
-- It is a beta. macOS asks for "Open Anyway" in System Settings the first time, because the app isn't registered with Apple.
+- It is a beta. Downloaded in a browser, macOS asks for "Open Anyway" in System Settings the first time, because the app isn't registered with Apple. Installed with the one line below, it doesn't.
 - No punctuation in Bangla or Hindi yet. Mixing languages inside one sentence is less reliable. Bijoy and Kruti Dev fonts aren't supported.
+
+## Install
+
+In Terminal: `curl -fsSL https://loudpaper.oclasp.com/install.sh | sh`
 
 ## Links
 

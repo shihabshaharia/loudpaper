@@ -31,8 +31,8 @@ TEXT = [
  ('href="#meetings">Meetings<', 'href="#meetings">মিটিং<', 'href="#meetings">मीटिंग<'),
  ('href="#privacy">Privacy<', 'href="#privacy">গোপনীয়তা<', 'href="#privacy">प्राइवेसी<'),
  ('href="#install">Install<', 'href="#install">ইনস্টল<', 'href="#install">इंस्टॉल<'),
- ('/releases">Download<', '/releases">ডাউনলোড<', '/releases">डाउनलोड<'),
- ('/releases">Download for Mac<', '/releases">Mac-এর জন্য ডাউনলোড<', '/releases">Mac के लिए डाउनलोड<'),
+ ('.dmg">Download<', '.dmg">ডাউনলোড<', '.dmg">डाउनलोड<'),
+ ('.dmg">Download for Mac<', '.dmg">Mac-এর জন্য ডাউনলোড<', '.dmg">Mac के लिए डाउनलोड<'),
  ('</svg>Star<span class="more"> on GitHub</span>', '</svg>স্টার<span class="more"> দিন GitHub-এ</span>',
   '</svg>स्टार<span class="more"> दें GitHub पर</span>'),
  ('Voice typing for Mac in <span data-word="bn">Bangla</span>, <span data-word="hi">Hindi</span> and <span data-word="en">English</span>',
@@ -126,25 +126,31 @@ TEXT = [
  ("<dt>Your meetings’ words</dt><dd><b>Only if you choose.</b> Summaries can be written on your Mac, or by Google with your own Gemini key. AI apps read them only if you connect them.</dd>",
   "<dt>মিটিংয়ের কথাগুলো</dt><dd><b>শুধু আপনি চাইলে।</b> সারাংশ আপনার Mac-এই লেখা যায়, অথবা আপনার নিজের Gemini কি দিয়ে Google-এ। AI অ্যাপ পড়তে পারে শুধু আপনি যুক্ত করলে।</dd>",
   "<dt>मीटिंग की बातें</dt><dd><b>सिर्फ़ अगर आप चाहें।</b> सारांश आपके Mac पर लिखा जा सकता है, या आपकी अपनी Gemini की से Google पर। AI ऐप तभी पढ़ते हैं जब आप उन्हें जोड़ें।</dd>"),
- ("<dt>Looking for a new version</dt><dd><b>Once a day.</b> It asks GitHub, and sends nothing you said or wrote. You can turn it off.</dd>",
-  "<dt>নতুন সংস্করণ খোঁজা</dt><dd><b>দিনে একবার।</b> GitHub-এ দেখে নেয়, আপনার বলা বা লেখা কিছুই পাঠায় না। চাইলে বন্ধ করতে পারেন।</dd>",
-  "<dt>नया वर्शन देखना</dt><dd><b>दिन में एक बार।</b> GitHub पर देखता है, आपका बोला या लिखा कुछ नहीं भेजता। चाहें तो बंद कर सकते हैं।</dd>"),
- ("<h2>Install it in four steps</h2>", "<h2>চার ধাপে ইনস্টল করুন</h2>", "<h2>चार कदम में इंस्टॉल करें</h2>"),
- ("<h3>Download it</h3>Open the file and drag Loudpaper into Applications.",
-  "<h3>ডাউনলোড করুন</h3>ফাইলটা খুলে Loudpaper-কে Applications-এ টেনে আনুন।",
-  "<h3>डाउनलोड करें</h3>फ़ाइल खोलें और Loudpaper को Applications में खींचकर डालें।"),
- ("<h3>Open it</h3>macOS says it can’t check the app. Click Done.",
-  "<h3>খুলুন</h3>macOS বলবে, অ্যাপটা যাচাই করতে পারছে না। Done-এ ক্লিক করুন।",
-  "<h3>खोलें</h3>macOS कहेगा कि वह ऐप की जाँच नहीं कर सकता। Done पर क्लिक करें।"),
- ("<h3>Allow it</h3>In System Settings, open Privacy &amp; Security, scroll down and click Open Anyway.",
-  "<h3>অনুমতি দিন</h3>System Settings-এ Privacy &amp; Security খুলুন, নিচে নেমে Open Anyway-তে ক্লিক করুন।",
-  "<h3>अनुमति दें</h3>System Settings में Privacy &amp; Security खोलें, नीचे जाएँ और Open Anyway पर क्लिक करें।"),
- ("<h3>Pick your languages</h3>Their speech models download: English 830 MB, Bangla 268 MB, Hindi 1.3 GB.",
-  "<h3>ভাষা বেছে নিন</h3>সেই ভাষার স্পিচ মডেল ডাউনলোড হবে: ইংরেজি 830 MB, বাংলা 268 MB, হিন্দি 1.3 GB।",
-  "<h3>अपनी भाषाएँ चुनें</h3>उनके स्पीच मॉडल डाउनलोड होंगे: अंग्रेज़ी 830 MB, बांग्ला 268 MB, हिन्दी 1.3 GB।"),
- ("Step 3 is there because Loudpaper isn’t registered with Apple. You do it once. New versions come by themselves after that. You need about 4 GB free, or 8 GB to have summaries written on your Mac.",
-  "৩ নম্বর ধাপটা লাগে, কারণ Loudpaper Apple-এ নিবন্ধিত নয়। একবারই করতে হয়। এরপর নতুন সংস্করণ নিজে থেকেই আসে। প্রায় 4 GB জায়গা খালি লাগবে, আর Mac-এই সারাংশ লেখাতে চাইলে 8 GB।",
-  "तीसरा कदम इसलिए है क्योंकि Loudpaper Apple में रजिस्टर्ड नहीं है। यह एक ही बार करना होता है। उसके बाद नए वर्शन अपने आप आते हैं। लगभग 4 GB खाली जगह चाहिए, और Mac पर ही सारांश लिखवाने हों तो 8 GB।"),
+ ("<dt>Looking for a new version</dt><dd><b>Once a day.</b> It asks GitHub, which counts it, so we know about how many Macs use Loudpaper. Nothing about you is sent. You can turn it off.</dd>",
+  "<dt>নতুন সংস্করণ খোঁজা</dt><dd><b>দিনে একবার।</b> GitHub-এ দেখে নেয়, আর GitHub সেটা গোনে, তাই মোটামুটি কতগুলো Mac-এ Loudpaper চলে তা জানা যায়। আপনার সম্পর্কে কিছুই পাঠায় না। চাইলে বন্ধ করতে পারেন।</dd>",
+  "<dt>नया वर्शन देखना</dt><dd><b>दिन में एक बार।</b> GitHub पर देखता है, और GitHub इसे गिनता है, जिससे पता चलता है कि लगभग कितने Mac पर Loudpaper चलता है। आपके बारे में कुछ नहीं भेजता। चाहें तो बंद कर सकते हैं।</dd>"),
+ ("<h2>Install it your way</h2>", "<h2>যেভাবে সুবিধা, ইনস্টল করুন</h2>", "<h2>जैसे आसान लगे, इंस्टॉल करें</h2>"),
+ ("<h3>Download the app</h3>", "<h3>অ্যাপটা ডাউনলোড করুন</h3>", "<h3>ऐप डाउनलोड करें</h3>"),
+ ("Open the file and drag Loudpaper into Applications.",
+  "ফাইলটা খুলে Loudpaper-কে Applications-এ টেনে আনুন।", "फ़ाइल खोलें और Loudpaper को Applications में खींचकर डालें।"),
+ ("Open Loudpaper. macOS says it can’t check the app. Click Done.",
+  "Loudpaper খুলুন। macOS বলবে, অ্যাপটা যাচাই করতে পারছে না। Done-এ ক্লিক করুন।",
+  "Loudpaper खोलें। macOS कहेगा कि वह ऐप की जाँच नहीं कर सकता। Done पर क्लिक करें।"),
+ ("In System Settings, open Privacy &amp; Security, scroll down and click Open Anyway.",
+  "System Settings-এ Privacy &amp; Security খুলুন, নিচে নেমে Open Anyway-তে ক্লিক করুন।",
+  "System Settings में Privacy &amp; Security खोलें, नीचे जाएँ और Open Anyway पर क्लिक करें।"),
+ ("<h3>Or use one line in Terminal</h3>", "<h3>অথবা Terminal-এ এক লাইন</h3>", "<h3>या Terminal में एक लाइन</h3>"),
+ ('aria-label="Copy the line" title="Copy the line"', 'aria-label="লাইনটা কপি করুন" title="লাইনটা কপি করুন"', 'aria-label="लाइन कॉपी करें" title="लाइन कॉपी करें"'),
+ ("copied.textContent='Copied'", "copied.textContent='কপি হয়েছে'", "copied.textContent='कॉपी हो गया'"),
+ ("copied.textContent='Press ⌘C'", "copied.textContent='⌘C চাপুন'", "copied.textContent='⌘C दबाएँ'"),
+ ("Open the Terminal app, paste the line and press Return.",
+  "Terminal অ্যাপ খুলে লাইনটা পেস্ট করুন, তারপর Return চাপুন।", "Terminal ऐप खोलें, लाइन पेस्ट करें और Return दबाएँ।"),
+ ('Loudpaper opens by itself. No password, and no Open Anyway. <a href="/install.sh">Read what it does</a>.',
+  'Loudpaper নিজে থেকেই খুলবে। পাসওয়ার্ড লাগে না, Open Anyway-ও না। <a href="/install.sh">এটা কী করে দেখুন</a>।',
+  'Loudpaper अपने आप खुल जाएगा। न पासवर्ड चाहिए, न Open Anyway। <a href="/install.sh">देखें यह क्या करता है</a>।'),
+ ("Then pick your languages, and their speech models download: English 830 MB, Bangla 268 MB, Hindi 1.3 GB. You need about 4 GB free, or 8 GB to have summaries written on your Mac. New versions come by themselves.",
+  "এরপর ভাষা বেছে নিন, সেই ভাষার স্পিচ মডেল ডাউনলোড হবে: ইংরেজি 830 MB, বাংলা 268 MB, হিন্দি 1.3 GB। প্রায় 4 GB জায়গা খালি লাগবে, আর Mac-এই সারাংশ লেখাতে চাইলে 8 GB। নতুন সংস্করণ নিজে থেকেই আসে।",
+  "फिर अपनी भाषाएँ चुनें, उनके स्पीच मॉडल डाउनलोड होंगे: अंग्रेज़ी 830 MB, बांग्ला 268 MB, हिन्दी 1.3 GB। लगभग 4 GB खाली जगह चाहिए, और Mac पर ही सारांश लिखवाने हों तो 8 GB। नए वर्शन अपने आप आते हैं।"),
  ("<h2>Questions</h2>", "<h2>প্রশ্ন ও উত্তর</h2>", "<h2>सवाल-जवाब</h2>"),
  ("<h3>Is Loudpaper free?</h3>", "<h3>Loudpaper কি ফ্রি?</h3>", "<h3>क्या Loudpaper मुफ़्त है?</h3>"),
  ("Yes, and the code is open for anyone to read. If you use Gemini for summaries, that’s your own Google key, with Google’s prices and limits.",
@@ -208,14 +214,16 @@ def page(source, lang):
                 sys.exit(f"no longer in site/index.html: {row[0][:90]}")
             out = out.replace(row[0], row[at])
         out = out.replace('<html lang="en">', f'<html lang="{lang}">', 1)
-        out = out.replace(HOME, address(lang)).replace(address(lang) + "social.png", HOME + "social.png")
+        out = out.replace(HOME, address(lang)).replace(address(lang) + "social.png", HOME + "social.png").replace(address(lang) + "install.sh", HOME + "install.sh")
         out = out.replace('href="#"', f'href="/{lang}"', 1)
         font = FONT[lang]
         # these letters stand taller than Latin ones, and break when they're squeezed together
         out = out.replace("</head>",
             f'<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family={font.replace(" ", "+")}:wght@500;600&display=swap">\n'
             f'<style>h1,h2{{font-family:Besley,"{font}",Georgia,serif;letter-spacing:0;line-height:1.3}}h1{{line-height:1.28;font-size:clamp(2.2rem,5.4vw,4.7rem)}}'
-            f'.steps4 strong,.steps h3,.qa h3{{line-height:1.4}}</style>\n</head>', 1)
+            f'.steps4 strong,.way h3,.qa h3{{line-height:1.4}}.way h3{{letter-spacing:0}}</style>\n</head>', 1)
+    if f"curl -fsSL {HOME}install.sh | sh</code>" not in out:
+        sys.exit(f"the line that installs it is wrong in {lang}")
     asked = re.findall(r"<details[^>]*><summary><h3>(.*?)</h3></summary><p>(.*?)</p></details>", out)
     if len(asked) < 5:
         sys.exit("the questions weren't found")
@@ -239,7 +247,7 @@ def main():
     source = (SITE / "index.html").read_text()
     for lang in NAMES:
         (to / ("index.html" if lang == "en" else f"{lang}.html")).write_text(page(source, lang))
-    for name in ["icon.svg", "robots.txt", "llms.txt", "vercel.json"]:
+    for name in ["icon.svg", "robots.txt", "llms.txt", "vercel.json", "install.sh"]:
         shutil.copy(SITE / name, to / name)
     shutil.copy(SITE.parent / "docs/pictures/social.png", to / "social.png")
     shutil.copytree(SITE / "logos", to / "logos", dirs_exist_ok=True)

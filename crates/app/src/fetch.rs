@@ -108,10 +108,11 @@ pub fn can_read(languages: &[Language]) -> bool {
 /// Every pack, in the order they're fetched.
 pub const ALL: [Pack; 5] = [Pack::English, Pack::Bangla, Pack::Hindi, Pack::Hinglish, Pack::Summaries];
 
-/// The packs these settings want: their languages', and the summary model if they said yes to it and not to Gemini.
+/// The packs these settings want: their languages', and the summary model if they said yes to it and not to Gemini, or
+/// want dictations tidied.
 pub fn wanted(settings: &Settings) -> Vec<Pack> {
     let mut packs = Pack::for_languages(settings.languages());
-    if settings.summaries == Some(true) && !settings.by_gemini {
+    if settings.summaries == Some(true) && !settings.by_gemini || settings.tidy {
         packs.push(Pack::Summaries);
     }
     packs
@@ -879,6 +880,8 @@ mod tests {
         assert!(wanted(&settings).contains(&Pack::Summaries));
         settings.by_gemini = true;
         assert!(!wanted(&settings).contains(&Pack::Summaries), "Gemini writes them");
+        settings.tidy = true;
+        assert!(wanted(&settings).contains(&Pack::Summaries), "dictations are tidied on this Mac");
     }
 
     #[test]

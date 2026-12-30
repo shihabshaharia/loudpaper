@@ -83,6 +83,10 @@ pub struct Settings {
     pub talk_key: TalkKey,
     /// How many minutes before a meeting in their calendar it's offered to join it and take notes. 0 for never.
     pub remind_before: u32,
+    /// Counting down to the next meeting beside the menu bar icon.
+    pub count_down: bool,
+    /// Tidying a dictation's punctuation and grammar before it's typed, with the model that writes summaries on this Mac.
+    pub tidy: bool,
     pub look: Look,
     /// How many more meetings' sound is kept on this computer as it was heard, to check how they're read. For testing,
     /// in builds for development only. None unless turned on.
@@ -127,6 +131,8 @@ impl Default for Settings {
             gemini_model: None,
             talk_key: TalkKey::Fn,
             remind_before: 1,
+            count_down: true,
+            tidy: false,
             look: Look::System,
             keep_meeting_audio: 0,
             meeting_audio_days: None,
@@ -184,6 +190,8 @@ impl Settings {
                 "minutes to remind before meetings" => {
                     settings.remind_before = value.parse::<u32>().unwrap_or(1).min(60)
                 }
+                "count down to meetings" => settings.count_down = yes(value),
+                "tidy dictations" => settings.tidy = yes(value),
                 "look" => match Look::ALL.into_iter().find(|look| look.name() == value) {
                     Some(look) => settings.look = look,
                     None => settings.unknown.push(line.to_string()),
@@ -252,6 +260,8 @@ impl Settings {
             format!("update by itself = {}", on(self.auto_update)),
             format!("ask how dictations went = {}", on(self.ask_feedback)),
             format!("minutes to remind before meetings = {}", self.remind_before),
+            format!("count down to meetings = {}", on(self.count_down)),
+            format!("tidy dictations = {}", on(self.tidy)),
             format!("look = {}", self.look.name()),
             format!("hold to talk = {}", self.talk_key.word()),
             format!("keep audio of meetings = {}", self.keep_meeting_audio),
@@ -338,6 +348,8 @@ mod tests {
             gemini_model: Some("gemini-9".into()),
             talk_key: TalkKey::RightCommand,
             remind_before: 5,
+            count_down: false,
+            tidy: true,
             look: Look::Dark,
             keep_meeting_audio: 7,
             meeting_audio_days: Some(7),
