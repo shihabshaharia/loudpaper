@@ -38,6 +38,21 @@ kws=sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01
 parakeet() {
   [ -d "models/$1" ] || { fetch "$base/asr-models/$1.tar.bz2" "$2"; unpack "$1.tar.bz2"; }
 }
-parakeet sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8 6fc4426b54aa549a0019b8a75b8dea59164e71790a37ac56a045ad57f915f714
+# from one commit, as the app does: the archive on GitHub was replaced by another in December 2026
+v2=sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8
+[ -d models/$v2 ] || {
+  while read -r sum path; do
+    fetch https://huggingface.co/csukuangfj/$v2/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/$path $sum
+    mkdir -p "models/$v2.part/$(dirname "$path")"
+    mv "models/${path##*/}" "models/$v2.part/$path"
+  done <<EOF
+92a10bd9c23936ea0566c29f963bc57c2a5df4261b6a8921c39abea66557ca8b encoder.int8.onnx
+4d097bae3bac5c96018d5293ba39f1b657296102b142affda40378f38b020f41 decoder.int8.onnx
+77a29f3e5ac7d37074e0af465391b80f314015d5b97f0f90c6c7767f1d56f428 joiner.int8.onnx
+ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d tokens.txt
+5fceacff0315d49cb59fcc505bcecf1ed5f2f35c2897b1e65a59f30e5d922150 test_wavs/0.wav
+EOF
+  mv models/$v2.part models/$v2
+}
 [ "${1:-}" = compare ] || exit 0
 parakeet sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9
