@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! How Loudpaper looks: its fonts, colours and small icons, and the parts its windows are made of. Sizes and
 //! colours are the ones in the mock-up.
 
@@ -58,6 +61,9 @@ pub const INK_QUIET: Shade = Shade(0x6b6a64, 0xb0aea5);
 pub const PAGE: Shade = Shade(0xfaf9f5, 0x141413);
 pub const SIDE: Shade = Shade(0xf0eee6, 0x1d1d1b);
 pub const CARD: Shade = Shade(0xffffff, 0x262624);
+/// Behind a box to write in, and its edge: seen at once on the page, also in the dark.
+pub const FIELD: Shade = Shade(0xffffff, 0x30302d);
+pub const EDGE: Shade = Shade(0x8c8a82, 0x8f8d85);
 /// Words and signs that stand out a little.
 pub const CLAY: Shade = Shade(0xa04a28, 0xe8a78d);
 /// Words about something gone wrong, or that can't be undone.
@@ -176,6 +182,8 @@ pub enum Icon {
     Wave,
     /// A summary.
     Points,
+    /// Something to do.
+    Task,
     Again,
     Good,
     Bad,
@@ -256,6 +264,7 @@ impl Icon {
             Self::Download => drawn!(r#"<path d="M8 2.5v7.25M4.75 6.75 8 10l3.25-3.25M2.75 13.25h10.5"/>"#),
             Self::Wave => drawn!(r#"<path d="M2.25 6.75v2.5M5.125 4.5v7M8 2.25v11.5M10.875 5v6M13.75 6.75v2.5"/>"#),
             Self::Points => drawn!(r#"<path d="M6 4h7.5M6 8h7.5M6 12h4.5M2.75 4h.01M2.75 8h.01M2.75 12h.01"/>"#),
+            Self::Task => drawn!(r#"<circle cx="8" cy="8" r="5.5"/><path d="m5.6 8.2 1.7 1.7 3.2-3.5"/>"#),
             Self::Again => drawn!(r#"<path d="M13.25 8A5.25 5.25 0 1 1 11.7 4.3L13.25 5.75M13.25 2.5v3.25H10"/>"#),
             Self::Good => drawn!(
                 r#"<path d="M5 7.25v6H2.75v-6zM5 7.25 7.75 2.5c1.1 0 1.75.8 1.6 1.8L9 6.5h3a1.25 1.25 0 0 1 1.2 1.5l-.9 4.2a1.3 1.3 0 0 1-1.25 1.05H5"/>"#

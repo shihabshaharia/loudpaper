@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Asking now and then how it went, and the page on GitHub where they can say what didn't. Nothing is sent from here: a
 //! link opens in their browser, filled in, and they post it or don't. It never has a word of what they said in it.
 

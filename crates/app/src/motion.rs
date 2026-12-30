@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! How things on screen move: how far along something is, and whether the next frame looks different. With Reduce
 //! Motion on, in the Mac's Accessibility settings, everything is where it's going at once, and what runs over and over
 //! stands still.

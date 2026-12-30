@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Watches which apps use the microphone and play sound, once a second, to tell when a call begins and ends. macOS
 //! says so without any permission, and nothing is opened or heard.
 

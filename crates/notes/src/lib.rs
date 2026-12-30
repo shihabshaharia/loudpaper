@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Meeting summaries and questions about meetings, answered by a model on this computer, or by Gemini with the
 //! person's own key if they choose it.
 //!
@@ -15,11 +18,13 @@ pub mod meeting;
 mod promise;
 pub mod server;
 pub mod summary;
+pub mod to_do;
+pub mod yours;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-pub use engine::{Engine, Message};
+pub use engine::{Engine, Message, Role};
 pub use meeting::Meeting;
 pub use server::Server;
 
@@ -95,15 +100,26 @@ impl<E: Engine> Notes<E> {
         Self { engine }
     }
 
-    /// The meeting in `path` written up as Markdown notes: a "## " section a topic.
-    pub fn summarize(&mut self, path: &Path) -> Result<String, Error> {
-        summary::summarize(&mut self.engine, &Meeting::read(path)?)
+    /// The meeting in `path` written up as Markdown notes: a "## " section a topic, then what's to do: by them, and by others for them.
+    /// `last` is the meeting like it before, read only to understand this one by.
+    pub fn summarize(&mut self, path: &Path, last: Option<&Path>) -> Result<String, Error> {
+        let meeting = Meeting::read(path)?.only_the_call();
+        let last = last.and_then(|last| Meeting::read(last).ok());
+        let notes = summary::summarize(&mut self.engine, &meeting, last.as_ref())?;
+        // the notes are worth having without them
+        let promises = yours::promised(&mut self.engine, &meeting);
+        Ok(yours::with_promises(&notes, &promises))
     }
 
     /// The answer to a question about one meeting, a folder of them, or all of them. Dates in the question
     /// ("last week") count from today on this Mac.
     pub fn ask(&mut self, question: &str, scope: Scope) -> Result<Answer, Error> {
+        self.ask_on(question, &[], scope)
+    }
+
+    /// The same, for a question that goes on from others: those before it with their answers, oldest first.
+    pub fn ask_on(&mut self, question: &str, before: &[(String, String)], scope: Scope) -> Result<Answer, Error> {
         let today = day::today().ok_or_else(|| Error::Engine("couldn't tell today's date".into()))?;
-        ask::ask(&mut self.engine, question, &scope, today)
+        ask::ask_on(&mut self.engine, question, before, &scope, today)
     }
 }

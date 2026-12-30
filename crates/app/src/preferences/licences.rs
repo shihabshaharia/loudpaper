@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The licences of Loudpaper and of everything inside it, to read in Settings. The same files are in the app's Resources.
 
 use gpui::SharedString;
@@ -48,7 +51,9 @@ impl Licence {
 
     pub fn pieces(self) -> Vec<Piece> {
         match self {
-            Self::Loudpaper => plain(include_str!("../../../../LICENSE")),
+            Self::Loudpaper => {
+                [plain(include_str!("../../../../NOTICE")), plain(include_str!("../../../../LICENSE"))].concat()
+            }
             Self::Others => [
                 marked(include_str!("../../../../THIRD_PARTY_NOTICES.md")),
                 titled("Yogurt’s licence", include_str!("../../../../licenses/yogurt-MIT.txt")),

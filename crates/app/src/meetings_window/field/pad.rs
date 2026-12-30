@@ -1,11 +1,14 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! A field of several lines as drawn: wrapped to the width it has, and as tall as that makes it.
 
 use super::{CARET_WIDTH, TextField, edit};
 use crate::look::{INK_QUIET, SELECTION, VOICE, rgb};
 use gpui::{
     App, AvailableSpace, Bounds, Element, ElementId, ElementInputHandler, Entity, GlobalElementId, LayoutId, PaintQuad,
-    Pixels, Point, SharedString, Style, TextAlign, TextRun, UnderlineStyle, Window, WrappedLine, fill, point, px,
-    relative, size,
+    Pixels, Point, SharedString, Style, TextAlign, TextRun, TextStyle, UnderlineStyle, Window, WrappedLine, fill,
+    point, px, relative, size,
 };
 use std::ops::Range;
 
@@ -93,11 +96,16 @@ pub struct Drawn {
     caret: Option<PaintQuad>,
 }
 
-/// The field's text laid out at this width.
-fn lay_out(field: &Entity<TextField>, width: Option<Pixels>, window: &mut Window, cx: &App) -> Pad {
-    let field = field.read(cx);
+/// The field's text laid out at this width, in this style.
+fn lay_out(
+    field: &Entity<TextField>,
+    width: Option<Pixels>,
+    (style, line_height): &(TextStyle, Pixels),
+    window: &mut Window,
+    cx: &App,
+) -> Pad {
+    let (field, line_height) = (field.read(cx), *line_height);
     let text = &field.edit.text;
-    let style = window.text_style();
     let empty = text.is_empty();
     let shown: SharedString = if empty { field.placeholder.clone() } else { text.clone().into() };
     let color = if empty { rgb(INK_QUIET).into() } else { style.color };
@@ -116,7 +124,6 @@ fn lay_out(field: &Entity<TextField>, width: Option<Pixels>, window: &mut Window
         }
         None => vec![run(shown.len(), None)],
     };
-    let line_height = window.line_height();
     let font_size = style.font_size.to_pixels(window.rem_size());
     let mut pad = Pad { lines: Vec::new(), line_height };
     match window.text_system().shape_text(shown, font_size, &runs, width, None) {
@@ -156,12 +163,14 @@ impl Element for Lines {
         let mut style = Style::default();
         style.size.width = relative(1.).into();
         let field = self.field.clone();
+        // measured later, when the window no longer says the style of the box it's in
+        let looks = (window.text_style(), window.line_height());
         let id = window.request_measured_layout(style, move |known, available, window, cx| {
             let width = known.width.or(match available.width {
                 AvailableSpace::Definite(width) => Some(width),
                 _ => None,
             });
-            size(width.unwrap_or_default(), lay_out(&field, width, window, cx).height())
+            size(width.unwrap_or_default(), lay_out(&field, width, &looks, window, cx).height())
         });
         (id, ())
     }
@@ -175,7 +184,8 @@ impl Element for Lines {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        let pad = lay_out(&self.field, Some(bounds.size.width), window, cx);
+        let looks = (window.text_style(), window.line_height());
+        let pad = lay_out(&self.field, Some(bounds.size.width), &looks, window, cx);
         let field = self.field.read(cx);
         let edit = &field.edit;
         let moved = |piece: Bounds<Pixels>| Bounds::new(piece.origin + bounds.origin, piece.size);

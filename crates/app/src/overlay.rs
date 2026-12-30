@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Windows that float over other apps with only what's drawn in them: the pill, the meeting bar and its boxes. They
 //! never take the cursor from the app in front, and clicks beside what's drawn go to what's underneath.
 

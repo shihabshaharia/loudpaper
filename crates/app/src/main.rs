@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Menu bar app: hold the key, talk, let go, and the words go into the app in front.
 
 mod again;
@@ -7,6 +10,7 @@ mod calendar;
 mod call_names;
 mod call_watch;
 mod card;
+mod chats;
 mod deliver;
 mod dictations;
 mod face;
@@ -26,11 +30,13 @@ mod mic_list;
 mod motion;
 mod onboarding;
 mod overlay;
+mod own_ai;
 mod pause;
 mod pill;
 mod preferences;
 mod quitting;
 mod reader;
+mod reply;
 mod settings;
 mod shortcut;
 mod sounds;
@@ -77,7 +83,7 @@ use voice_core::{
     output::{Format, Outputs},
     router::{AppCatalog, Command},
     session::{Delivery, Effect, PASTED_MS, Problem, ReadError, SAMPLE_RATE, Session, TakeId, View},
-    settings::Settings,
+    settings::{Settings, Tidy},
     silent_mic::SilentMic,
     words::{all_hints, spell_meeting},
 };
@@ -114,6 +120,8 @@ const QUIT_ASKED_MS: Millis = 30_000;
 /// How long quitting waits for a dictation to be read and typed.
 const READ_WITHIN_MS: Millis = 10_000;
 /// How long quitting waits for the notes and their summary.
+/// How long the box about a summary's to-dos stays.
+const TO_DOS_MS: Millis = 20_000;
 const QUIT_WITHIN_MS: Millis = 3 * 60_000;
 /// How long after the words Return is pressed to send them.
 const SEND_AFTER_MS: Millis = 150;
@@ -258,6 +266,13 @@ struct VoiceApp {
     cards_going: Vec<WindowHandle<Card>>,
     /// How long that box stays up in all, for the ring around its sign.
     card_for: Millis,
+    /// Meetings whose summaries were just written, and the one the box on screen is about.
+    ready: Vec<PathBuf>,
+    to_dos_of: Option<PathBuf>,
+    /// The dictation that's a reply said on the Action items page, not to be typed.
+    replying: Option<TakeId>,
+    /// The last ones said for the app's own window, also those since let go of: none is ever typed into an app.
+    own: Vec<TakeId>,
     /// The call the notes are of, if one was on when they started: they end with it,
     notes_of: Option<CallApp>,
     /// The notes going on were started from a meeting's reminder: the call they're of may come a while later.
@@ -334,6 +349,8 @@ enum About {
     Quitting,
     /// Quitting once the notes are written: quit now?
     Finishing,
+    /// A meeting's summary is ready, with to-dos for them: look at those?
+    ToDos,
 }
 
 /// GPUI opens windows in its own time, so the pill can be told to hide before its window is there.
@@ -459,6 +476,9 @@ impl VoiceApp {
             (true, Some(meetings)) => local_notes::cut_short_now(&meetings),
             _ => Vec::new(),
         };
+        if demo.is_none() {
+            meetings_window::ask_about_to_dos();
+        }
         let unfinished = meetings_window::folder().filter(|_| demo.is_none()).and_then(|meetings| {
             let file = local_notes::to_go_on(&meetings)?;
             let notes = meetings_window::notes::parse(&std::fs::read_to_string(&file).ok()?);
@@ -534,6 +554,10 @@ impl VoiceApp {
             starting: None,
             cards_going: Vec::new(),
             card_for: OFFER_MS,
+            ready: Vec::new(),
+            to_dos_of: None,
+            replying: None,
+            own: Vec::new(),
             bar: None,
             bar_place: Default::default(),
             bars_going: Vec::new(),
@@ -793,6 +817,11 @@ impl VoiceApp {
             } else {
                 Notes::Off
             };
+            if let Some(meeting) = &mut self.meeting {
+                for one in using.iter().filter(|one| one.microphone && self.calls.going_on() == Some(one.app)) {
+                    meeting.call_has_mic(one.app, now);
+                }
+            }
             for event in self.calls.look(now, &using, notes) {
                 eprintln!("calls: {event:?}");
                 let notes_end = |this: &Self, app| {
@@ -994,6 +1023,8 @@ impl VoiceApp {
             About::Call(_) | About::GoOn(_) => now >= until || self.meeting.is_some(),
             About::Quiet | About::Quitting => now >= until || self.meeting.is_none(),
             About::Finishing => now >= until,
+            // the same is asked in the meeting's notes
+            About::ToDos => now >= until || self.meeting.is_some(),
             // by the calendar's clock too: the app's stands still while the Mac sleeps
             About::Coming(start) => now >= until || self.meeting.is_some() || calendar::now() >= start + REMIND_LATE,
         };
@@ -1034,6 +1065,30 @@ impl VoiceApp {
                 self.quit_once_written(cx);
             }
             About::Finishing => self.quit_by = Some(now),
+            About::ToDos => {
+                if let Some(file) = self.to_dos_of.take().filter(|file| file.exists()) {
+                    meetings_window::open_meeting(file, cx);
+                }
+            }
+        }
+    }
+
+    /// Says that a summary is ready when it has to-dos for them, once nothing else is being asked and no meeting is on.
+    fn tend_ready(&mut self, cx: &mut Context<Self>) {
+        self.ready.extend(local_notes::ready());
+        let busy = self.meeting.is_some() || self.closing.is_some() || self.starting.is_some();
+        if self.ready.is_empty() || busy || self.card.is_some() || self.quit_by.is_some() {
+            return;
+        }
+        let file = self.ready.remove(0);
+        meetings_window::listen_for_done(&file);
+        // one they're looking at asks by itself
+        if meetings_window::shows(&file, cx) {
+            return;
+        }
+        if let Some((title, many)) = meetings_window::to_dos_in(&file) {
+            self.to_dos_of = Some(file);
+            self.show_card(Card::to_dos(&title, many), About::ToDos, TO_DOS_MS, cx);
         }
     }
 
@@ -1362,6 +1417,8 @@ impl VoiceApp {
             onboarding::closed(cx);
             return;
         }
+        let in_front = window.update(cx, |_, window, _| window.is_window_active()).unwrap_or_default();
+        setup.onboarding.update(cx, |onboarding, cx| onboarding.look_at_keys(in_front, cx));
         if setup.looked_at.elapsed() >= SETUP_LOOK {
             setup.looked_at = Instant::now();
             setup.onboarding.update(cx, |onboarding, cx| onboarding.refresh(cx));
@@ -1534,7 +1591,11 @@ impl VoiceApp {
                 Hold::Cancel if !self.session.is_listening() => self.session.release(now),
                 Hold::Cancel => self.session.cancel(),
                 Hold::Stop => self.session.stop(),
-                Hold::Send => self.session.send(),
+                // once is enough, and there's nothing to bring back: brought back, it would be typed into an app
+                Hold::Escape if self.is_for_us() => {
+                    reply::take_sent();
+                    self.session.cancel()
+                }
                 Hold::Escape => self.session.escape(now),
             };
             self.run(effects, cx);
@@ -1711,6 +1772,14 @@ impl VoiceApp {
                 self.show(View::Hidden, cx);
             }
         }
+        self.tend_reply();
+        let busy_now = self.meeting.is_some() || self.closing.is_some();
+        reply::set_dictating(self.session.is_listening() && !self.is_for_us());
+        if busy_now && self.is_for_us() && self.session.is_listening() {
+            // a meeting began: from here on it would go into the notes too
+            let effects = self.session.stop();
+            self.run(effects, cx);
+        }
         for wish in meetings_window::wishes() {
             match wish {
                 Wish::Start if self.meeting.is_none() => self.toggle_meeting(),
@@ -1729,6 +1798,29 @@ impl VoiceApp {
                 }
                 Wish::Start | Wish::Stop | Wish::Take(_) | Wish::GoOn(_) => {}
                 Wish::Use(name) => self.choose_microphone(name, cx),
+                // in a meeting it would go into the notes
+                Wish::Say if self.session.is_listening() || busy_now => {
+                    reply::tell(reply::Now::Said(None));
+                }
+                Wish::Say => {
+                    self.start_hands_free(cx);
+                    self.replying = self.session.current_take().filter(|_| self.session.is_listening());
+                    if let Some(take) = self.replying {
+                        self.own.push(take);
+                        if self.own.len() > 8 {
+                            self.own.remove(0);
+                        }
+                    }
+                    reply::tell(match self.replying {
+                        Some(_) => reply::Now::Listening,
+                        None => reply::Now::Said(None),
+                    });
+                }
+                Wish::EndReply { keep } if self.is_for_us() => {
+                    let effects = if keep { self.session.stop() } else { self.session.cancel() };
+                    self.run(effects, cx);
+                }
+                Wish::EndReply { .. } => {}
             }
         }
         // one asked for in the Meetings window, transcribed again: not while a meeting is being recorded
@@ -1819,6 +1911,8 @@ impl VoiceApp {
                 if meeting.is_read_again_after() {
                     eprintln!("notes: a meeting gone on with is read again from its sound");
                     again::ask(file.clone());
+                } else if meeting.nobody_came() {
+                    eprintln!("notes: nobody else joined the call; no summary unless asked for");
                 } else {
                     local_notes::summarize_later(file.clone());
                 }
@@ -1838,6 +1932,7 @@ impl VoiceApp {
         self.tend_quiet(cx);
         self.tend_unfinished(cx);
         self.tend_reminders(cx);
+        self.tend_ready(cx);
         self.tend_card(cx);
         self.tend_bar(cx);
         // once the window has been told that it isn't listened to any more; one in the Trash since has nothing to open
@@ -1870,6 +1965,23 @@ impl VoiceApp {
         let mut effects = self.session.press(now, deliver::in_password_field());
         effects.extend(self.session.release(now));
         self.run(effects, cx);
+    }
+
+    /// What's being said, or read, is for the app's own window.
+    fn is_for_us(&self) -> bool {
+        self.replying.is_some() && self.session.current_take() == self.replying
+    }
+
+    /// Tells the Action items page how the reply being said is getting on; and that there's none, once it was cancelled or had
+    /// no words.
+    fn tend_reply(&mut self) {
+        let Some(take) = self.replying else { return };
+        if !self.session.waits(take) {
+            self.replying = None;
+            reply::tell(reply::Now::Said(None));
+        } else if !(self.session.is_listening() && self.session.current_take() == Some(take)) {
+            reply::tell(reply::Now::Reading);
+        }
     }
 
     /// Takes what it says off the pill.
@@ -1935,6 +2047,12 @@ impl VoiceApp {
         for ask in asked {
             eprintln!("pill: {}", ask.name());
             match ask {
+                Ask::Cancel if self.is_for_us() => {
+                    // nothing to bring back: it would be typed into an app
+                    reply::take_sent();
+                    let effects = self.session.cancel();
+                    self.run(effects, cx);
+                }
                 Ask::Cancel => {
                     let effects = self.session.throw_away(now);
                     self.run(effects, cx);
@@ -2065,6 +2183,10 @@ impl VoiceApp {
             pill.heard(samples, cx);
             pill.set_silent(silent, cx);
         });
+        // the face in the setup window hears it too
+        if self.replying.is_some() || self.setup.is_some() {
+            reply::heard(samples);
+        }
         let mut effects = self.session.audio(samples);
         if !self.session.is_listening() {
             // finished or cancelled some other way: the shortcut, Escape
@@ -2122,8 +2244,9 @@ impl VoiceApp {
 
     /// Whether this dictation's words are tidied before they're typed. Not what goes into a password field.
     fn to_tidy(&self, take: TakeId, text: &str) -> bool {
-        self.saved.tidy
+        self.saved.tidy != Tidy::Off
             && self.demo.is_none()
+            && !self.own.contains(&take)
             && self.tidying.is_none()
             && self.session.current_take() == Some(take)
             && !self.session.is_secure(take)
@@ -2164,7 +2287,7 @@ impl VoiceApp {
                         self.type_tidied(text, cx);
                     }
                     self.reader.warm();
-                    if self.saved.tidy && self.demo.is_none() {
+                    if self.saved.tidy == Tidy::Mac && self.demo.is_none() {
                         tidy::warm();
                     }
                     self.session.set_words(word_list::load());
@@ -2195,14 +2318,28 @@ impl VoiceApp {
                     self.read(last.take, last.samples, last.going_on);
                 }
                 Effect::Deliver { take, text, then } if self.to_tidy(take, &text) => {
-                    self.tidying = Some(tidy::Tidying::start(take, text, then));
+                    self.tidying = Some(tidy::Tidying::start(take, text, then, self.saved.tidy));
                 }
                 Effect::Deliver { take, text, then } => {
+                    // `in_setup`: shown in a window of the app's own
                     let (mut in_setup, free, plain) = (false, self.was_free, then.is_none());
                     let how = if self.demo.is_some() {
                         println!("{text}");
                         if let Some(command) = then {
                             println!("then {command:?}");
+                        }
+                        Delivery::Pasted
+                    } else if self.own.contains(&take) {
+                        in_setup = true;
+                        // not one they've let go of
+                        if self.replying == Some(take) {
+                            self.replying = None;
+                            if then == Some(Command::Send) {
+                                reply::sent();
+                            }
+                            let said = self.in_chosen_letters(&text);
+                            let said = Some(said.trim().to_string()).filter(|said| !said.is_empty());
+                            reply::tell(reply::Now::Said(said));
                         }
                         Delivery::Pasted
                     } else if let Some(onboarding) = self.setup_takes_text(cx) {
@@ -2614,6 +2751,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             // the copies made to hear a turn, gone with the app
             hear::close();
             fetch::stop();
+            own_ai::stop_all();
             async {}
         })
         .detach();

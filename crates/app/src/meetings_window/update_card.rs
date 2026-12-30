@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! On Home, that a new version is out, until they get it or say not now.
 
 use super::{MeetingsWindow, parts::offer};

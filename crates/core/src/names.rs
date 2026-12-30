@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-FileCopyrightText: 2026 Frigade
+// SPDX-FileCopyrightText: 2026 Christopher Langton
+// SPDX-License-Identifier: AGPL-3.0-only AND MIT
+
 //! Who on a call is talking, from what the call app's window shows: the people's tiles, and the mark on the tile of
 //! whoever talks. Every rule fails towards naming nobody, so a changed app means "Speaker 1", never a wrong name.
 
@@ -69,6 +74,9 @@ pub struct Look {
     pub talking: Option<String>,
     /// Your microphone is off in the call.
     pub muted: bool,
+    /// The name on the only tile, when there's just one and it isn't plainly someone else's; empty for your own tile
+    /// without one. You, alone there, unless someone else has that name later: Meet draws yours as it does theirs.
+    pub lone: Option<String>,
 }
 
 /// Google Meet gives its elements no names, only classes its build makes up. Seen in Chrome on 16 December 2026.
@@ -137,6 +145,8 @@ impl CallReader {
             names.len() >= 2
         };
         let (mut others, mut talking, mut unsure) = (Vec::new(), Vec::new(), false);
+        let mut lone = None;
+        let only = tiles.len() == 1;
         for tile in tiles {
             let (marks, who) = match self.page {
                 Page::Meet => (&[meet::TALKING, meet::TALKING_BEFORE][..], self.in_meet(tile, own_shown, crowd)),
@@ -151,7 +161,7 @@ impl CallReader {
             };
             let marked = tile.all().any(|node| marks.iter().any(|mark| node.has(mark)));
             match who {
-                Who::Me => {}
+                Who::Me => lone = only.then(String::new),
                 Who::Other(name) => {
                     if marked && !talking.contains(&name) {
                         talking.push(name.clone());
@@ -160,13 +170,16 @@ impl CallReader {
                         others.push(name);
                     }
                 }
-                Who::Unknown => unsure |= marked,
+                Who::Unknown => {
+                    lone = named(tile, meet::NAME).filter(|_| only && self.page == Page::Meet);
+                    unsure |= marked;
+                }
             }
         }
         let talking = if unsure || talking.len() > 1 { None } else { talking.pop() };
         let muted = self.page == Page::Meet
             && window.all().any(|node| node.label.as_deref().is_some_and(|label| label.starts_with(meet::MUTED)));
-        Some(Look { at, others, talking, muted })
+        Some(Look { at, others, talking, muted, lone })
     }
 
     fn in_meet(&mut self, tile: &Node, own_shown: bool, crowd: bool) -> Who {
@@ -318,6 +331,8 @@ pub fn clean(name: &str) -> Option<String> {
 
 /// The mark comes on about this long after someone starts talking, 0.75 s.
 const LAG_MS: Millis = 750;
+/// Seen alone in the call this many times in a row, about 3 s, is no slip of the page.
+const SURELY_ALONE: usize = 6;
 /// A look stands until the next, but no longer than 2 s: a window that stops answering names nobody.
 const HOLD_MS: Millis = 2_000;
 /// Everyone else seen this near a line, 3 min each way, counts towards how many there are.
@@ -360,6 +375,30 @@ impl Names {
 
     pub fn looks(&self) -> &[Look] {
         &self.looks
+    }
+
+    /// Whether you were plainly seen in the call, and only ever alone there.
+    pub fn nobody_came(&self) -> bool {
+        self.looks.len() >= SURELY_ALONE && self.looks.iter().all(|look| look.others.is_empty() && look.lone.is_some())
+    }
+
+    /// When the call with others in it began and ended, on the meeting's time; None for an end nothing plainly showed.
+    /// Before it you were seen there alone. After it you were seen alone until the end, or the call's app had let go of
+    /// the microphone (`let_go`, when it last had it) and nobody was seen again.
+    pub fn with_others(&self, let_go: Option<Millis>) -> (Option<Millis>, Option<Millis>) {
+        let there = |look: &Look| !look.others.is_empty();
+        let (Some(first), Some(last)) = (self.looks.iter().position(there), self.looks.iter().rposition(there)) else {
+            return (None, None);
+        };
+        let others: HashSet<&String> = self.looks.iter().flat_map(|look| &look.others).collect();
+        let alone = |look: &Look| look.lone.as_ref().is_some_and(|name| !others.contains(name));
+        let all_alone = |looks: &[Look]| looks.len() >= SURELY_ALONE && looks.iter().all(alone);
+        let from = all_alone(&self.looks[..first]).then(|| self.looks[first].at);
+        let left = all_alone(&self.looks[last + 1..]).then(|| self.looks[last + 1].at);
+        // looks after it that show neither someone nor you alone say nothing for sure
+        let gone = let_go.filter(|at| self.looks[last + 1..].iter().all(|look| alone(look) || look.at <= *at));
+        let gone = gone.map(|at| at.max(self.looks[last].at));
+        (from, left.into_iter().chain(gone).min())
     }
 
     /// The looks over a line, each with the part of the line it stands for. The line's moved by how late the mark is.
@@ -509,6 +548,7 @@ mod tests {
             others: others.iter().map(|s| s.to_string()).collect(),
             talking: talking.map(String::from),
             muted: false,
+            lone: None,
         }
     }
 
@@ -519,7 +559,11 @@ mod tests {
     #[test]
     fn a_meet_call_shows_who_is_there_and_who_talks() {
         let mut reader = CallReader::new(Page::Meet, Some("Sam at work".into()));
-        assert_eq!(reader.read(0, &moment("alone")), Some(look(0, &[], None)), "your own tile, drawn like another's");
+        assert_eq!(
+            reader.read(0, &moment("alone")),
+            Some(Look { lone: Some("Sam Lee".into()), ..look(0, &[], None) }),
+            "your own tile, drawn like another's"
+        );
         assert_eq!(reader.read(1, &moment("you talk")), Some(look(1, &["Riley Chen"], None)));
         assert_eq!(
             reader.read(2, &moment("they talk")),
@@ -538,7 +582,7 @@ mod tests {
         let both = from_text(&MEET.split("@ they talk\n").nth(1).unwrap().replace("Riley Chen", "Sam Lee"));
         assert_eq!(reader.read(0, &both).unwrap().talking.as_deref(), Some("Sam Lee"));
         // known from its own tile now, so alone it's not another person
-        assert_eq!(reader.read(1, &moment("alone")), Some(look(1, &[], None)));
+        assert_eq!(reader.read(1, &moment("alone")).unwrap().others, [""; 0]);
     }
 
     #[test]
@@ -621,6 +665,41 @@ mod tests {
         assert_eq!(names.of(said(10_200, 12_000, 0)).as_deref(), Some("Omar"));
         assert_eq!(names.of(said(8_250, 12_250, 0)), None, "half and half");
         assert_eq!(names.of(said(40_000, 42_000, 0)), None, "long after it was last seen");
+    }
+
+    #[test]
+    fn the_call_is_from_when_someone_came_until_they_left() {
+        let only = |name: &str, at| Look { lone: Some(name.into()), ..look(at, &[], None) };
+        let alone = |at| only("Sam Lee", at);
+        let with = |at| look(at, &["Maya"], None);
+        let call = |looks: Vec<Look>| Names { looks };
+        let before: Vec<Look> = (0..20).map(|n| alone(n * 500)).collect();
+        let there: Vec<Look> = (20..40).map(|n| with(n * 500)).collect();
+        let after: Vec<Look> = (40..60).map(|n| alone(n * 500)).collect();
+        let all = call([before.clone(), there.clone(), after.clone()].concat());
+        assert_eq!(all.with_others(None), (Some(10_000), Some(20_000)));
+        assert_eq!(call(there.clone()).with_others(None), (None, None), "there from the first look, and to the last");
+        assert_eq!(
+            call(there.clone()).with_others(Some(25_000)),
+            (None, Some(25_000)),
+            "the app let the microphone go"
+        );
+        assert_eq!(call(there.clone()).with_others(Some(5_000)), (None, Some(19_500)), "seen there after that");
+        assert_eq!(call(before.clone()).with_others(Some(9_000)), (None, None), "nobody came");
+        assert_eq!(Names::default().with_others(Some(9_000)), (None, None));
+        assert!(call(before.clone()).nobody_came());
+        assert!(!all.nobody_came() && !Names::default().nobody_came());
+        // tiles it couldn't tell: a call of five that names nobody at first, or a screen shown over everyone at the end
+        let unsure: Vec<Look> = (0..20).map(|n| look(n * 500, &[], None)).collect();
+        assert!(!call(unsure.clone()).nobody_came());
+        assert_eq!(call([unsure.clone(), there.clone()].concat()).with_others(None), (None, None));
+        let later: Vec<Look> = (40..60).map(|n| look(n * 500, &[], None)).collect();
+        assert_eq!(call([there.clone(), later].concat()).with_others(Some(25_000)), (None, None));
+        // the only tile was theirs
+        let theirs: Vec<Look> = (0..20).map(|n| only("Maya", n * 500)).collect();
+        assert_eq!(call([theirs, there.clone()].concat()).with_others(None), (None, None));
+        // gone for a moment and back
+        assert_eq!(call([there.clone(), after, vec![with(30_000)]].concat()).with_others(None), (None, None));
     }
 
     #[test]

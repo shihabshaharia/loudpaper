@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Writes crates/core/words/en-sounds.txt: how common English words are said, so that one the Hindi or Bangla model
 wrote in its own letters (मीटिंग, মিটিং) can be found again ("meeting"). crates/core/src/spelled_english.rs turns
 these into the ways Hindi and Bangla spell them.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Try summaries and Ask by hand, on the fixture meetings or any folder of notes files:
 //!
 //! ```sh
@@ -17,7 +20,7 @@ use std::time::Instant;
 use voice_notes::gemini::{Gemini, Key};
 use voice_notes::{Engine, Error, Notes, Scope};
 
-const USAGE: &str = "usage: ask summarize <meeting.md> | ask ask <question> (--meeting <file> | --folder <dir> | --all <dir>) \
+const USAGE: &str = "usage: ask summarize <meeting.md> [--last <meeting.md>] | ask ask <question> (--meeting <file> | --folder <dir> | --all <dir>) \
                      [--model <file.gguf>]";
 
 fn main() -> ExitCode {
@@ -93,7 +96,8 @@ fn tell(done: Option<Result<String, Error>>) -> ExitCode {
 
 fn run<E: Engine>(args: &[String], notes: &mut Notes<E>) -> Option<Result<String, Error>> {
     Some(match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["summarize", path] => notes.summarize(Path::new(path)),
+        ["summarize", path] => notes.summarize(Path::new(path), None),
+        ["summarize", path, "--last", last] => notes.summarize(Path::new(path), Some(Path::new(last))),
         ["ask", question, flag, path] => {
             let scope = match flag {
                 "--meeting" => Scope::Meeting(path.into()),

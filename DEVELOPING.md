@@ -145,6 +145,17 @@ It signs with Loudpaper's own key, which isn't in this repository. Every version
 the app only updates itself to a copy signed with it, and macOS keeps Accessibility allowed by it. For an app of your
 own, make another key and put its fingerprint in `SIGNED_WITH` in `crates/app/src/updates/place.rs`.
 
+Before each release:
+
+1. In [CHANGELOG.md](CHANGELOG.md), "Next" becomes the version, with its date. New things are added to "Next" as they're
+   made, in words for the people who use it.
+2. Decide what of it deserves a place on the landing page and in the README, not only in the list: something people
+   would choose Loudpaper for, or that makes a sentence there untrue. Put it there, in all three languages, and say so in
+   the version's "elsewhere" line.
+3. `python3 scripts/whats-new.py` copies the version's list into the README and the release notes. The website's /new
+   page is made from the same file by `scripts/site-pages.py`.
+4. `scripts/release-mac.sh` stops if any of this is missing.
+
 A release is found by its tag, exactly `vVERSION`, and its file has to be called `Loudpaper-VERSION.dmg`.
 
 ## Open questions

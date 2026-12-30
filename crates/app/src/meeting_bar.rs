@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! While meeting notes are taken: a small bar on the right edge of the screen, above other windows. Pointed at, it says
 //! how long and which meeting; clicked, it opens to what's being said, the microphone and Stop. It takes clicks, and
 //! never the cursor from the call.

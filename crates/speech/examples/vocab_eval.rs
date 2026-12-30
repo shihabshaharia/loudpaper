@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Says which words of a vocabulary the speech model gets wrong, even after the app's spelling fixes, and whether a
 //! hint fixes them. `scripts/vocabulary/build.py REPORT` turns those into hints.
 //!

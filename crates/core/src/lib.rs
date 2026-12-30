@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Everything the app decides without touching the microphone, the screen or the keyboard. Time is passed in as
 //! milliseconds and work comes back as values, so all of it can be tested without any of those.
 
@@ -24,6 +27,7 @@ pub mod session;
 pub mod settings;
 pub mod silent_mic;
 pub mod spelled_english;
+pub mod talk_key;
 pub mod transcript;
 pub mod versions;
 pub mod voices;

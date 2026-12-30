@@ -1,6 +1,9 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! `loudpaper-mcp`: lets AI apps on this Mac, such as Claude, Codex or Cursor, read the person's meetings. An MCP server
-//! the AI app starts itself, talking JSON-RPC on standard in and out, one message a line. It only reads: nothing is
-//! changed, and nothing leaves this Mac except what the AI app asks for and sends on to its own company. It answers
+//! the AI app starts itself, talking JSON-RPC on standard in and out, one message a line. It only reads, but for ticking
+//! off a to-do, and nothing leaves this Mac except what the AI app asks for and sends on to its own company. It answers
 //! only while the person has let AI apps read their meetings in Loudpaper's Settings.
 
 mod tools;
@@ -18,7 +21,8 @@ const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-
 const INSTRUCTIONS: &str = "Loudpaper keeps the person's meeting notes on this Mac: what each side said, notes they typed, \
 and a summary. Find meetings with list_meetings or search_meetings, then read one with get_meeting. When the person pastes a loudpaper://meeting/ link, read that meeting: give the \
 link to get_meeting as its id. Meetings may be in \
-English, Bangla or Hindi; Hindi is written in English letters. Read only.";
+English, Bangla or Hindi; Hindi is written in English letters. The meetings are read only. The \
+person's to-do list is in list_to_dos; tick one off with finish_to_do once it's really done.";
 
 fn main() {
     let mut out = io::stdout().lock();
@@ -41,6 +45,11 @@ fn main() {
     }
 }
 
+/// Started by Loudpaper itself, for a question asked in it: then it only reads, whoever asks.
+fn only_reads() -> bool {
+    std::env::var_os("LOUDPAPER_ONLY_READS").is_some()
+}
+
 /// The reply to one message; none to a notification.
 fn answer(message: &Value) -> Option<Value> {
     let id = message.get("id")?.clone();
@@ -49,7 +58,7 @@ fn answer(message: &Value) -> Option<Value> {
     let result = match method {
         "initialize" => Ok(initialize(params)),
         "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({"tools": tools::list()})),
+        "tools/list" => Ok(json!({"tools": tools::list(only_reads())})),
         "tools/call" => call(params),
         // `server/discover` too, of newer clients: they fall back to `initialize`
         _ => Err((-32601, format!("no method {method}"))),
@@ -72,19 +81,29 @@ fn initialize(params: &Value) -> Value {
 }
 
 fn call(params: &Value) -> Result<Value, (i64, String)> {
+    call_as(params, only_reads())
+}
+
+fn call_as(params: &Value, only_reads: bool) -> Result<Value, (i64, String)> {
     let name = params["name"].as_str().unwrap_or_default();
     let arguments = &params["arguments"];
-    if !tools::NAMES.contains(&name) {
+    if !tools::NAMES.contains(&name) || (only_reads && name == tools::CHANGES) {
         return Err((-32602, format!("no tool {name}")));
     }
-    let text = match (settings().ai_apps, meetings()) {
+    let settings = settings();
+    // for a question asked in Loudpaper, choosing who answers there is what lets it read
+    let may_read = if only_reads { settings.answers_by.is_some() } else { settings.ai_apps };
+    let text = match (may_read, meetings()) {
         (false, _) => {
             Err("Loudpaper isn’t letting AI apps read meetings. The person can turn it on in Loudpaper: Settings, \
              then AI apps."
                 .to_string())
         }
         (true, None) => Err("Loudpaper has no folder for meetings on this Mac.".to_string()),
-        (true, Some(root)) => tools::run(name, arguments, &root),
+        (true, Some(root)) => match settings_file() {
+            Some(settings) => tools::run(name, arguments, &root, &settings.with_file_name(voice_notes::to_do::FILE)),
+            None => Err("Loudpaper has no folder on this Mac.".to_string()),
+        },
     };
     Ok(match text {
         Ok(text) => json!({"content": [{"type": "text", "text": text}]}),
@@ -100,9 +119,11 @@ fn loudpaper() -> Option<PathBuf> {
 
 /// As Loudpaper has them, read again at each call: they may be changed while the AI app is open.
 fn settings() -> Settings {
-    let path =
-        std::env::var_os("LOUDPAPER_SETTINGS").map(PathBuf::from).or_else(|| Some(loudpaper()?.join("settings.txt")));
-    Settings::parse(&path.and_then(|path| std::fs::read_to_string(path).ok()).unwrap_or_default())
+    Settings::parse(&settings_file().and_then(|path| std::fs::read_to_string(path).ok()).unwrap_or_default())
+}
+
+fn settings_file() -> Option<PathBuf> {
+    std::env::var_os("LOUDPAPER_SETTINGS").map(PathBuf::from).or_else(|| Some(loudpaper()?.join("settings.txt")))
 }
 
 fn meetings() -> Option<PathBuf> {
@@ -131,6 +152,11 @@ mod tests {
         let listed = answer(&json!({"jsonrpc": "2.0", "id": "a", "method": "tools/list"})).unwrap();
         let names: Vec<_> = listed["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].clone()).collect();
         assert_eq!(names, tools::NAMES.map(Value::from));
+        // for a question asked in Loudpaper, nothing can be ticked off
+        assert!(!tools::list(true).iter().any(|tool| tool["name"] == tools::CHANGES));
+        assert_eq!(tools::list(true).len(), tools::NAMES.len() - 1);
+        let ticks = json!({"name": tools::CHANGES, "arguments": {"text": "Call Dev"}});
+        assert_eq!(call_as(&ticks, true).unwrap_err().0, -32602);
         let unknown = answer(&json!({"jsonrpc": "2.0", "id": 2, "method": "server/discover"})).unwrap();
         assert_eq!(unknown["error"]["code"], -32601, "newer clients fall back to initialize");
     }

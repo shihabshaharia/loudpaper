@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The first-run walk-through: which steps to show, and when each may be left.
 
 /// Whether the app may use something macOS guards.

@@ -1,21 +1,26 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! How the window's pages are drawn.
 
 use super::{
-    Awaiting, Dialog, Found, From, LookIn, MeetingsWindow, Menu, Page, Scope, Tab, Wish,
+    Awaiting, Dialog, Found, From, LookIn, MeetingsWindow, Menu, Page, Tab, Wish,
+    ask::By,
     folders::{self, Suggested},
     notes::{Meeting, Turn},
     parts::{
-        COLUMN, Flow, SIDE_WIDTH, backdrop, bubble, button_with, chip, chip_with, fact, handle, icon_button, menu_line,
-        offer, over, plain_button, quiet, raised, rule, sign, still, tip, title, warning, with_bold, with_mark,
-        written,
+        COLUMN, Flow, SIDE_WIDTH, at_work, backdrop, bubble, button_with, chip, chip_with, fact, handle, icon_button,
+        menu_line, offer, over, plain_button, quiet, raised, rule, sign, still, tip, title, to_come, warning,
+        with_bold, with_mark, working, written,
     },
+    say::MicBox,
     weave, wish,
 };
 use crate::{
     dictations::Dictation,
     look::{
-        CARD, CHOSEN, CLAY, FAINT, FONT, HAIRLINE, INK, INK_BODY, INK_QUIET, Icon, LINE, LINE_POINTED, NO_PAGE, PAGE,
-        RED, SIDE, SOFT, SOFTER, Shade, TYPING, VOICE, YOURS, app_icon, bars, button, icon, key, lifted, lit,
+        CARD, CHOSEN, CLAY, EDGE, FAINT, FIELD, FONT, HAIRLINE, INK, INK_BODY, INK_QUIET, Icon, LINE, LINE_POINTED,
+        NO_PAGE, PAGE, RED, SIDE, SOFT, SOFTER, Shade, TYPING, VOICE, YOURS, app_icon, bars, button, icon, key, lifted,
         quiet_button, red_button, rgb, rgba,
     },
     meeting, meeting_bar, mic_list,
@@ -79,6 +84,8 @@ impl Render for MeetingsWindow {
         if [self.page_shown, self.asking_shown, self.search_shown].iter().any(Glide::moves)
             || self.coming_up.moves()
             || self.to_do.moves()
+            || self.action_items_move()
+            || self.mic.is_some()
             || arriving
             || done
             || coming
@@ -96,9 +103,10 @@ impl Render for MeetingsWindow {
         let page = match &self.page {
             Page::Home => self.home(page_wide, cx),
             Page::Folder(name) => self.folder(name, page_wide, cx),
-            Page::Ask => self.ask_page(page_wide, cx),
+            Page::Ask => self.ask_page(cx),
             Page::Meeting(_) if self.is_live() => self.live_page(page_wide, cx),
             Page::Meeting(_) => self.meeting_page(page_wide, cx),
+            Page::ActionItems => self.action_items_page(page_wide, cx),
             Page::Dictation => self.dictation_page(cx),
             Page::Trash => self.trash_page(cx),
             Page::AiApps => self.ai_page(cx),
@@ -170,6 +178,11 @@ fn dot(colour: u32) -> Div {
     div().flex_none().size(px(8.)).rounded(px(3.)).bg(rgb(colour))
 }
 
+/// Whether a list says a summary is being written for it, with a light.
+pub(super) fn is_being_written(meeting: &Meeting) -> bool {
+    meeting.gist().is_none() && crate::local_notes::is_writing(&meeting.path)
+}
+
 /// "Clients / Acme"
 fn spoken(folder: &str) -> String {
     folder.replace('/', " / ")
@@ -178,8 +191,11 @@ fn spoken(folder: &str) -> String {
 impl MeetingsWindow {
     fn side(&self, cx: &mut Cx) -> Div {
         // what an AI app or Gemini reads goes to its maker
-        let kept =
-            if self.ai.any() || crate::gemini::chosen() { "Kept on this Mac" } else { "Everything stays on this Mac" };
+        let kept = if self.ai.any() || crate::local_notes::goes_to().is_some() || crate::own_ai::chosen() {
+            "Kept on this Mac"
+        } else {
+            "Everything stays on this Mac"
+        };
         // in a meeting, where it was opened from; the one going on has a line of its own
         let here = match &self.page {
             Page::Meeting(path) => (!self.is_listening(path)).then_some(&self.back),
@@ -203,13 +219,15 @@ impl MeetingsWindow {
                 .children(trail.map(|trail| quiet(trail).text_size(px(12.)).when(on, |d| d.text_color(rgb(INK_BODY)))))
         };
         let page = |id: &'static str, shape: Icon, label: &str, to: Page, cx: &mut Cx| {
+            let left = self.to_dos_left();
+            let trail = (to == Page::ActionItems && left > 0).then(|| left.to_string());
             let on = here == Some(&to);
             line(
                 id.into(),
                 icon(shape, 16., if on { CLAY } else { INK_QUIET }).into_any_element(),
                 label.into(),
                 on,
-                None,
+                trail,
             )
             .on_click(cx.listener(move |this, _, window, cx| this.go(to.clone(), window, cx)))
         };
@@ -276,6 +294,7 @@ impl MeetingsWindow {
                     .pb(px(16.))
                     .child(page("home", Icon::Home, "Home", Page::Home, cx))
                     .child(page("ask-page", Icon::Chat, "Ask", Page::Ask, cx))
+                    .child(page("action-items", Icon::Task, "Action items", Page::ActionItems, cx))
                     .child(page("dictation", Icon::Mic, "Dictation", Page::Dictation, cx)),
             )
             .child(
@@ -382,8 +401,13 @@ impl MeetingsWindow {
 
     /// The bar at the top of a page, with what's on its right.
     pub(super) fn top(&self, right: Vec<AnyElement>, cx: &mut Cx) -> Div {
-        let back = matches!(self.page, Page::Meeting(_)).then(|| {
-            still(button_with("back", icon(Icon::Left, 14., INK_BODY).into_any_element(), self.page_name(&self.back)))
+        let back = match self.page {
+            Page::Meeting(_) => Some(self.page_name(&self.back)),
+            Page::Ask if self.open_chat().is_some() => Some("All chats".into()),
+            _ => None,
+        };
+        let back = back.map(|name| {
+            still(button_with("back", icon(Icon::Left, 14., INK_BODY).into_any_element(), name))
                 .pl(px(8.))
                 .max_w(px(260.))
                 .on_click(cx.listener(|this, _, window, cx| this.go_back(window, cx)))
@@ -484,6 +508,7 @@ impl MeetingsWindow {
     fn row(&self, meeting: &Meeting, when: String, trail: Option<AnyElement>, cx: &mut Cx) -> AnyElement {
         let path = meeting.path.clone();
         let nothing = meeting.notes.turns.is_empty() && meeting.notes.before.is_empty();
+        let writes = is_being_written(meeting);
         let what: String = if self.is_listening(&path) {
             "Taking notes…".into()
         } else if meeting::recording(&path) {
@@ -518,7 +543,14 @@ impl MeetingsWindow {
                     .flex_col()
                     .gap(px(1.))
                     .child(div().truncate().font_weight(FontWeight::MEDIUM).child(meeting.title()))
-                    .child(quiet(what).text_size(px(13.)).truncate()),
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(7.))
+                            .children(writes.then(|| at_work(motion::beat(self.made))))
+                            .child(quiet(what).min_w_0().text_size(px(13.)).truncate()),
+                    ),
             )
             .children(trail)
             .into_any_element()
@@ -710,8 +742,12 @@ impl MeetingsWindow {
     }
 
     /// A question to click instead of typing one.
-    fn suggestion(&self, n: usize, ask: String, cx: &mut Cx) -> Stateful<Div> {
+    pub(super) fn asks(&self, n: usize, ask: String, cx: &mut Cx) -> Stateful<Div> {
         let asked = ask.clone();
+        self.suggestion(n, ask).on_click(cx.listener(move |this, _, window, cx| this.ask(&asked, window, cx)))
+    }
+
+    pub(super) fn suggestion(&self, n: usize, ask: String) -> Stateful<Div> {
         div()
             .id(("ask", n))
             .flex()
@@ -727,7 +763,6 @@ impl MeetingsWindow {
             .text_color(rgb(INK_BODY))
             .cursor_pointer()
             .hover(|style| style.border_color(rgba(LINE_POINTED)))
-            .on_click(cx.listener(move |this, _, window, cx| this.ask(&asked, window, cx)))
             .child(div().truncate().child(ask))
     }
 
@@ -742,10 +777,10 @@ impl MeetingsWindow {
         cx: &mut Cx,
     ) -> Div {
         let room = (wide - 48.).max(200.);
-        let empty = self.question.read(cx).text().is_empty();
+        let empty = self.question.read(cx).text().is_empty() && self.mic.is_none();
         let asks = (self.about_to_ask && empty && !asks.is_empty() && room >= 540.).then(|| {
-            let asks = asks.into_iter().enumerate().map(|(n, ask)| self.suggestion(n, ask, cx));
-            div().flex().justify_center().gap(px(6.)).children(asks.collect::<Vec<_>>())
+            let asks = asks.into_iter().enumerate().map(|(n, ask)| self.asks(n, ask, cx));
+            div().block_mouse_except_scroll().flex().justify_center().gap(px(6.)).children(asks.collect::<Vec<_>>())
         });
         div()
             .absolute()
@@ -765,46 +800,71 @@ impl MeetingsWindow {
             )
             .children(asks)
             .children(above.map(|above| div().relative().flex().justify_center().w(px(room.min(COLUMN))).child(above)))
-            .child(div().flex().w(px(room.min(COLUMN))).child(self.ask_field(placeholder, cx)))
+            .child(div().flex().w(px(room.min(COLUMN))).child(self.ask_field(placeholder, room >= 420., cx)))
     }
 
-    fn ask_field(&self, placeholder: &'static str, cx: &mut Cx) -> Div {
+    fn ask_field(&self, placeholder: &'static str, key: bool, cx: &mut Cx) -> Div {
         self.question.update(cx, |field, _| field.set_placeholder(placeholder));
-        let empty = self.question.read(cx).text().trim().is_empty();
+        let hears = self.listens_in(MicBox::Question);
+        // beside its words, which may be some lines
+        let beside = |part: Div| part.flex().flex_none().items_center().h(px(28.));
+        let shortcut = (key && !hears).then(|| beside(div()).child(small_key("⌘J").text_color(rgb(INK_BODY))));
         div()
             .flex_1()
             .min_w_0()
             .flex()
-            .items_center()
-            .gap(px(10.))
-            .h(px(44.))
+            .items_end()
+            .gap(px(8.))
+            .py(px(7.))
             .pl(px(16.))
             .pr(px(8.))
-            .rounded_full()
-            .bg(rgb(CARD))
+            .rounded(px(22.))
+            .bg(rgb(FIELD))
             .border_1()
-            .border_color(rgba(LINE))
+            .border_color(if hears { rgb(VOICE) } else { rgb(EDGE) })
             .shadow(lifted(4., 12., 0x0000001a))
+            .capture_key_down(cx.listener(Self::question_first))
             .on_key_down(cx.listener(Self::question_key))
-            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| this.show_answers(cx)))
-            .child(icon(Icon::Chat, 15., CLAY))
-            .child(self.question.clone())
-            .child(small_key("⌘J").text_color(rgb(INK_BODY)))
-            .child(
-                div()
-                    .id("ask")
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .size(px(28.))
-                    .rounded_full()
-                    .bg(rgb(INK))
-                    .when(empty, |d| d.opacity(0.35))
-                    .when(!empty, |d| d.cursor_pointer())
-                    .on_click(cx.listener(|this, _, window, cx| this.ask_typed(window, cx)))
-                    .child(icon(Icon::Arrow, 15., PAGE)),
+            // it floats over the page: a click here isn't for the meeting underneath
+            .block_mouse_except_scroll()
+            .cursor_text()
+            // anywhere in it
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| {
+                    this.focus_question(window, cx);
+                    // or the click gives the keys to the page
+                    window.prevent_default();
+                    this.show_answers(cx);
+                }),
             )
+            .child(beside(div()).child(self.asks_whom(cx)))
+            .child(div().flex().flex_1().min_w_0().when(!hears, |d| d.py(px(5.))).child(self.question_words("", cx)))
+            .children(shortcut)
+            .child(self.mic_in(MicBox::Question, cx).mr(px(-4.)))
+            .child(self.send_button(28., cx))
+    }
+
+    /// Before the question: who answers it, to change, where there's a choice.
+    fn asks_whom(&self, cx: &mut Cx) -> AnyElement {
+        if let Some(who) = self.who_button(self.who_there(), self.by(), true, true, cx) {
+            return who;
+        }
+        match self.by() {
+            by @ By::Own(ai) => {
+                let sign = div().id("asks-whom").child(by.sign(15.));
+                let says = match ai {
+                    voice_core::settings::OwnAi::Claude => {
+                        "Your Claude answers: the question and what it reads go to Anthropic"
+                    }
+                    voice_core::settings::OwnAi::Codex => {
+                        "Your Codex answers: the question and what it reads go to OpenAI"
+                    }
+                };
+                sign.tooltip(tip(says)).into_any_element()
+            }
+            _ => icon(Icon::Chat, 15., CLAY).into_any_element(),
+        }
     }
 
     /// Questions about a meeting to click instead of typing one.
@@ -817,11 +877,11 @@ impl MeetingsWindow {
     /// What was asked about the meeting or the folder, and the answers, at the right of its page.
     fn ask_panel(&self, beside: bool, cx: &mut Cx) -> Div {
         let there = self.asking_shown.now();
-        let scope = self.scope();
         let asks: Vec<String> = self.shown().map(Self::meeting_asks).unwrap_or_default();
-        let asked = |ask: &String| self.answers.iter().any(|answer| answer.scope == scope && answer.question == *ask);
+        let asked =
+            |ask: &String| self.open_chat().is_some_and(|chat| chat.turns.iter().any(|turn| turn.question == *ask));
         let asks: Vec<_> = asks.into_iter().filter(|ask| !asked(ask)).take(2).enumerate().collect();
-        let asks: Vec<_> = asks.into_iter().map(|(n, ask)| self.suggestion(n, ask, cx)).collect();
+        let asks: Vec<_> = asks.into_iter().map(|(n, ask)| self.asks(n, ask, cx)).collect();
         let more = (!asks.is_empty()).then(|| {
             div()
                 .flex()
@@ -841,6 +901,11 @@ impl MeetingsWindow {
                 cx.notify();
             }));
         let name = div().flex_1().font_weight(FontWeight::SEMIBOLD).child("Ask");
+        let new = self.open_chat().is_some().then(|| {
+            still(sign("new-question", Icon::Plus, 28., "New chat")).on_click(cx.listener(|this, _, window, cx| {
+                this.show_chat(None, window, cx);
+            }))
+        });
         div()
             .when(!beside, |d| d.absolute().top_0().bottom_0().occlude().shadow(lifted(0., 30., 0x00000038)))
             .when(beside, |d| d.relative().flex_none().h_full())
@@ -852,7 +917,7 @@ impl MeetingsWindow {
             .bg(rgb(SIDE))
             .border_l_1()
             .border_color(rgba(HAIRLINE))
-            .child(handle(div()).pl(px(18.)).pr(px(12.)).child(name).child(close))
+            .child(handle(div()).pl(px(18.)).pr(px(12.)).child(name).children(new).child(close))
             .child(
                 div()
                     .id("answers")
@@ -866,10 +931,14 @@ impl MeetingsWindow {
                     .px(px(18.))
                     .pt(px(6.))
                     .pb(px(18.))
-                    .children(self.answers(&scope, cx))
+                    .children(self.open_chat().map(|chat| self.turns(chat, cx)).unwrap_or_default())
                     .children(more),
             )
-            .child(div().flex().flex_none().px(px(14.)).pb(px(20.)).child(self.ask_field("Ask something else", cx)))
+            .child(div().flex().flex_none().px(px(14.)).pb(px(20.)).child(self.ask_field(
+                "Ask something else",
+                false,
+                cx,
+            )))
     }
 
     /// Who said a turn and when; a click names them, when the call didn't or got it wrong.
@@ -972,11 +1041,23 @@ impl MeetingsWindow {
         }
         // a turn can be heard again from the sound kept of it
         let hear = !self.is_live() && crate::kept_audio::has_sound(&meeting.path);
+        let next = |n: usize| notes.turns.get(n + 1).map(|next| next.at);
+        let outside = |n: usize| notes.call.is_outside(notes.turns[n].at, next(n));
+        // where the summary starts and stops reading; not when that's all of it, as then it reads everything
+        let part = !(0..notes.turns.len()).all(outside);
         for (n, turn) in notes.turns.iter().enumerate() {
+            if part && sought.is_empty() && outside(n) != (n > 0 && outside(n - 1)) {
+                let says = match (outside(n), n) {
+                    (true, 0) => "Before the others joined. Not in the summary",
+                    (true, _) => "After the others left. Not in the summary",
+                    (false, _) => "The others joined",
+                };
+                lines.push(quiet(says).text_size(px(13.)).pt(px(4.)).into_any_element());
+            }
             let has = |text: &String| sought.is_empty() || text.to_lowercase().contains(&sought);
             let who = self.who(n, turn, false, cx);
             let mut who = Some(if hear {
-                let until = notes.turns.get(n + 1).map(|next| next.at);
+                let until = next(n);
                 let play = self.hear_button(&meeting.path, n, turn, until, cx);
                 div().flex().items_center().gap(px(6.)).child(who).child(play).into_any_element()
             } else {
@@ -1019,135 +1100,6 @@ impl MeetingsWindow {
             bubble(Some(div().child(from).into_any_element()), div().child(copy.text), false).into_any_element()
         }));
         lines
-    }
-
-    /// The questions asked about this, and their answers.
-    fn answers(&self, scope: &Scope, cx: &mut Cx) -> Vec<AnyElement> {
-        let mut shown = Vec::new();
-        for answer in self.answers.iter().filter(|answer| answer.scope == *scope) {
-            let id = answer.id as usize;
-            let asked = div()
-                .max_w(gpui::relative(0.82))
-                .px(px(14.))
-                .py(px(8.))
-                .rounded(px(18.))
-                .bg(rgba(YOURS))
-                .text_size(px(14.))
-                .line_height(px(20.))
-                .child(answer.question.clone());
-            let reply = match &answer.reply {
-                None => quiet("Thinking…").into_any_element(),
-                Some(Err(why)) => quiet(why.clone()).line_height(px(20.)).into_any_element(),
-                Some(Ok((text, sources))) => {
-                    let lines: Vec<_> = text.lines().filter_map(weave::line).collect();
-                    let copied = self.has_copied(&format!("answer {id}"));
-                    let copied_text = text.clone();
-                    let copy = div()
-                        .id(("copy-answer", id))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .size(px(28.))
-                        .rounded_full()
-                        .cursor_pointer()
-                        .hover(|style| style.bg(rgba(SOFT)))
-                        .tooltip(tip("Copy the answer"))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.copy(&format!("answer {id}"), copied_text.clone(), cx);
-                        }))
-                        .child(icon(if copied { Icon::Check } else { Icon::Copy }, 14., INK_BODY));
-                    // one meeting's answer is from that meeting
-                    let from = if matches!(scope, Scope::Meeting(_)) { &[][..] } else { &sources[..] };
-                    let sources: Vec<_> = from
-                        .iter()
-                        .enumerate()
-                        .map(|(n, path)| {
-                            let known = self.meeting_in(path);
-                            let label = known.map_or_else(
-                                || path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
-                                Meeting::title,
-                            );
-                            let path = path.clone();
-                            chip("source", Icon::Doc, label)
-                                .id(("source", id * 100 + n))
-                                .bg(rgb(CARD))
-                                .cursor_pointer()
-                                .hover(|style| style.border_color(rgba(LINE_POINTED)))
-                                .on_click(cx.listener(move |this, _, window, cx| this.show(&path, window, cx)))
-                        })
-                        .collect();
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(10.))
-                        .child(written(&lines, false, None))
-                        .when(!sources.is_empty(), |d| d.child(div().flex().flex_wrap().gap(px(6.)).children(sources)))
-                        .child(copy)
-                        .into_any_element()
-                }
-            };
-            shown.push(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(14.))
-                    .child(div().flex().justify_end().child(asked))
-                    .child(reply)
-                    .into_any_element(),
-            );
-        }
-        shown
-    }
-
-    fn ask_page(&self, wide: f32, cx: &mut Cx) -> Div {
-        let scope = Scope::All(self.root.clone());
-        let answers = self.answers(&scope, cx);
-        let (any, asks) = (!answers.is_empty(), ["What did I agree to do?", "Sum up this week"].map(String::from));
-        let new = any.then(|| {
-            still(icon_button("new-question", Icon::Plus, "New question", false))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.answers.retain(|answer| answer.scope != scope);
-                    window.focus(&this.question.read(cx).focus_handle(cx), cx);
-                    cx.notify();
-                }))
-                .into_any_element()
-        });
-        let none = self.meetings.is_empty();
-        let body = if any {
-            self.scrolls("ask-answers", column().gap(px(28.)).children(answers)).into_any_element()
-        } else {
-            let why = if none {
-                "Once Loudpaper has taken notes of a meeting, you can ask about it here."
-            } else {
-                "Loudpaper looks through all your meetings and shows which ones the answer came from. It takes up to a \
-                 minute, and can be wrong."
-            };
-            let asks: Vec<_> = asks.into_iter().filter(|_| !none).enumerate().collect();
-            let asks: Vec<_> = asks.into_iter().map(|(n, ask)| self.suggestion(n, ask, cx)).collect();
-            div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .flex_col()
-                .items_center()
-                .justify_center()
-                .gap(px(10.))
-                .px(px(24.))
-                // clear of the field
-                .pb(px(104.))
-                .child(title("Ask about your meetings", 24.).text_center())
-                .child(quiet(why).max_w(px(420.)).text_center().line_height(px(20.)))
-                .child(div().mt(px(6.)).flex().flex_wrap().justify_center().gap(px(6.)).children(asks))
-                .into_any_element()
-        };
-        let placeholder = if any { "Ask another question" } else { "Ask about your meetings" };
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .child(self.top(new.into_iter().collect(), cx))
-            .child(body)
-            .child(self.ask_bar(placeholder, Vec::new(), None, wide, cx))
     }
 
     /// A meeting's title, and under it when it was, who was there and which folder it's in.
@@ -1415,38 +1367,13 @@ impl MeetingsWindow {
             Awaiting::Words => "Reading the last sentences",
             Awaiting::Summary => "Writing the summary",
         };
-        let light = [6., 11., 14., 8.].into_iter().enumerate().map(|(n, height)| {
-            let lit = lit(n, 4, at);
-            let mut colour = rgb(CLAY);
-            colour.a = 0.35 + 0.65 * lit;
-            (motion::mix(4., height, lit), colour)
-        });
-        div()
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .text_size(px(13.))
-            .text_color(rgb(INK_BODY))
-            .opacity(motion::come(since, 0, STATE_COMES))
-            .child(bars(light))
-            .child(words)
+        working(words.into(), since, at).opacity(motion::come(since, 0, STATE_COMES))
     }
 
     /// Where the lines of a summary being written will be.
     fn lines_to_come(&self, since: Instant) -> Div {
-        let at = motion::beat(self.made);
-        let line = |(n, (wide, over)): (usize, (f32, f32))| {
-            div()
-                .h(px(12.))
-                .mt(px(over))
-                .w(gpui::relative(wide))
-                .rounded_full()
-                .bg(rgba(CHOSEN))
-                .opacity(0.45 + 0.55 * lit(n, 5, at))
-        };
-        let lines = [(0.78, 0.), (0.85, 13.), (0.64, 13.), (0.82, 32.), (0.71, 13.)];
-        let lines = lines.into_iter().enumerate().map(line);
-        div().flex().flex_col().opacity(motion::come(since, 0, STATE_COMES)).children(lines)
+        const LINES: [(f32, f32); 6] = [(0.42, 6.), (0.94, 20.), (0.86, 13.), (0.64, 13.), (0.36, 32.), (0.8, 20.)];
+        to_come(&LINES, motion::beat(self.made)).opacity(motion::come(since, 0, STATE_COMES))
     }
 
     /// In place of a summary there isn't: why not, and the way to one.
@@ -1463,6 +1390,7 @@ impl MeetingsWindow {
         let key = self.key_button(failed.is_some(), cx).map(|key| key.h(px(32.)));
         let note = match failed {
             Some(why) => why,
+            None if meeting.notes.call.nobody_came => "Nobody else joined, so it wasn’t written by itself.".into(),
             None if self.tab() == Tab::Said => "Here’s what was said. A summary takes a minute or two.".into(),
             None => "It takes a minute or two.".into(),
         };
@@ -1540,6 +1468,7 @@ impl MeetingsWindow {
             .children(again.map(|state| quiet(state).line_height(px(21.))))
             .children(self.no_summary(meeting, cx))
             .children(nothing)
+            .children(self.asked_to_do(meeting, cx))
             .when(!lines.is_empty(), |d| d.child(written(&lines, true, flow)))
             // below what they wrote themselves, which stays where it is when the summary comes
             .children(coming.map(|(_, since)| self.lines_to_come(since)))

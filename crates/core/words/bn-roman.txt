@@ -89,6 +89,7 @@
 আসছি	ashchi
 লাগবে	lagbe
 দরকার	dorkar
+খিরমাতুলি	khirmatuly
 বাসায়	bashay
 বাসা	basha
 বাড়ি	bari

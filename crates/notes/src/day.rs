@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Calendar days, counted from 1 January 1970, for meeting dates and the dates in a question. No time zones: a
 //! meeting's day is the local day written in its title, and today is the local day the caller gives.
 

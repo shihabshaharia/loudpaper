@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The person's choices, kept as `key = value` lines so they can be read and fixed by hand.
 
 use crate::{Language, hold::TalkKey, onboarding::Without, output::Outputs};
@@ -35,6 +38,24 @@ impl Look {
     }
 }
 
+/// An AI app of theirs that answers the questions asked in Loudpaper, with their own sign-in and plan.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum OwnAi {
+    Claude,
+    Codex,
+}
+
+impl OwnAi {
+    pub const ALL: [Self; 2] = [Self::Claude, Self::Codex];
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+            Self::Codex => "codex",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub setup_done: bool,
@@ -58,6 +79,14 @@ pub struct Settings {
     pub ai_apps: bool,
     /// Setup has asked them whether to connect AI apps, whatever they said.
     pub ai_asked: bool,
+    /// They set up an AI app that isn't among those Loudpaper connects.
+    pub ai_other: bool,
+    /// Which of their own AI apps answers what's asked in Loudpaper, instead of the model on this Mac. None until they
+    /// choose one: the question and what's read for it go to the company that runs it.
+    pub answers_by: Option<OwnAi>,
+    /// The models those answer with, when they chose one.
+    pub claude_model: Option<String>,
+    pub codex_model: Option<String>,
     /// They closed the offer on Home to connect an AI app.
     pub ai_card_closed: bool,
     /// They closed the offer on Home to use their own Gemini key.
@@ -77,6 +106,10 @@ pub struct Settings {
     /// Summaries and Ask are by Gemini, with their own key, instead of the model on this Mac: what's said in their
     /// meetings goes to Google. Only once a key of theirs has worked.
     pub by_gemini: bool,
+    /// One of their own AI apps writes the summaries, whoever `by_gemini` says: what's said in their meetings goes to
+    /// the company that runs it. And since when, in seconds from 1970: what was said before isn't sent by itself.
+    pub summaries_by: Option<OwnAi>,
+    pub summaries_since: u64,
     /// Another Gemini model than the one Loudpaper picks, for when that one is gone. Only by hand, in the file.
     pub gemini_model: Option<String>,
     /// The key held to talk.
@@ -85,8 +118,8 @@ pub struct Settings {
     pub remind_before: u32,
     /// Counting down to the next meeting beside the menu bar icon.
     pub count_down: bool,
-    /// Tidying a dictation's punctuation and grammar before it's typed, with the model that writes summaries on this Mac.
-    pub tidy: bool,
+    /// Who tidies a dictation's punctuation and grammar before it's typed.
+    pub tidy: Tidy,
     pub look: Look,
     /// How many more meetings' sound is kept on this computer as it was heard, to check how they're read. For testing,
     /// in builds for development only. None unless turned on.
@@ -119,6 +152,10 @@ impl Default for Settings {
             show_calendar: true,
             ai_apps: false,
             ai_asked: false,
+            ai_other: false,
+            answers_by: None,
+            claude_model: None,
+            codex_model: None,
             ai_card_closed: false,
             gemini_card_closed: false,
             look_for_updates: true,
@@ -128,11 +165,13 @@ impl Default for Settings {
             feedback_after: None,
             summaries: None,
             by_gemini: false,
+            summaries_by: None,
+            summaries_since: 0,
             gemini_model: None,
             talk_key: TalkKey::Fn,
             remind_before: 1,
             count_down: true,
-            tidy: false,
+            tidy: Tidy::Off,
             look: Look::System,
             keep_meeting_audio: 0,
             meeting_audio_days: None,
@@ -140,6 +179,29 @@ impl Default for Settings {
             microphone: None,
             output: Outputs::default(),
             unknown: Vec::new(),
+        }
+    }
+}
+
+/// Who tidies what's dictated before it's typed: nobody, until they choose.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tidy {
+    #[default]
+    Off,
+    /// The model that writes summaries on this Mac.
+    Mac,
+    /// Gemini, with their own key: the words of each dictation go to Google. A choice of its own, as a key given for
+    /// meetings says nothing about what they dictate.
+    Gemini,
+}
+
+impl Tidy {
+    fn word(self) -> &'static str {
+        match self {
+            Self::Off => "no",
+            Self::Mac => "yes",
+            // a version from before this reads it as no
+            Self::Gemini => "gemini",
         }
     }
 }
@@ -176,6 +238,13 @@ impl Settings {
                 "calendar on home" => settings.show_calendar = yes(value),
                 "ai apps can read meetings" => settings.ai_apps = yes(value),
                 "asked about ai apps" => settings.ai_asked = yes(value),
+                "another ai app can read meetings" => settings.ai_other = yes(value),
+                "questions answered by" => match OwnAi::ALL.into_iter().find(|ai| ai.word() == value) {
+                    Some(ai) => settings.answers_by = Some(ai),
+                    None => settings.unknown.push(line.to_string()),
+                },
+                "claude model" if !value.is_empty() => settings.claude_model = Some(value.to_string()),
+                "codex model" if !value.is_empty() => settings.codex_model = Some(value.to_string()),
                 "ai apps offer on home closed" => settings.ai_card_closed = yes(value),
                 "gemini offer on home closed" => settings.gemini_card_closed = yes(value),
                 "look for new versions" => settings.look_for_updates = yes(value),
@@ -185,13 +254,24 @@ impl Settings {
                 "next day to ask" => settings.feedback_after = value.parse().ok(),
                 "write meeting summaries" => settings.summaries = Some(yes(value)),
                 "summaries by" => settings.by_gemini = value == "gemini",
+                "summaries written by" => match OwnAi::ALL.into_iter().find(|ai| ai.word() == value) {
+                    Some(ai) => settings.summaries_by = Some(ai),
+                    None => settings.unknown.push(line.to_string()),
+                },
+                "summaries written there since" => settings.summaries_since = value.parse().unwrap_or(0),
                 "gemini model" if !value.is_empty() => settings.gemini_model = Some(value.to_string()),
                 "hold to talk" => settings.talk_key = TalkKey::from_word(value).unwrap_or_default(),
                 "minutes to remind before meetings" => {
                     settings.remind_before = value.parse::<u32>().unwrap_or(1).min(60)
                 }
                 "count down to meetings" => settings.count_down = yes(value),
-                "tidy dictations" => settings.tidy = yes(value),
+                "tidy dictations" => {
+                    settings.tidy = match value {
+                        "gemini" => Tidy::Gemini,
+                        _ if yes(value) => Tidy::Mac,
+                        _ => Tidy::Off,
+                    }
+                }
                 "look" => match Look::ALL.into_iter().find(|look| look.name() == value) {
                     Some(look) => settings.look = look,
                     None => settings.unknown.push(line.to_string()),
@@ -213,6 +293,19 @@ impl Settings {
             }
         }
         settings
+    }
+
+    /// The model one of theirs answers with; None for the one it takes unless told otherwise.
+    pub fn model_of(&mut self, ai: OwnAi) -> &mut Option<String> {
+        match ai {
+            OwnAi::Claude => &mut self.claude_model,
+            OwnAi::Codex => &mut self.codex_model,
+        }
+    }
+
+    /// Whether the model on this Mac has work: summaries nobody else writes, or dictations tidied here.
+    pub fn needs_model(&self) -> bool {
+        self.summaries == Some(true) && !self.by_gemini && self.summaries_by.is_none() || self.tidy == Tidy::Mac
     }
 
     /// The first of the languages: the one dictations are read in when only one is chosen.
@@ -254,6 +347,7 @@ impl Settings {
             format!("calendar on home = {}", on(self.show_calendar)),
             format!("ai apps can read meetings = {}", on(self.ai_apps)),
             format!("asked about ai apps = {}", on(self.ai_asked)),
+            format!("another ai app can read meetings = {}", on(self.ai_other)),
             format!("ai apps offer on home closed = {}", on(self.ai_card_closed)),
             format!("gemini offer on home closed = {}", on(self.gemini_card_closed)),
             format!("look for new versions = {}", on(self.look_for_updates)),
@@ -261,7 +355,7 @@ impl Settings {
             format!("ask how dictations went = {}", on(self.ask_feedback)),
             format!("minutes to remind before meetings = {}", self.remind_before),
             format!("count down to meetings = {}", on(self.count_down)),
-            format!("tidy dictations = {}", on(self.tidy)),
+            format!("tidy dictations = {}", self.tidy.word()),
             format!("look = {}", self.look.name()),
             format!("hold to talk = {}", self.talk_key.word()),
             format!("keep audio of meetings = {}", self.keep_meeting_audio),
@@ -270,6 +364,11 @@ impl Settings {
         lines.extend(self.meeting_audio_days.map(|days| format!("days to keep the sound of meetings = {days}")));
         lines.extend(self.summaries.map(|yes| format!("write meeting summaries = {}", on(yes))));
         lines.extend(self.by_gemini.then(|| "summaries by = gemini".to_string()));
+        lines.extend(self.summaries_by.map(|ai| format!("summaries written by = {}", ai.word())));
+        lines.extend(self.summaries_by.map(|_| format!("summaries written there since = {}", self.summaries_since)));
+        lines.extend(self.answers_by.map(|ai| format!("questions answered by = {}", ai.word())));
+        lines.extend(self.claude_model.as_ref().map(|model| format!("claude model = {model}")));
+        lines.extend(self.codex_model.as_ref().map(|model| format!("codex model = {model}")));
         lines.extend(self.gemini_model.as_ref().map(|model| format!("gemini model = {model}")));
         lines.extend(self.not_now_to.as_ref().map(|version| format!("not now to version = {version}")));
         lines.extend(self.feedback_after.map(|day| format!("next day to ask = {day}")));
@@ -319,6 +418,11 @@ mod tests {
         assert!(settings.show_calendar, "offered; macOS asks before any of it is read");
         assert_eq!(settings.remind_before, 1, "a minute before a meeting");
         assert!(!settings.ai_apps, "no AI reads a meeting until they let it");
+        assert_eq!(settings.answers_by, None, "nor answers here");
+        let claude = Settings { answers_by: Some(OwnAi::Claude), ..Settings::default() };
+        assert_eq!(Settings::parse(&claude.to_text()), claude);
+        let writes = Settings { summaries_by: Some(OwnAi::Codex), summaries_since: 12, ..Settings::default() };
+        assert_eq!(Settings::parse(&writes.to_text()), writes);
         assert!(!settings.ai_asked && !settings.ai_card_closed, "and they're offered it");
     }
 
@@ -336,6 +440,10 @@ mod tests {
             show_calendar: false,
             ai_apps: true,
             ai_asked: true,
+            ai_other: true,
+            answers_by: Some(OwnAi::Codex),
+            claude_model: Some("opus".into()),
+            codex_model: Some("gpt-9".into()),
             ai_card_closed: true,
             gemini_card_closed: true,
             look_for_updates: false,
@@ -345,11 +453,13 @@ mod tests {
             feedback_after: Some(20_450),
             summaries: Some(false),
             by_gemini: true,
+            summaries_by: Some(OwnAi::Claude),
+            summaries_since: 1_798_000_000,
             gemini_model: Some("gemini-9".into()),
             talk_key: TalkKey::RightCommand,
             remind_before: 5,
             count_down: false,
-            tidy: true,
+            tidy: Tidy::Gemini,
             look: Look::Dark,
             keep_meeting_audio: 7,
             meeting_audio_days: Some(7),

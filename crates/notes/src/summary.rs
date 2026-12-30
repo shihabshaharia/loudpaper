@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-FileCopyrightText: 2026 Frigade
+// SPDX-License-Identifier: AGPL-3.0-only AND MIT
+
 // Ported from Yogurt, app/src/main/notes/enhance.ts. Copyright (c) 2026 Frigade, MIT (licenses/yogurt-MIT.txt).
 // Its tests are ported from app/test/enhance.test.ts.
 
@@ -136,7 +140,18 @@ pub struct PromptInput<'a> {
     pub invited: &'a [String],
     /// End with a list of who will do what.
     pub steps: bool,
+    /// What the person typed themselves, from [`typed_text`]; empty for nothing.
+    pub typed: &'a str,
+    /// The summary of the last meeting like this one; empty for none.
+    pub last_time: &'a str,
 }
+
+/// Said in every pass that reads the transcript: what a phone, a TV or another tab played is written down with the rest.
+const NOT_THE_MEETING: &str = "The microphone and the computer also pick up sound that isn't the meeting: a video, a \
+film, a song, an advert, a game, the news, or a voice assistant answering. It can be under any label, \"You\" too. Tell \
+it by what it says: it speaks to viewers or listeners, advertises to everyone, acts out a scene, or reads out the \
+weather or a timer, and nobody in the meeting answers it. Leave all of it out, and don't mention that it was there. When people talk about a video they \
+watched together, what they say about it stays.";
 
 /// What comes after the transcript in the pass that lists its facts, before the notes are written. A small model
 /// writing notes straight from a transcript, the more so one half in Hindi, missed plans, fixes and names.
@@ -155,7 +170,7 @@ pub fn facts_ask(language: &str) -> String {
          Lines in Hindi or Bangla written in English letters matter as much as English ones. Write what was meant, \
          in your own words: never quote the transcript. \
          Say who each fact is about, by the name or label the transcript uses. Leave out greetings, small talk, \
-         personal chat and polite closings. Only what was said: never guess or make anything up. Nothing else: no \
+         personal chat and polite closings. {NOT_THE_MEETING} Only what was said: never guess or make anything up. Nothing else: no \
          heading, no introduction."
     )
 }
@@ -188,6 +203,24 @@ pub fn summary_prompt(i: &PromptInput) -> String {
         );
         p.extend(["<facts>".into(), i.facts.trim().into(), "</facts>".into()]);
     }
+    if !i.typed.is_empty() {
+        p.push(String::new());
+        p.push(i.typed.into());
+        p.push(
+            "What they typed is what mattered to them: give those points their place, with what was said about them."
+                .into(),
+        );
+    }
+    if !i.last_time.is_empty() {
+        p.push(String::new());
+        p.push(
+            "Notes of the last meeting like this one. They're only to understand this one by: how names and products \
+             are spelled, and what is meant by \"that\" or \"the same issue\". None of it was said this time: never \
+             write anything from them that isn't in the transcript above."
+                .into(),
+        );
+        p.extend(["<last_time>".into(), i.last_time.into(), "</last_time>".into()]);
+    }
     p.push(String::new());
     p.push(format!(
         "Write the notes for this meeting, which just ended, for \"You\" to read later: the work that was talked \
@@ -196,10 +229,11 @@ pub fn summary_prompt(i: &PromptInput) -> String {
     ));
     p.push(String::new());
     p.push(format!("Meeting: {}", if i.title.is_empty() { "Untitled" } else { i.title }));
-    p.push(format!(
-        "People invited: not known.{}",
-        if no_you { "" } else { " \"You\" is the person these notes are for." }
-    ));
+    let known = if i.invited.is_empty() { "People invited: not known." } else { "" };
+    let you = if no_you { "" } else { "\"You\" is the person these notes are for." };
+    p.extend(
+        [known, you].iter().filter(|said| !said.is_empty()).map(|said| said.to_string()).reduce(|a, b| a + " " + &b),
+    );
     if no_you {
         p.push(
             "Nobody in this transcript is \"You\": everyone was heard on one microphone and has a \"Speaker\" \
@@ -265,6 +299,7 @@ pub fn summary_prompt(i: &PromptInput) -> String {
         ]
         .map(String::from),
     );
+    p.push(format!("- {NOT_THE_MEETING}"));
     p.push(format!("- Say what was meant in {lang}: never copy lines of the transcript into the notes in quotes."));
     if i.steps {
         p.push(format!(
@@ -309,7 +344,7 @@ pub fn part_prompt(part: &str, n: usize, language: &str) -> String {
         format!(
             "Write compact notes on this part only, in {lang}: every topic discussed with its concrete details \
              (numbers, dates, names, tools, examples), what was decided, open questions, and who agreed to do what \
-             (by name, \"You\" for the person taking notes)."
+             (by name, \"You\" for the person taking notes). {NOT_THE_MEETING}"
         ),
         "Short \"- \" bullets grouped under a \"### \" line naming the topic. Nothing else: no introduction, no \
          closing line."
@@ -597,8 +632,24 @@ pub fn next_steps(md: &str) -> Vec<(String, String)> {
 
 /// The notes for one meeting. When the transcript fits the model's context it is read whole; otherwise each part is
 /// summarised first and the notes are written from the summaries, in order.
-pub fn summarize(engine: &mut dyn Engine, meeting: &Meeting) -> Result<String, Error> {
-    write_up(engine, meeting, NEXT_STEPS_LISTED)
+pub fn summarize(engine: &mut dyn Engine, meeting: &Meeting, last: Option<&Meeting>) -> Result<String, Error> {
+    write_up(engine, meeting, &last.map(last_time).unwrap_or_default(), NEXT_STEPS_LISTED)
+}
+
+/// The most of the last meeting's summary that's read with this one's, in letters: about 400 words.
+const LAST_TIME_LONGEST: usize = 2_400;
+
+/// The last meeting's summary, whole lines of it, without the words quoted from it.
+fn last_time(last: &Meeting) -> String {
+    let mut room = LAST_TIME_LONGEST;
+    let summary = last.summary.as_deref().unwrap_or_default();
+    let lines = summary.lines().filter(|line| !line.trim_start_matches([' ', '-']).contains(" “"));
+    let fits = |line: &&str| {
+        let left = room.checked_sub(line.chars().count() + 1);
+        room = left.unwrap_or(0);
+        left.is_some()
+    };
+    lines.take_while(fits).collect::<Vec<_>>().join("\n").trim().to_string()
 }
 
 /// Whether summaries end with next steps. Off for the first beta: on two real calls, three of the five listed were given
@@ -626,7 +677,7 @@ fn without_steps(md: &str) -> String {
     if steps_in(&md).is_empty() { md.trim_end().to_string() } else { without_next_steps(&md) }
 }
 
-fn write_up(engine: &mut dyn Engine, meeting: &Meeting, listed: bool) -> Result<String, Error> {
+fn write_up(engine: &mut dyn Engine, meeting: &Meeting, last_time: &str, listed: bool) -> Result<String, Error> {
     if meeting.lines.is_empty() {
         return Err(Error::NothingSaid(meeting.path.clone()));
     }
@@ -634,6 +685,7 @@ fn write_up(engine: &mut dyn Engine, meeting: &Meeting, listed: bool) -> Result<
     let mut transcript = transcript_text(&without_opening_word(&meeting.lines));
     // worked out here, from the lines themselves: once a long meeting is notes on its parts there are none to tell by
     let no_you = no_you_in(&transcript);
+    let typed = typed_text(&meeting.typed);
     let one_mic = !meeting.one_side && meeting.lines.iter().all(|l| l.who == "You");
     let base = |transcript: &str, parts: bool, facts: &str| -> String {
         summary_prompt(&PromptInput {
@@ -647,6 +699,8 @@ fn write_up(engine: &mut dyn Engine, meeting: &Meeting, listed: bool) -> Result<
             facts,
             invited: &meeting.invited,
             steps: listed,
+            typed: &typed,
+            last_time,
         })
     };
     let context = engine.context_size();
@@ -762,6 +816,7 @@ mod tests {
             summary: None,
             one_side: false,
             invited: Vec::new(),
+            call: Default::default(),
         }
     }
     fn prompt(transcript: &str) -> String {
@@ -795,7 +850,7 @@ mod tests {
             }
             "## Plan\n- Ship it\n## Next steps\n- **Maya:** send the deck\n## Price\n- Up".into()
         });
-        assert_eq!(summarize(&mut e, &short()).unwrap(), "## Plan\n- Ship it\n## Price\n- Up");
+        assert_eq!(summarize(&mut e, &short(), None).unwrap(), "## Plan\n- Ship it\n## Price\n- Up");
         assert_eq!(e.seen.len(), 2, "the facts and the notes: nothing asks for the steps");
         let asked = &e.seen[1][0].content;
         assert!(!asked.contains("## Next steps") && !asked.contains("who will do what"));
@@ -840,6 +895,39 @@ mod tests {
         assert!(!prompt(TRANSCRIPT).contains("Invited:"), "nothing for a meeting that wasn't on the calendar");
         let file = "# Sync\n\n<!-- 1:00 long -->\n<!-- invited: Riley Chen; Ana Ruiz -->\n\n**You** · 0:00\nHi.\n";
         assert_eq!(Meeting::parse(Path::new("x.md"), file, "x").invited, invited);
+    }
+
+    #[test]
+    fn what_was_typed_and_the_last_meeting_are_read_with_it_after_the_transcript() {
+        let mut this = meeting(vec![said("You", 0, "The price is up."), said("Riley", 5_000, "Same issue again.")]);
+        this.typed = vec!["Ask about the price".into()];
+        let mut last = meeting(vec![said("You", 0, "Hi.")]);
+        last.summary = Some("## Price\n- Up in May\n## Next steps\n- **You:** send it\n  - 1:02 “I'll send it”".into());
+        let mut e = Fake::new(|_: &[Message]| "## Price\n- Up".into());
+        summarize(&mut e, &this, Some(&last)).unwrap();
+        let (facts, notes) = (&e.seen[0][0].content, &e.seen[1][0].content);
+        assert!(!facts.contains("last_time") && facts.contains(NOT_THE_MEETING), "facts come from this one alone");
+        assert!(notes.contains("- Ask about the price") && notes.contains("<last_time>\n## Price\n- Up in May"));
+        assert!(!notes.contains("I'll send it") && notes.contains(NOT_THE_MEETING));
+        assert!(notes.find("<last_time>").unwrap() > notes.find("</transcript>").unwrap());
+        let plain = prompt(TRANSCRIPT);
+        assert!(!plain.contains("last_time") && !plain.contains("typed>"));
+        assert!(part_prompt("You: Hi.", 1, "").contains(NOT_THE_MEETING));
+    }
+
+    #[test]
+    fn talk_before_the_others_came_and_after_they_left_is_left_out() {
+        use crate::meeting::InCall;
+        let turns = "**Them** · 0:05\nBuy one now!\n\n**You** · 1:00\nHi Maya.\n\n**Maya** · 1:20\nHi.\n\n\
+                     **Them** · 9:00\nTo the ship!\n";
+        let read = |call: &str| Meeting::parse(Path::new("x.md"), &format!("# Sync\n\n{call}\n{turns}"), "x");
+        let kept =
+            |call: &str| -> Vec<String> { read(call).only_the_call().lines.into_iter().map(|l| l.text).collect() };
+        assert_eq!(kept("<!-- the call: 1:10 to 8:00 -->"), ["Hi Maya.", "Hi."], "the turn they came in stays");
+        assert_eq!(kept("<!-- the call: 1:10 to - -->"), ["Hi Maya.", "Hi.", "To the ship!"]);
+        assert_eq!(kept("").len(), 4);
+        assert_eq!(kept("<!-- the call: - to 0:00 -->").len(), 4, "never nothing at all");
+        assert_eq!(read("<!-- the call: 61:10 to - -->").call, InCall { from: Some(3_670_000), ..Default::default() });
     }
 
     #[test]
@@ -995,7 +1083,7 @@ mod tests {
                 notes.into()
             }
         });
-        let md = write_up(&mut e, &short(), true).unwrap();
+        let md = write_up(&mut e, &short(), "", true).unwrap();
         assert_eq!(
             md,
             "## Pricing\n- Keep the free tier\n\n## Next steps\n- **Maya:** send the deck to Sam, by Friday\n- **You:** book the follow-up call"
@@ -1016,7 +1104,7 @@ mod tests {
                 "## Pricing\n- Keep the free tier".into()
             }
         });
-        summarize(&mut e, &short()).unwrap();
+        summarize(&mut e, &short(), None).unwrap();
         let (listing, notes) = (&e.seen[0][0].content, &e.seen[1][0].content);
         assert!(listing.starts_with(TRANSCRIPT_HEAD) && listing.contains("You: We keep the free tier."));
         let prefix = &listing[..listing.find("</transcript>").unwrap()];
@@ -1033,7 +1121,7 @@ mod tests {
                     if m[0].content.ends_with(&facts_ask("")) { "fact ".repeat(20_000) } else { "## A\n- a".into() }
                 },
             );
-        summarize(&mut e, &short()).unwrap();
+        summarize(&mut e, &short(), None).unwrap();
         assert!(!e.seen[1][0].content.contains("<facts>"));
     }
 
@@ -1071,7 +1159,7 @@ mod tests {
         let notes = "## Pricing\n- Keep the free tier\n## Next steps\n- **Maya:** send the deck";
         for answer in ["NONE", "There are no clear next steps."] {
             let mut e = Fake::new(|m: &[Message]| if m.len() > 1 { answer.to_string() } else { notes.to_string() });
-            assert_eq!(write_up(&mut e, &short(), true).unwrap(), notes);
+            assert_eq!(write_up(&mut e, &short(), "", true).unwrap(), notes);
         }
     }
 
@@ -1080,12 +1168,15 @@ mod tests {
         let mut e = Fake::new(|m: &[Message]| {
             if m.len() == 1 { "## Plan\n- Ship it".into() } else { "## Next steps\n- **You:** Ship it.".into() }
         });
-        assert_eq!(write_up(&mut e, &short(), true).unwrap(), "## Plan\n- Ship it\n## Next steps\n- **You:** Ship it.");
+        assert_eq!(
+            write_up(&mut e, &short(), "", true).unwrap(),
+            "## Plan\n- Ship it\n## Next steps\n- **You:** Ship it."
+        );
         assert!(e.seen[2][2].content.contains("Next steps"));
         // three sections or more without next steps had none: nothing more is asked
         let whole = "## Purpose\n- Test the mic\n## Audio setup\n- Headphones on\n## Outcome\n- It works";
         let mut e = Fake::new(|_: &[Message]| whole.to_string());
-        let md = write_up(&mut e, &short(), true).unwrap();
+        let md = write_up(&mut e, &short(), "", true).unwrap();
         assert!(md.contains("## Outcome"));
         assert!(e.seen.iter().all(|c| !c.last().unwrap().content.starts_with("Now write only")));
     }
@@ -1165,7 +1256,7 @@ mod tests {
             }
         });
         e.context = 8_192;
-        let md = write_up(&mut e, &meeting(lines), true).unwrap();
+        let md = write_up(&mut e, &meeting(lines), "", true).unwrap();
         let parts = e.seen.iter().filter(|c| c[0].content.starts_with("Here is part")).count();
         assert!(parts >= 2);
         let last = &e.seen[parts][0].content;
@@ -1177,7 +1268,9 @@ mod tests {
     #[test]
     fn a_meeting_where_nothing_was_said_is_not_sent_to_the_model() {
         let mut e = Fake::new(|_: &[Message]| String::new());
-        assert!(matches!(summarize(&mut e, &meeting(vec![])), Err(Error::NothingSaid(p)) if p == Path::new("m.md")));
+        assert!(
+            matches!(summarize(&mut e, &meeting(vec![]), None), Err(Error::NothingSaid(p)) if p == Path::new("m.md"))
+        );
         assert!(e.seen.is_empty());
     }
 }

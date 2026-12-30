@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! What's coming up in the person's calendar, and the link its call is joined with.
 
 use crate::calls::CallApp;

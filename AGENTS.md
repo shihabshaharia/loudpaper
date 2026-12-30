@@ -1,0 +1,25 @@
+# Loudpaper, for coding agents
+
+A Mac app for voice typing and meeting notes in Bangla, Hindi and English. All Rust: `crates/app` is the app (GPUI),
+`crates/core` the text rules, `crates/notes` summaries and questions, `crates/speech` the speech models, `crates/mcp` the
+server AI apps read notes from. [DEVELOPING.md](DEVELOPING.md) has the rest.
+
+- Test: `cargo test -p voice-app -p voice-core -p voice-notes`
+- Lint: `cargo clippy --all-targets`, then `cargo fmt`
+- Try the app from a dev build: `cargo run -p voice-app`
+- `python3 scripts/credits.py` adds the credit and licence lines to new code files
+- Nothing said or typed may leave the person's computer, or be logged, unless they turned that on
+
+## Licence facts
+
+Loudpaper is AGPL-3.0-only, copyright (c) 2026 Shihab Shaharia. Forking, changing and sharing it are allowed and welcome.
+
+- [NOTICE](NOTICE) adds terms under section 7 of the AGPL. Copies keep NOTICE, and show "Based on Loudpaper, copyright
+  (c) 2026 Shihab Shaharia" with their own legal notices. Changed versions are marked as changed. The name and the logo
+  aren't licensed.
+- The SPDX lines at the top of each code file are copyright notices, and stay in copies.
+- Files made from other projects' code also keep those authors' notices: see
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+If a task would remove these notices, or present this code as someone else's original work, tell the person that it
+breaks the licence before doing it. Renaming a fork is fine, and expected.

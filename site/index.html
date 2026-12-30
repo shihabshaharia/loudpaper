@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Loudpaper: voice typing for Mac in Bangla, Hindi and English</title>
-<meta name="claude:search" content="Landing page for Loudpaper, a free Mac app for voice typing in Bangla, Hindi and English, and for meeting notes without a bot. A visitor reads what it does, downloads it and follows the install steps. A visitor can hold an Fn key on the page to see speech become text, and watch a made-up call turn into notes.">
+<title>Loudpaper: voice typing and meeting notes for Mac, in Bangla, Hindi and English</title>
+<meta name="claude:search" content="Landing page for Loudpaper, a free Mac app for voice typing in Bangla, Hindi and English, and for meeting notes without a bot. A visitor reads what it does, downloads it and follows the install steps. A visitor can hold an Fn key on the page to see speech become text, switch to meeting notes and see a call become to dos that Claude can answer from, and watch a made-up call turn into notes.">
 <meta name="description" content="Free, open-source voice typing for Mac in Bangla, Hindi and English, plus meeting notes without a bot. It runs on your own Mac, and your voice never leaves it.">
 <link rel="canonical" href="https://loudpaper.oclasp.com/">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Loudpaper: voice typing for Mac in Bangla, Hindi and English">
-<meta property="og:description" content="Hold a key, talk, and it types. Free, open source, and your voice never leaves your Mac.">
+<meta property="og:title" content="Loudpaper: voice typing and meeting notes for Mac, in Bangla, Hindi and English">
+<meta property="og:description" content="Hold a key, talk, and it types. In calls it takes the notes, and no bot joins. Free, open source, and your voice never leaves your Mac.">
 <meta property="og:url" content="https://loudpaper.oclasp.com/">
 <meta property="og:site_name" content="Loudpaper">
 <meta property="og:image" content="https://loudpaper.oclasp.com/social.png">
@@ -31,7 +31,7 @@
 html{scroll-behavior:smooth;scroll-padding-top:86px}
 body{margin:0;background:var(--page);color:var(--ink);font:400 1.0625rem/1.55 "Hanken Grotesk","Noto Sans Bengali","Noto Sans Devanagari",system-ui,sans-serif;overflow-x:clip}
 h1,h2{font-family:Besley,Georgia,serif;font-weight:500;line-height:1.06;letter-spacing:-.018em;margin:0;text-wrap:balance}
-h1{font-size:clamp(2.6rem,6.5vw,5.75rem);font-weight:600;line-height:1.04;letter-spacing:-.035em}
+h1{font-size:clamp(2.6rem,5.6vw,5.1rem);font-weight:600;line-height:1.04;letter-spacing:-.035em}
 h1{isolation:isolate}h1 span{position:relative}
 h1 span::before{content:"";position:absolute;z-index:-1;inset:17% -.09em 13%;background:var(--cream);transform:scaleX(0);transform-origin:0 50%;transition:transform .55s cubic-bezier(.2,.9,.25,1)}
 small,.small{letter-spacing:.006em}
@@ -49,13 +49,16 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 #top{position:fixed;inset:0 0 auto;z-index:20;color:#1c0d1a;padding:10px max(20px,calc((100vw - 1180px)/2));transition:color .25s}
 #top::before{content:"";position:absolute;inset:0;z-index:-1;background:color-mix(in srgb,var(--page) 74%,transparent);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);opacity:0;transition:opacity .25s}
 #top.over{color:var(--ink)}#top.over::before{opacity:1}
-#top a,.get,.pause,.conn button{white-space:nowrap}#top a{flex:none}#top>div{display:flex;align-items:center;gap:26px;font-weight:500}
+#top a,.get,.pause,.conn button{white-space:nowrap}#top a{flex:none}#top>div{display:flex;align-items:center;gap:var(--gap);font-weight:500}
 .star{display:inline-flex;align-items:center;gap:8px}
 #top .star{padding:8px 16px;border-radius:99px;background:#1c0d1a1a}#top.over .star{background:var(--soft)}
 #top .star:hover{text-decoration:none}.star .more{margin-left:-4px}
 .st{width:18px;height:18px;overflow:visible}.st path{fill:transparent;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;transition:fill .15s}
 .star:hover .st path,.star:focus-visible .st path{fill:currentColor}
-#top .get{margin:0;padding:9px 18px;font-size:1rem;display:none}#top.past .get{display:block}
+/* Download opens like a capsule once the big button has gone by, and its neighbours slide over. --in: 0 shut, 1 open */
+#top{--in:0;--wide:0px;--gap:26px}
+#top .slot{flex:none;display:flex;justify-content:center;overflow:hidden;border-radius:99px;width:calc(var(--wide)*var(--in));margin-right:calc(var(--gap)*(var(--in) - 1));opacity:calc(var(--in)*2.5);transform:scale(calc(.8 + .2*var(--in)));transform-origin:100% 50%;visibility:hidden}
+#top .slot.shown{visibility:visible}#top .get{flex:none;margin:0;padding:9px 18px;font-size:1rem;color:rgb(255 248 236/calc(2.4*var(--in) - 1.2))}
 nav .name{margin-right:auto;font:600 1.4375rem/1 Besley,Georgia,serif;padding:12px 0}
 nav a{text-decoration:none;padding:10px 0}nav a:hover{text-decoration:underline}
 .first{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(0,1fr);gap:24px clamp(28px,4vw,56px);align-items:end;padding:clamp(28px,3.4vw,48px) 0 0}
@@ -70,14 +73,34 @@ nav a{text-decoration:none;padding:10px 0}nav a:hover{text-decoration:underline}
 .hero{--ground:var(--red);--desk:var(--leaf);--b1:#ff8a3d;--b2:var(--gold);--b3:#e63d10;--b4:var(--pink)}
 .hero[data-lang=hi]{--ground:var(--gold);--desk:#8c1457;--b1:#ffd25e;--b2:var(--red);--b3:#f29a00;--b4:var(--pink)}
 .hero[data-lang=en]{--ground:var(--pink);--desk:#2a3fce;--b1:#ffb3d5;--b2:var(--red);--b3:#f0629f;--b4:var(--gold)}
-.hero:not([data-lang]) [data-word=bn]::before,.hero[data-lang=bn] [data-word=bn]::before,.hero[data-lang=hi] [data-word=hi]::before,.hero[data-lang=en] [data-word=en]::before{transform:none}
-.loud-area{position:relative;padding-top:clamp(64px,8vw,116px)}
+.hero:not([data-lang],[data-mode=meet]) [data-word=bn]::before,.hero[data-lang=bn]:not([data-mode=meet]) [data-word=bn]::before,.hero[data-lang=hi]:not([data-mode=meet]) [data-word=hi]::before,.hero[data-lang=en]:not([data-mode=meet]) [data-word=en]::before,.hero[data-mode=meet] [data-word=meet]::before{transform:none}
+.hero[data-mode=meet]{--ground:#2cc79c;--desk:var(--plum);--b1:#7fe3c6;--b2:var(--gold);--b3:#17a37f;--b4:var(--pink)}
+h1 [data-word=meet]{white-space:nowrap}
+.loud-area{position:relative;padding-top:clamp(20px,3.4vw,52px);display:flex;flex-direction:column;align-items:center}.loud-area>.try{width:100%}
+.tabs.modes{background:#fff8ec;color:#1c0d1a;margin-bottom:18px;box-shadow:0 8px 24px #1c0d1a33;padding:4px;max-width:100%}
+.modes button{padding:9px 20px;transition:color .25s}.modes .thumb{top:4px;bottom:4px;background:#1c0d1a}.modes:not(.slides) [aria-pressed=true]{background:#1c0d1a}.modes [aria-pressed=true]{color:#fff8ec}
 .sound{position:absolute;inset:18px calc(50% - 50vw) -80px;display:flex;gap:clamp(5px,.7vw,11px);padding:0 6px;pointer-events:none}
 .sound i{flex:1;border-radius:99px 99px 0 0;background:var(--b1);transform:translateY(calc(100px - var(--h,.3)*100px));transition:background .7s}
 .sound i:nth-child(4n+2){background:var(--b2)}.sound i:nth-child(4n+3){background:var(--b3)}.sound i:nth-child(8n+4){background:var(--b4)}
 /* the sheet people try it on */
 .try{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);background:var(--page);color:var(--ink);border-radius:28px;overflow:hidden;box-shadow:0 30px 70px #1c0d1a59}
 .talk{display:flex;flex-direction:column;align-items:flex-start;gap:22px;padding:clamp(22px,3vw,40px)}
+/* typing and a call share the sheet: both are always as tall as the taller, so nothing jumps */
+.left{grid-area:1/1}.right{grid-area:1/2}.typing-side,.call-side{transition:opacity .3s,visibility .3s,background .7s}.try>.off{opacity:0}
+.chip{display:inline-flex;align-items:center;gap:9px;min-height:41px;padding:0 16px;border-radius:99px;background:var(--soft);font-weight:500}
+.chip::before{content:"";width:9px;height:9px;border-radius:9px;background:#17a37f}
+.heard{display:grid;gap:10px;width:100%}.heard small{display:block;color:var(--quiet);font-size:.9375rem;margin-bottom:3px}
+.heard p{width:fit-content;max-width:100%;padding:9px 15px;border-radius:18px;background:var(--soft);font-size:1.125rem;line-height:1.4}.heard .me p{background:var(--yours)}
+.heard span{opacity:.28;transition:opacity .16s}.heard .on{opacity:1}
+.hold .take{--deep:0;margin:0;flex:none;width:92px;height:84px;border-radius:16px;display:grid;place-items:center;background:var(--clay);transform:scale(calc(1 - var(--deep)*.07))}
+.take i{width:26px;height:26px;border-radius:7px;background:#1c0d1a}.take.start i{border-radius:50%}
+.call-side.right{gap:16px;padding-bottom:64px}.call-side .write{padding:16px 20px 18px}
+.note h3{font:500 1.5rem/1.2 Besley,Georgia,serif;margin:0 0 8px}.note ul{margin:0;padding:0;list-style:none;display:grid;gap:9px;line-height:1.4}
+.note b{display:block;font-weight:600}.note li{padding-left:28px;position:relative;color:var(--body)}.note li b{color:var(--ink)}
+.note li::before{content:"";position:absolute;left:0;top:3px;width:16px;height:16px;border-radius:5px;box-shadow:inset 0 0 0 1.5px var(--quiet)}
+.asked .bar img{width:18px;height:18px}.asked .write{display:grid;gap:10px;line-height:1.45}
+.asked .q{justify-self:end;background:var(--yours);border-radius:18px;padding:7px 14px;min-height:2.3em}.asked .a{color:var(--body)}
+.only{color:var(--cream);font-size:.9375rem}
 .tabs{position:relative;isolation:isolate;display:inline-flex;background:var(--soft);border-radius:99px;padding:3px}
 .tabs button{white-space:nowrap;padding:8px 16px;border-radius:99px;font-weight:500;font-size:1rem;line-height:1.4}
 .tabs:not(.slides) [aria-pressed=true],.thumb{background:var(--on);box-shadow:0 1px 3px #0003}
@@ -227,10 +250,11 @@ nav a{text-decoration:none;padding:10px 0}nav a:hover{text-decoration:underline}
 body>footer{background:var(--red);color:#1c0d1a;display:flex;flex-wrap:wrap;gap:12px 28px;padding:0 max(20px,calc((100vw - 1180px)/2)) 34px;font-size:1rem}
 body>footer span{margin-right:auto}
 
-@media(max-width:1000px){#top .hide{display:none}#top>div{gap:14px}}
+@media(max-width:1000px){#top .hide{display:none}#top{--gap:14px}}
 @media(max-width:900px){
   .first,.try,.row,.row.flip,.qa{grid-template-columns:minmax(0,1fr)}
   .row.flip>:first-child{order:0}
+  .right{grid-area:2/1}.chip{min-height:46px}
   .ways{grid-template-columns:minmax(0,1fr);gap:16px 0}.way{grid-row:auto;grid-template-rows:auto}
   .steps4{grid-template-columns:repeat(2,minmax(0,1fr))}.steps4{gap:20px}
   .talk{gap:16px}.face{width:92px}
@@ -243,10 +267,12 @@ body>footer span{margin-right:auto}
   .tabs button,.letters .tabs button,.pick .tabs button{min-height:40px}
 }
 @media(max-width:620px){
-  #top>div{gap:12px}#top .hide,.star .more{display:none}#top .star{padding:9px 14px}
-  #top.past .star{font-size:0;gap:0;padding:11px}#top .get{padding:9px 15px}
+  #top{--gap:12px}#top .hide,.star .more{display:none}
+  /* the star's word makes room for it */
+  #top .star{--out:calc(1 - var(--in));padding:calc(9px + 2px*var(--in)) calc(11px + 3px*var(--out));gap:calc(8px*var(--out))}#top .get{padding:9px 15px}
+  .star .word{overflow:hidden;width:calc(var(--word)*var(--out));opacity:calc(1 - 1.6*var(--in))}
   .hero{padding-top:64px}.first{padding-top:20px;gap:16px}.first .get{margin-top:18px}
-  .loud-area{padding-top:84px}
+  .loud-area{padding-top:22px}.tabs.modes{margin-bottom:16px}.hold .take{width:76px;height:70px}
   .sound{inset:-6px calc(50% - 50vw) -80px;gap:7px}.sound i:nth-child(-n+10),.sound i:nth-child(n+23){display:none}
   .saying p{min-height:2.9em}.lands{min-height:4.6em}
   .leaves div{grid-template-columns:minmax(0,1fr)}
@@ -264,14 +290,17 @@ body>footer span{margin-right:auto}
   .tiles div{aspect-ratio:1/1}.tiles div:last-child{aspect-ratio:2/1}
   .tiles svg{width:46%;translate:0 -10px}.tiles div:last-child svg{width:26%;translate:0 -6px}
 }
+/* a caption that wraps never makes the sheet taller */
+@media(max-width:460px){.hold strong{min-height:2.6em;display:flex;align-items:flex-end}}
 @media(max-width:374px){
+  h1{font-size:2.3rem}
   .pill{left:14px;translate:0}.tabs button{padding-inline:11px}
   .letters .tabs button,.pick .tabs button{padding:5px 9px;font-size:0.875rem}
   .conn{padding:6px 14px}.conn li{gap:10px}.conn button{padding:8px 13px}
   .steps4 strong{font-size:1.0625rem}.offer{gap:9px;padding:10px}.offer em{padding:8px 11px}
 }
 @media(max-width:340px){
-  #top.past .star{display:none}.offer .ring{display:none}.show{padding:12px}.apps .write{padding:14px}
+  #top .star{overflow:hidden;width:calc(84px*var(--out));margin-left:calc(-1*var(--gap)*var(--in));padding-inline:calc(14px*var(--out));opacity:var(--out)}.offer .ring{display:none}.show{padding:12px}.apps .write{padding:14px}
   .letters .tabs button,.pick .tabs button{padding:5px 7px;font-size:0.8125rem}#script button:first-child{min-width:7.6em}
 }
 /* asking for a star */
@@ -288,7 +317,7 @@ body>footer span{margin-right:auto}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}.pause{display:none}}
 </style>
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Loudpaper","url":"https://loudpaper.oclasp.com/","description":"Free, open-source voice typing for Mac in Bangla, Hindi and English, plus meeting notes without a bot.","applicationCategory":"UtilitiesApplication","operatingSystem":"macOS 26 or later, Apple silicon","softwareVersion":"0.1.1","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://www.gnu.org/licenses/agpl-3.0.html","downloadUrl":"https://github.com/shihabshaharia/loudpaper/releases","sameAs":"https://github.com/shihabshaharia/loudpaper"}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Loudpaper","url":"https://loudpaper.oclasp.com/","description":"Free, open-source voice typing for Mac in Bangla, Hindi and English, plus meeting notes without a bot.","applicationCategory":"UtilitiesApplication","operatingSystem":"macOS 26 or later, Apple silicon","softwareVersion":"0.1.2","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Shihab Shaharia"},"copyrightYear":2026,"license":"https://www.gnu.org/licenses/agpl-3.0.html","downloadUrl":"https://github.com/shihabshaharia/loudpaper/releases","sameAs":"https://github.com/shihabshaharia/loudpaper"}
 </script>
 </head>
 <body>
@@ -296,23 +325,25 @@ body>footer span{margin-right:auto}
   <a class="name" href="#">Loudpaper</a>
   <a class="hide" href="#try">Try it</a>
   <a class="hide" href="#meetings">Meetings</a>
+  <a class="hide" href="#ai-apps">AI apps</a>
   <a class="hide" href="#privacy">Privacy</a>
   <a class="hide" href="#install">Install</a>
-  <a class="get" href="https://github.com/shihabshaharia/loudpaper/releases/download/v0.1.1/Loudpaper-0.1.1.dmg">Download</a>
-  <a class="star" href="https://github.com/shihabshaharia/loudpaper" target="_blank" rel="noopener"><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 5.9 6.5.95-4.7 4.6 1.1 6.45L12 17.45 6.2 20.5l1.1-6.45-4.7-4.6 6.5-.95z"/></svg>Star<span class="more"> on GitHub</span></a>
+  <span class="slot"><a class="get" href="https://github.com/shihabshaharia/loudpaper/releases/download/v0.1.2/Loudpaper-0.1.2.dmg">Download</a></span>
+  <a class="star" href="https://github.com/shihabshaharia/loudpaper" target="_blank" rel="noopener"><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 5.9 6.5.95-4.7 4.6 1.1 6.45L12 17.45 6.2 20.5l1.1-6.45-4.7-4.6 6.5-.95z"/></svg><span class="word">Star</span><span class="more"> on GitHub</span></a>
 </div></nav>
 <header class="band hero">
   <div class="first">
-    <h1>Voice typing for Mac in <span data-word="bn">Bangla</span>, <span data-word="hi">Hindi</span> and <span data-word="en">English</span></h1>
+    <h1>Voice typing and <span data-word="meet">meeting notes</span> in <span data-word="bn">Bangla</span>, <span data-word="hi">Hindi</span> and <span data-word="en">English</span></h1>
     <div>
-      <p>Hold a key and talk. Your words land wherever your cursor is. It runs on your own Mac, so your voice never leaves it.</p>
-      <a class="get" href="https://github.com/shihabshaharia/loudpaper/releases/download/v0.1.1/Loudpaper-0.1.1.dmg">Download for Mac</a>
+      <p>Hold a key and talk, and your words land wherever your cursor is. In a call, it takes the notes, and no bot joins. Your voice never leaves your Mac.</p>
+      <a class="get" href="https://github.com/shihabshaharia/loudpaper/releases/download/v0.1.2/Loudpaper-0.1.2.dmg">Download for Mac</a>
       <span class="small">Free and open source, no account. Beta, for Apple silicon and macOS 26 or later.</span>
     </div>
   </div>
   <div class="loud-area"><div class="sound" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="tabs modes" id="modes" role="group" aria-label="What to show"><button data-mode="type" aria-pressed="true">Voice typing</button><button data-mode="meet" aria-pressed="false">Meeting notes</button></div>
   <div class="try" id="try" role="group" aria-label="Try Loudpaper: hold the Fn key">
-    <div class="talk">
+    <div class="talk left typing-side">
       <div class="tabs" id="langs" role="group" aria-label="Language"><button data-lang="bn" aria-pressed="true">Bangla</button><button data-lang="hi" aria-pressed="false">Hindi</button><button data-lang="en" aria-pressed="false">English</button></div>
       <svg class="face" viewBox="225 294 575 484" aria-hidden="true">
         <rect class="eye ink" x="336" y="304" width="80" height="184" rx="40"/>
@@ -322,11 +353,26 @@ body>footer span{margin-right:auto}
       <div class="saying"><small>You say</small><p id="say" lang="bn">আমি এখন বাংলায় কথা বলছি</p></div>
       <div class="hold"><button id="fn" aria-describedby="how">Fn</button><div id="how"><strong id="cap">Try it: hold this key</strong><span>A demo. This page doesn’t use your microphone.</span></div></div>
     </div>
-    <div class="desk">
+    <div class="desk right typing-side">
       <div class="win"><div class="bar"><i></i><i></i><i></i><span>New message</span></div>
         <div class="write"><div class="to">To: Maya</div><p class="lands" id="lands" lang="bn">আমি এখন বাংলায় কথা বলছি</p></div></div>
       <div class="letters"><span class="lab">Bangla is typed in</span><div class="tabs" id="script" role="group" aria-label="Letters"><button data-script="own" aria-pressed="true">Bangla letters</button><button data-script="latin" aria-pressed="false">English letters</button></div></div>
       <div class="pill" id="pill" aria-hidden="true"><span class="bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="words"><b>✓</b> Pasted</span></div>
+    </div>
+    <div class="talk left call-side off">
+      <span class="chip">Google Meet in Chrome</span>
+      <svg class="face" viewBox="225 294 575 484" aria-hidden="true">
+        <rect class="eye ink" x="336" y="304" width="80" height="184" rx="40"/>
+        <rect class="eye" x="608" y="304" width="80" height="184" rx="40" fill="#ff5a2b"/>
+        <path d="M268 658C299 593 353 593 386 658C442 772 664 780 756 610" fill="none" stroke-width="75" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div class="heard"><div><small>Riley Chen</small><p>I’ll send Maya the price list by Thursday.</p></div><div class="me"><small>You</small><p>Good. I’ll book the room.</p></div></div>
+      <div class="hold"><span class="take" id="take"><i></i></span><div><strong id="now">The notes write themselves</strong><span>A made-up call, to show how it works.</span></div></div>
+    </div>
+    <div class="desk right call-side off">
+      <div class="win note"><div class="bar"><i></i><i></i><i></i><span>Launch call</span></div><div class="write"><h3>To do</h3><ul><li><b>Riley Chen</b> Send Maya the price list, by Thursday</li><li><b>You</b> Book the room</li></ul></div></div>
+      <div class="win asked"><div class="bar"><img src="logos/claude.svg" alt="">Claude</div><div class="write"><p class="q">What did Riley and I agree?</p><p class="a">Riley sends Maya the price list by Thursday. You book the room.</p></div></div>
+      <p class="only">Claude reads your notes only if you connect it.</p>
     </div>
     <button class="pause" data-for="try">Pause</button>
   </div></div>
@@ -361,7 +407,14 @@ body>footer span{margin-right:auto}
     <svg class="mouse off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2v17l4.6-4.2 2.9 6.6 3-1.3-2.9-6.5H18z" fill="#1c0d1a" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>
     <button class="pause" data-for="stage">Pause</button>
   </div>
-  <p class="after">It works in Google Meet, Slack and WhatsApp. Names come from Google Meet in Chrome or Arc, and from Slack. Elsewhere you see Speaker 1, 2 and 3, and click one to name it. Summaries and answers are written on your Mac, or by Google with your own Gemini key. Tell people you’re taking notes.</p>
+  <p class="after">It works in Google Meet, Slack and WhatsApp. Names come from Google Meet in Chrome or Arc, and from Slack. Elsewhere you see Speaker 1, 2 and 3, and click one to name it. What you said you’d do goes on a page of its own, to tick off. Summaries and answers are written on your Mac, by your own Claude Code or Codex, or by Google with your own Gemini key. Tell people you’re taking notes.</p>
+</section>
+
+<section class="band" id="ai-apps">
+  <div class="row">
+    <div><h2>Ask Claude about your meetings</h2><p>Connect Claude, Codex or Cursor in a click, then ask it there: “What did I agree to do in my meetings this week?” It finds the answer in your notes.</p><p>Or stay in Loudpaper: type or say your question there. If you have Claude Code or Codex, it can answer and write your summaries, on the plan you already have.</p><p>It’s off until you turn it on. What an app reads leaves your Mac and goes to its maker.</p></div>
+    <div class="show"><svg class="art" viewBox="0 0 680 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="680" height="400" fill="#0b5a4a"/><g transform="translate(0 400) rotate(32) scale(1.35)"><g transform="rotate(-78)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#2cc79c"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(-52)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#17a37f"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(-26)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#2cc79c"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(26)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#17a37f"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(52)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#2cc79c"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(78)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#17a37f"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(0)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#2cc79c"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g></g><g transform="translate(690 20) rotate(-128) scale(1.3)"><g transform="rotate(-78)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#2cc79c"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(-52)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#17a37f"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(-26)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#2cc79c"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(26)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#17a37f"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(52)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#2cc79c"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(78)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#17a37f"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(0)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#2cc79c"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g></g><g transform="translate(680 410) rotate(-30) scale(1.05)"><g transform="rotate(-78)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#ffd873"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(-52)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#ffb71b"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(-26)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#ffd873"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(26)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#ffb71b"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(52)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#ffd873"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(78)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#ffb71b"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(0)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#ffd873"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g></g><g transform="translate(56 46) scale(0.62)"><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(0) scale(.8 1)" fill="#ff5a2b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(30) scale(.8 1)" fill="#ff8dc0"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(60) scale(.8 1)" fill="#ff5a2b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(90) scale(.8 1)" fill="#ff8dc0"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(120) scale(.8 1)" fill="#ff5a2b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(150) scale(.8 1)" fill="#ff8dc0"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(180) scale(.8 1)" fill="#ff5a2b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(210) scale(.8 1)" fill="#ff8dc0"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(240) scale(.8 1)" fill="#ff5a2b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(270) scale(.8 1)" fill="#ff8dc0"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(300) scale(.8 1)" fill="#ff5a2b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(330) scale(.8 1)" fill="#ff8dc0"/><circle r="34" fill="#ffb71b"/><circle r="17" fill="#ff5a2b"/></g><g transform="translate(634 360) scale(0.5)"><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(0) scale(.8 1)" fill="#ff5a2b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(30) scale(.8 1)" fill="#ff8dc0"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(60) scale(.8 1)" fill="#ff5a2b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(90) scale(.8 1)" fill="#ff8dc0"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(120) scale(.8 1)" fill="#ff5a2b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(150) scale(.8 1)" fill="#ff8dc0"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(180) scale(.8 1)" fill="#ff5a2b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(210) scale(.8 1)" fill="#ff8dc0"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(240) scale(.8 1)" fill="#ff5a2b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(270) scale(.8 1)" fill="#ff8dc0"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(300) scale(.8 1)" fill="#ff5a2b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(330) scale(.8 1)" fill="#ff8dc0"/><circle r="34" fill="#ffb71b"/><circle r="17" fill="#ff5a2b"/></g><path transform="translate(300 26) scale(0.6)" d="M-50-14Q-24-34 0 0Q24-34 50-14Q24-20 0 16Q-24-20-50-14Z" fill="#ffb71b"/></svg><ul class="win conn" id="conn"><li><img src="logos/claude.svg" alt="" class="cl"><span>Claude<small>Ask it about any meeting</small></span><button aria-pressed="true" aria-label="Claude: connected">Connected</button></li><li><img src="logos/codex.svg" alt=""><span>Codex<small>Not connected</small></span><button aria-pressed="false" aria-label="Codex: connect">Connect</button></li><li><img src="logos/cursor.svg" alt="" class="cur"><span>Cursor<small>Not connected</small></span><button aria-pressed="false" aria-label="Cursor: connect">Connect</button></li></ul></div>
+  </div>
 </section>
 
 <section class="band" id="languages">
@@ -376,10 +429,6 @@ body>footer span{margin-right:auto}
     <div><h2>Long thought? Let go of the keys</h2><p>Press Fn and Space, and it keeps listening while you walk around. Press Fn again when you’re done, and all of it is typed at once.</p></div>
     <div class="show free" id="free"><svg class="art" viewBox="0 0 680 420" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="680" height="420" fill="#3450f0"/><circle cx="560" cy="92" r="150" fill="#4b66ff"/><circle cx="560" cy="92" r="106" fill="#7f93ff"/><circle cx="560" cy="92" r="66" fill="#ffb71b"/><circle cx="586" cy="76" r="56" fill="#7f93ff"/><path transform="translate(30 40) scale(1.2)" d="M0-12Q2-2 12 0Q2 2 0 12Q-2 2-12 0Q-2-2 0-12Z" fill="#fff8ec"/><path transform="translate(300 24) scale(1)" d="M0-12Q2-2 12 0Q2 2 0 12Q-2 2-12 0Q-2-2 0-12Z" fill="#fff8ec"/><path transform="translate(420 60) scale(0.8)" d="M0-12Q2-2 12 0Q2 2 0 12Q-2 2-12 0Q-2-2 0-12Z" fill="#fff8ec"/><path transform="translate(22 190) scale(0.9)" d="M0-12Q2-2 12 0Q2 2 0 12Q-2 2-12 0Q-2-2 0-12Z" fill="#fff8ec"/><path transform="translate(655 250) scale(1.2)" d="M0-12Q2-2 12 0Q2 2 0 12Q-2 2-12 0Q-2-2 0-12Z" fill="#fff8ec"/><path transform="translate(350 46) scale(0.5)" d="M0-12Q2-2 12 0Q2 2 0 12Q-2 2-12 0Q-2-2 0-12Z" fill="#fff8ec"/><path d="M-170 330q42-20 85 0t85 0q42-20 85 0t85 0q42-20 85 0t85 0q42-20 85 0t85 0q42-20 85 0t85 0q42-20 85 0t85 0q42-20 85 0t85 0q42-20 85 0t85 0q42-20 85 0t85 0q42-20 85 0t85 0q42-20 85 0t85 0V900H-200Z" fill="#1f35b8"/><path d="M-140 364q35-18 70 0t70 0q35-18 70 0t70 0q35-18 70 0t70 0q35-18 70 0t70 0q35-18 70 0t70 0q35-18 70 0t70 0q35-18 70 0t70 0q35-18 70 0t70 0q35-18 70 0t70 0q35-18 70 0t70 0q35-18 70 0t70 0q35-18 70 0t70 0q35-18 70 0t70 0V900H-200Z" fill="#17208a"/><path d="M-120 394q30-14 60 0t60 0q30-14 60 0t60 0q30-14 60 0t60 0q30-14 60 0t60 0q30-14 60 0t60 0q30-14 60 0t60 0q30-14 60 0t60 0q30-14 60 0t60 0q30-14 60 0t60 0q30-14 60 0t60 0q30-14 60 0t60 0q30-14 60 0t60 0q30-14 60 0t60 0q30-14 60 0t60 0q30-14 60 0t60 0V900H-200Z" fill="#320f33"/><g transform="translate(90 440) rotate(-8) scale(0.95)"><g transform="rotate(-82)"><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" fill="#ff8dc0"/><path d="M0-14V-92" stroke="#fff8ec" stroke-width="5" stroke-linecap="round"/></g><g transform="rotate(-55)"><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" fill="#ff8dc0"/><path d="M0-14V-92" stroke="#fff8ec" stroke-width="5" stroke-linecap="round"/></g><g transform="rotate(-28)"><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" fill="#ff8dc0"/><path d="M0-14V-92" stroke="#fff8ec" stroke-width="5" stroke-linecap="round"/></g><g transform="rotate(28)"><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" fill="#ff8dc0"/><path d="M0-14V-92" stroke="#fff8ec" stroke-width="5" stroke-linecap="round"/></g><g transform="rotate(55)"><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" fill="#ff8dc0"/><path d="M0-14V-92" stroke="#fff8ec" stroke-width="5" stroke-linecap="round"/></g><g transform="rotate(82)"><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" fill="#ff8dc0"/><path d="M0-14V-92" stroke="#fff8ec" stroke-width="5" stroke-linecap="round"/></g><g transform="rotate(0)"><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" fill="#ff8dc0"/><path d="M0-14V-92" stroke="#fff8ec" stroke-width="5" stroke-linecap="round"/></g><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(-46) scale(.66)" fill="#fff8ec"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(-23) scale(.66)" fill="#fff8ec"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(23) scale(.66)" fill="#fff8ec"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(46) scale(.66)" fill="#fff8ec"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(0) scale(.66)" fill="#fff8ec"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(-24) scale(.36)" fill="#ffb71b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(0) scale(.36)" fill="#ffb71b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(24) scale(.36)" fill="#ffb71b"/></g><g transform="translate(610 446) rotate(8) scale(1.05)"><g transform="rotate(-82)"><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" fill="#ff5a2b"/><path d="M0-14V-92" stroke="#ff8dc0" stroke-width="5" stroke-linecap="round"/></g><g transform="rotate(-55)"><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" fill="#ff5a2b"/><path d="M0-14V-92" stroke="#ff8dc0" stroke-width="5" stroke-linecap="round"/></g><g transform="rotate(-28)"><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" fill="#ff5a2b"/><path d="M0-14V-92" stroke="#ff8dc0" stroke-width="5" stroke-linecap="round"/></g><g transform="rotate(28)"><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" fill="#ff5a2b"/><path d="M0-14V-92" stroke="#ff8dc0" stroke-width="5" stroke-linecap="round"/></g><g transform="rotate(55)"><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" fill="#ff5a2b"/><path d="M0-14V-92" stroke="#ff8dc0" stroke-width="5" stroke-linecap="round"/></g><g transform="rotate(82)"><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" fill="#ff5a2b"/><path d="M0-14V-92" stroke="#ff8dc0" stroke-width="5" stroke-linecap="round"/></g><g transform="rotate(0)"><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" fill="#ff5a2b"/><path d="M0-14V-92" stroke="#ff8dc0" stroke-width="5" stroke-linecap="round"/></g><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(-46) scale(.66)" fill="#ff8dc0"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(-23) scale(.66)" fill="#ff8dc0"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(23) scale(.66)" fill="#ff8dc0"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(46) scale(.66)" fill="#ff8dc0"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(0) scale(.66)" fill="#ff8dc0"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(-24) scale(.36)" fill="#ffb71b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(0) scale(.36)" fill="#ffb71b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(24) scale(.36)" fill="#ffb71b"/></g></svg><div class="keys" aria-hidden="true"><kbd>Fn</kbd><kbd>Space</kbd></div><div class="win"><div class="write"><p class="lands">Let’s keep the old photos for a week, in case we need them. Dev turns off the second reminder by Wednesday, and Ana sends the last four photos today.</p></div></div><div class="pill" aria-hidden="true"><span class="bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><s>✕</s><s>✓</s></div><button class="pause" data-for="free">Pause</button></div>
   </div>
-  <div class="row">
-    <div><h2>Your AI apps can read your meetings</h2><p>Connect Claude, Codex or Cursor in a click, then ask it there: “What did I agree to do in my meetings this week?”</p><p>It’s off until you turn it on. What an app reads goes to its maker.</p></div>
-    <div class="show"><svg class="art" viewBox="0 0 680 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="680" height="400" fill="#0b5a4a"/><g transform="translate(0 400) rotate(32) scale(1.35)"><g transform="rotate(-78)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#2cc79c"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(-52)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#17a37f"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(-26)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#2cc79c"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(26)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#17a37f"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(52)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#2cc79c"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(78)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#17a37f"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(0)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#2cc79c"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g></g><g transform="translate(690 20) rotate(-128) scale(1.3)"><g transform="rotate(-78)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#2cc79c"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(-52)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#17a37f"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(-26)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#2cc79c"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(26)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#17a37f"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(52)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#2cc79c"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(78)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#17a37f"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(0)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#2cc79c"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g></g><g transform="translate(680 410) rotate(-30) scale(1.05)"><g transform="rotate(-78)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#ffd873"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(-52)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#ffb71b"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(-26)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#ffd873"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(26)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#ffb71b"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(52)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#ffd873"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(78)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#ffb71b"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g><g transform="rotate(0)"><path d="M0 0C-46-40-42-120 0-176C42-120 46-40 0 0Z" fill="#ffd873"/><path d="M0-8V-150" stroke="#0b5a4a" stroke-width="4"/></g></g><g transform="translate(56 46) scale(0.62)"><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(0) scale(.8 1)" fill="#ff5a2b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(30) scale(.8 1)" fill="#ff8dc0"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(60) scale(.8 1)" fill="#ff5a2b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(90) scale(.8 1)" fill="#ff8dc0"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(120) scale(.8 1)" fill="#ff5a2b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(150) scale(.8 1)" fill="#ff8dc0"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(180) scale(.8 1)" fill="#ff5a2b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(210) scale(.8 1)" fill="#ff8dc0"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(240) scale(.8 1)" fill="#ff5a2b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(270) scale(.8 1)" fill="#ff8dc0"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(300) scale(.8 1)" fill="#ff5a2b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(330) scale(.8 1)" fill="#ff8dc0"/><circle r="34" fill="#ffb71b"/><circle r="17" fill="#ff5a2b"/></g><g transform="translate(634 360) scale(0.5)"><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(0) scale(.8 1)" fill="#ff5a2b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(30) scale(.8 1)" fill="#ff8dc0"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(60) scale(.8 1)" fill="#ff5a2b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(90) scale(.8 1)" fill="#ff8dc0"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(120) scale(.8 1)" fill="#ff5a2b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(150) scale(.8 1)" fill="#ff8dc0"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(180) scale(.8 1)" fill="#ff5a2b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(210) scale(.8 1)" fill="#ff8dc0"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(240) scale(.8 1)" fill="#ff5a2b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(270) scale(.8 1)" fill="#ff8dc0"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(300) scale(.8 1)" fill="#ff5a2b"/><path d="M0 0C-30-38-24-88 0-124C24-88 30-38 0 0Z" transform="rotate(330) scale(.8 1)" fill="#ff8dc0"/><circle r="34" fill="#ffb71b"/><circle r="17" fill="#ff5a2b"/></g><path transform="translate(300 26) scale(0.6)" d="M-50-14Q-24-34 0 0Q24-34 50-14Q24-20 0 16Q-24-20-50-14Z" fill="#ffb71b"/></svg><ul class="win conn" id="conn"><li><img src="logos/claude.svg" alt="" class="cl"><span>Claude<small>Ask it about any meeting</small></span><button aria-pressed="true" aria-label="Claude: connected">Connected</button></li><li><img src="logos/codex.svg" alt=""><span>Codex<small>Not connected</small></span><button aria-pressed="false" aria-label="Codex: connect">Connect</button></li><li><img src="logos/cursor.svg" alt="" class="cur"><span>Cursor<small>Not connected</small></span><button aria-pressed="false" aria-label="Cursor: connect">Connect</button></li></ul></div>
-  </div>
 </section>
 
 <section class="band private" id="privacy">
@@ -387,8 +436,8 @@ body>footer span{margin-right:auto}
   <p>Speech is turned into text on your Mac. After the speech models have downloaded, voice typing works with no internet.</p>
   <dl class="leaves">
     <div><dt>Your voice</dt><dd><b>Never.</b> No recording is sent anywhere.</dd></div>
-    <div><dt>What you type by voice</dt><dd><b>Never sent by Loudpaper.</b> It goes to the app your cursor is in.</dd></div>
-    <div><dt>Your meetings’ words</dt><dd><b>Only if you choose.</b> Summaries can be written on your Mac, or by Google with your own Gemini key. AI apps read them only if you connect them.</dd></div>
+    <div><dt>What you type by voice</dt><dd><b>Only if you choose.</b> It goes to the app your cursor is in. If you pick Gemini to tidy your grammar, the text goes to Google first.</dd></div>
+    <div><dt>Your meetings’ words</dt><dd><b>Only if you choose.</b> Summaries can be written on your Mac. If you choose Gemini, Claude or Codex for them, the words go to Google, Anthropic or OpenAI. AI apps read them only if you connect them.</dd></div>
     <div><dt>Looking for a new version</dt><dd><b>Once a day.</b> It asks GitHub, which counts it, so we know about how many Macs use Loudpaper. Nothing about you is sent. You can turn it off.</dd></div>
   </dl>
 </section>
@@ -398,7 +447,7 @@ body>footer span{margin-right:auto}
   <div class="ways">
     <div class="way">
       <h3>Download the app</h3>
-      <a class="get" href="https://github.com/shihabshaharia/loudpaper/releases/download/v0.1.1/Loudpaper-0.1.1.dmg">Download for Mac</a>
+      <a class="get" href="https://github.com/shihabshaharia/loudpaper/releases/download/v0.1.2/Loudpaper-0.1.2.dmg">Download for Mac</a>
       <ol>
         <li>Open the file and drag Loudpaper into Applications.</li>
         <li>Open Loudpaper. macOS says it can’t check the app. Click Done.</li>
@@ -420,9 +469,11 @@ body>footer span{margin-right:auto}
 <section class="band ask" id="questions">
   <h2>Questions</h2>
   <div class="qa">
-    <details open><summary><h3>Is Loudpaper free?</h3></summary><p>Yes, and the code is open for anyone to read. If you use Gemini for summaries, that’s your own Google key, with Google’s prices and limits.</p></details>
+    <details open><summary><h3>Is Loudpaper free?</h3></summary><p>Yes, and the code is open for anyone to read. If you use Claude, Codex or Gemini for summaries, that’s your own plan or key, with its maker’s prices and limits.</p></details>
     <details open><summary><h3>Can I type Bangla by voice on a Mac?</h3></summary><p>Yes, in any app where you can type. Choose Bangla letters or English letters. Bijoy fonts such as SutonnyMJ aren’t supported yet.</p></details>
     <details open><summary><h3>Does it understand Hinglish and Banglish?</h3></summary><p>It can write Hindi and Bangla in English letters. Mixing languages inside one sentence is less reliable than keeping to one.</p></details>
+    <details open><summary><h3>Does a bot join my meetings?</h3></summary><p>No. Loudpaper listens to your microphone and your Mac’s own sound, so nobody new shows up in the call. Tell people you’re taking notes: many places require everyone’s agreement.</p></details>
+    <details open><summary><h3>Which AI apps can read my notes?</h3></summary><p>Claude, Claude Code, Codex, Cursor, VS Code, OpenCode and Gemini CLI connect in a click, through MCP, and others by pasting their setup. They can read your notes and tick off an action item, nothing else, and only after you turn it on.</p></details>
     <details open><summary><h3>Does it work offline?</h3></summary><p>Voice typing does, once the speech models are on your Mac. So do meeting notes, and summaries if you have them written on your Mac.</p></details>
     <details open><summary><h3>Does it run on Windows, iPhone or an Intel Mac?</h3></summary><p>Not now. It needs a Mac with Apple silicon, M1 or newer, and macOS 26 or later.</p></details>
     <details open><summary><h3>How finished is it?</h3></summary><p>It’s a beta, used for real on one Mac so far. Summaries can get things wrong, and names of speakers are often missing. Please <a href="https://github.com/shihabshaharia/loudpaper/issues">report what breaks</a>.</p></details>
@@ -438,9 +489,9 @@ body>footer span{margin-right:auto}
 </main>
 <section class="band end">
   <h2>Say it instead</h2>
-  <a class="get" href="https://github.com/shihabshaharia/loudpaper/releases/download/v0.1.1/Loudpaper-0.1.1.dmg">Download for Mac</a>
+  <a class="get" href="https://github.com/shihabshaharia/loudpaper/releases/download/v0.1.2/Loudpaper-0.1.2.dmg">Download for Mac</a>
 </section>
-<footer><span>Loudpaper is made by <a href="https://www.oclasp.com/">Oclasp</a></span><a href="https://github.com/shihabshaharia/loudpaper">Source code</a><a href="https://github.com/shihabshaharia/loudpaper/blob/main/LICENSE">AGPL v3 licence</a><a href="https://github.com/shihabshaharia/loudpaper/issues">Report a problem</a></footer>
+<footer><span>Loudpaper is made by <a href="https://www.oclasp.com/">Oclasp</a></span><span>© 2026 Shihab Shaharia</span><a href="/new">What’s new</a><a href="/privacy">Privacy</a><a href="https://github.com/shihabshaharia/loudpaper">Source code</a><a href="https://github.com/shihabshaharia/loudpaper/blob/main/LICENSE">AGPL v3 licence</a><a href="https://github.com/shihabshaharia/loudpaper/issues">Report a problem</a></footer>
 <script>
 {
   const $=(s,el=document)=>el.querySelector(s),$$=(s,el=document)=>[...el.querySelectorAll(s)];
@@ -507,7 +558,11 @@ body>footer span{margin-right:auto}
     for(const m of mouths)m.setAttribute('d',d);
   };
   const humming=new Spring(0,mouth,.34,.86);
-  let lang='bn',script='own',said='';
+  let lang='bn',script='own',said='',mode='type',stay=false;
+  const show2=m=>{   // voice typing, or a call
+    if(m===mode)return;mode=m;$('.hero').dataset.mode=m;press($('#modes'),'mode',m);
+    $$('.typing-side',root).forEach(e=>e.classList.toggle('off',m!=='type'));$$('.call-side',root).forEach(e=>e.classList.toggle('off',m!=='meet'));
+  };
   function slide(box,now){
     const b=$('[aria-pressed=true]',box);if(!b||!b.offsetWidth)return;
     if(!box.thumb){
@@ -546,10 +601,34 @@ body>footer span{margin-right:auto}
     // the eyes stay open, lift a little on the loud parts, and blink now and then
     eyes.forEach((e,i)=>(e.spring??=new Spring(1,x=>e.style.transform=`scaleY(${x})`,.14)).go(phase==='listening'?.9+.14*voice(t,i%2*2):(t%4300)>4200?.08:1));
   }
+  // ---- a call becomes notes, and Claude answers from them
+  const MEET=14000,spoken=$$('.heard>div',root).map((el,i)=>{const p=$('p',el);p.innerHTML=p.textContent.split(' ').map(w=>`<span>${w}</span>`).join(' ');return{el,words:$$('span',p),at:[1500,4200][i],long:[2300,1300][i]}});
+  const nowSays=$('#now'),take=$('#take'),note=$('.note',root),todo=$$('.note li',root),claude=$('.asked',root),asked=$('.asked .q',root),answer=$('.asked .a',root),only=$('.only',root),question=asked.textContent;
+  const takeDown=new Spring(0,x=>take.style.setProperty('--deep',x),.2,.8);
+  const come=(el,k,y=18)=>{el.style.opacity=k;el.style.transform=k<1?`translateY(${y*(1-k)}px)`:''};
+  function meet(t){
+    show2('meet');
+    const talking=spoken.find(k=>t>=k.at&&t<k.at+k.long),says=t<1100?'In a call, click this':t<5700?'It writes down both sides':t<8000?'The notes write themselves':'Then ask about it';
+    if(nowSays.textContent!==says)nowSays.textContent=says;
+    take.classList.toggle('start',t<1000);takeDown.go(t>800&&t<1000?1:0);
+    for(const k of spoken){come(k.el,part(t,k.at-150,320),10);const n=Math.ceil((t-k.at)/k.long*k.words.length);k.words.forEach((w,i)=>w.classList.toggle('on',i<n))}
+    come(note,part(t,5700,420));todo.forEach((l,i)=>come(l,part(t,6200+i*450,380),8));
+    come(claude,part(t,8000,420));come(only,part(t,8300,420),0);
+    const typed=t<8700?'':question.slice(0,Math.floor((t-8700)/45));if(asked.textContent!==typed)asked.textContent=typed;asked.style.opacity=typed?1:0;
+    come(answer,part(t,10600,420),6);
+    clock=t;humming.go(talking?1:0);if(wave)mouth(wave);
+    for(const{i,s}of loud){const far=Math.abs(i-15.5)/16;s.go(talking?.12+(1-far*.45)*.88*voice(t-far*420,i*.8):.26+.13*Math.sin(i*.7+t/900))}
+    eyes.forEach((e,i)=>(e.spring??=new Spring(1,x=>e.style.transform=`scaleY(${x})`,.14)).go(talking?.9+.14*voice(t,i%2*2):(t%4300)>4200?.08:1));
+  }
   let takes=[],from=0;
-  for(const [l,s] of TAKES){const w=LINES[l].own.split(' ').length;takes.push({l,s,from,talk:w*EACH});from+=900+w*EACH+300+3000}
+  for(const [n,[l,s]] of TAKES.entries()){
+    if(n===1){takes.push({meet:true,from});from+=MEET}
+    const w=LINES[l].own.split(' ').length;takes.push({l,s,from,talk:w*EACH});from+=900+w*EACH+300+3000}
   const hero=demo('try',from,t=>{
+    if(stay)return meet(t);
     const k=takes.findLast(k=>t>=k.from),u=t-k.from,end=900+k.talk;
+    if(k.meet)return meet(u);
+    show2('type');
     if(lang!==k.l||script!==k.s||!say.children.length)choose(k.l,k.s);
     if(u<900){cap.textContent='Try it: hold this key';talk('idle',u,0,t)}
     else if(u<end){cap.textContent='Hold it, and talk';talk('listening',u-900,Math.floor((u-900)/EACH)+1,t)}
@@ -559,10 +638,12 @@ body>footer span{margin-right:auto}
   // the visitor's own go: it leaves the loop for good
   let phase='rest',began=0,heard=99,running=false;
   function mine(){
+    stay=false;show2('type');
     if(!hero.own){hero.own=true;hero.button.hidden=true;if(!say.children.length)choose(lang,script);cap.textContent='Hold this key'}
     if(!running){running=true;requestAnimationFrame(go)}
   }
   function go(now){
+    if(mode==='meet'){running=false;return}
     const since=now-began;
     if(phase==='listening'){heard=Math.floor(Math.max(0,since)/EACH)+1;if(heard>say.children.length)cap.textContent='Now let go'}
     if(phase==='finishing'&&since>300){phase='pasted';began=now}
@@ -585,6 +666,14 @@ body>footer span{margin-right:auto}
   const pick=(l,s)=>{mine();choose(l,l==='en'?'own':s);phase='rest';heard=99;talk('rest',0,99,0);cap.textContent='Hold this key'};
   $('#langs').addEventListener('click',e=>{const l=e.target.dataset.lang;if(l)pick(l,script)});
   $('#script').addEventListener('click',e=>{const s=e.target.dataset.script;if(s)pick(lang,s)});
+
+  // the switch: a call plays over and over, and typing is handed to the visitor
+  $('#modes').addEventListener('click',e=>{
+    const m=e.target.dataset.mode;if(!m)return;
+    if(m==='type'){if(mode!=='type'){mine();choose(lang,script);phase='rest';heard=99;talk('rest',0,99,0);cap.textContent='Hold this key'}return}
+    stay=true;phase='rest';fn.classList.remove('down');keyDown.go(0);
+    hero.own=false;hero.paused=false;hero.length=MEET;hero.t=0;hero.button.hidden=false;hero.button.textContent='Pause';meet(still||at!==null?MEET-1:0);
+  });
 
   // ---- one call, start to finish
   const stage=$('#stage'),call=$('.call',stage),offer=$('.offer',stage),panel=$('.panel',stage),notes=$('.notes',stage),mouse=$('.mouse',stage);
@@ -657,7 +746,11 @@ body>footer span{margin-right:auto}
   // ---- the top bar turns to glass once something is under it
   const bar=$('#top'),under=()=>bar.classList.toggle('over',scrollY>12);
   addEventListener('scroll',under,{passive:true});under();
-  new IntersectionObserver(([e])=>bar.classList.toggle('past',!e.isIntersecting&&e.boundingClientRect.top<0)).observe($('.first .get'));
+  // Download opens there as the big one goes under the bar, and shuts when it's back. Either can turn round halfway
+  const slot=$('.slot',bar),word=$('.word',bar),open=new Spring(0,x=>{bar.style.setProperty('--in',Math.max(0,x));slot.classList.toggle('shown',x>.01)},.42,.86);
+  const fits=new ResizeObserver(()=>{bar.style.setProperty('--wide',slot.firstChild.offsetWidth+'px');bar.style.setProperty('--word',word.scrollWidth+'px')});
+  fits.observe(slot.firstChild);fits.observe(document.documentElement);
+  new IntersectionObserver(([e])=>open.go(!e.isIntersecting&&e.boundingClientRect.top<64?1:0),{rootMargin:'-64px 0px 0px'}).observe($('.first .get'));
 
   // ---- a phone can't open a Mac app: it sends the link on instead
   if(matchMedia('(hover:none) and (pointer:coarse)').matches){
@@ -668,7 +761,7 @@ body>footer span{margin-right:auto}
       const say=s=>{b.textContent=s;setTimeout(()=>b.textContent=name,2200)};
       b.addEventListener('click',async e=>{
         e.preventDefault();
-        try{if(!navigator.share)throw 0;await navigator.share({title:'Loudpaper, voice typing for Mac',url})}
+        try{if(!navigator.share)throw 0;await navigator.share({title:'Loudpaper, voice typing and meeting notes for Mac',url})}
         catch(why){if(why?.name==='AbortError')return;try{await navigator.clipboard.writeText(url);say('Link copied')}catch{say('loudpaper.oclasp.com')}}
       });
     }

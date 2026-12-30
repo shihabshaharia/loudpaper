@@ -1,7 +1,16 @@
-//! The key that's held to talk: Fn on a Mac unless the right-hand ⌥ or ⌘ is chosen. Windows never sees Fn, so it has
-//! a normal shortcut until it gets its own.
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
 
-pub use system::{Shortcut, hands_free, listens_free, name, returns, sent, use_key};
+//! The key that's held to talk: Fn on a Mac unless they choose another, or press their own. Windows never sees Fn, so
+//! it has a normal shortcut until it gets its own.
+
+pub mod recording;
+
+pub use system::{Shortcut, hands_free, hears_all, listens_free, name, returns, sent, use_key};
+
+/// What's heard is one for the whole app: one test at a time.
+#[cfg(test)]
+static KEYS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(target_os = "macos")]
 mod system {
@@ -9,28 +18,35 @@ mod system {
         ffi::c_void,
         sync::{
             Mutex,
-            atomic::{AtomicBool, AtomicPtr, AtomicU8, Ordering},
+            atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering},
         },
         time::Instant,
     };
     use voice_core::{
         Millis,
         hold::{Hold, HoldKey, Key, TalkKey},
+        talk_key::{ALT, CTRL, Pressed, SHIFT, SUPER, Together},
     };
 
-    /// The key held to talk, by its place in [`TalkKey::ALL`].
-    static TALK: AtomicU8 = AtomicU8::new(0);
+    use super::recording;
+
+    /// The key held to talk, as [`TalkKey::to_bits`] has it.
+    static TALK: AtomicU32 = AtomicU32::new(0);
+    /// Which of their own keys are down.
+    static TOGETHER: Mutex<Together> = Mutex::new(Together::NEW);
 
     /// Holds this key to talk from now on.
     pub fn use_key(key: TalkKey) {
-        let at = TalkKey::ALL.iter().position(|k| *k == key).unwrap_or(0);
-        if TALK.swap(at as u8, Ordering::Relaxed) != at as u8 {
+        if TalkKey::from_bits(TALK.swap(key.to_bits(), Ordering::Relaxed)) != key {
+            if let Ok(mut together) = TOGETHER.lock() {
+                *together = Together::NEW;
+            }
             eprintln!("hold to talk: {}", key.name());
         }
     }
 
     fn talk() -> TalkKey {
-        TalkKey::ALL.get(usize::from(TALK.load(Ordering::Relaxed))).copied().unwrap_or_default()
+        TalkKey::from_bits(TALK.load(Ordering::Relaxed))
     }
 
     /// The key held to talk, as it's shown.
@@ -47,9 +63,12 @@ mod system {
     const FN_KEY: u16 = 0x3F;
     const RIGHT_OPTION_KEY: u16 = 0x3D;
     const RIGHT_COMMAND_KEY: u16 = 0x36;
+    const RIGHT_CONTROL_KEY: u16 = 0x3E;
     const FN_FLAG: u64 = 0x80_0000;
     /// Shift, Control, Option and Command. Not Caps Lock, which may just be on.
     const MODIFIER_FLAGS: u64 = 0x1E_0000;
+    const SHIFT_FLAG: u64 = 0x2_0000;
+    const CONTROL_FLAG: u64 = 0x4_0000;
     const OPTION_FLAG: u64 = 0x8_0000;
     const COMMAND_FLAG: u64 = 0x10_0000;
     /// Which side's ⌥ or ⌘ is down: the flags macOS calls device-dependent.
@@ -57,22 +76,57 @@ mod system {
     const RIGHT_OPTION_FLAG: u64 = 0x40;
     const LEFT_COMMAND_FLAG: u64 = 0x08;
     const RIGHT_COMMAND_FLAG: u64 = 0x10;
+    const LEFT_CONTROL_FLAG: u64 = 0x01;
+    const RIGHT_CONTROL_FLAG: u64 = 0x2000;
+    /// Each key that's only held: its code, which it is, whether it's the right-hand one, and its own flag.
+    const SIDES: [(u16, u8, bool, u64); 8] = [
+        (0x3B, CTRL, false, LEFT_CONTROL_FLAG),
+        (RIGHT_CONTROL_KEY, CTRL, true, RIGHT_CONTROL_FLAG),
+        (0x3A, ALT, false, LEFT_OPTION_FLAG),
+        (RIGHT_OPTION_KEY, ALT, true, RIGHT_OPTION_FLAG),
+        (0x38, SHIFT, false, 0x02),
+        (0x3C, SHIFT, true, 0x04),
+        (0x37, SUPER, false, LEFT_COMMAND_FLAG),
+        (RIGHT_COMMAND_KEY, SUPER, true, RIGHT_COMMAND_FLAG),
+    ];
 
-    fn code_of(key: TalkKey) -> u16 {
+    /// Which of ⌃, ⌥, ⇧ and ⌘ are down, on either side.
+    fn held_in(flags: u64) -> u8 {
+        [(CONTROL_FLAG, CTRL), (OPTION_FLAG, ALT), (SHIFT_FLAG, SHIFT), (COMMAND_FLAG, SUPER)]
+            .into_iter()
+            .filter(|(flag, _)| flags & flag != 0)
+            .fold(0, |held, (_, which)| held | which)
+    }
+
+    /// Whether every key pressed is heard, as it has to be for them to press their own: not until Accessibility is
+    /// allowed.
+    pub fn hears_all() -> bool {
+        tap_alive()
+    }
+
+    /// The key's code. Their own may have none, being several that are only held.
+    fn code_of(key: TalkKey) -> Option<u16> {
         match key {
-            TalkKey::Fn => FN_KEY,
-            TalkKey::RightOption => RIGHT_OPTION_KEY,
-            TalkKey::RightCommand => RIGHT_COMMAND_KEY,
+            TalkKey::Fn => Some(FN_KEY),
+            TalkKey::RightOption => Some(RIGHT_OPTION_KEY),
+            TalkKey::RightCommand => Some(RIGHT_COMMAND_KEY),
+            TalkKey::RightControl => Some(RIGHT_CONTROL_KEY),
+            TalkKey::Own(own) => own.code(),
         }
     }
 
-    /// Whether these flags say `key` is down.
+    /// Whether these flags say `key` is down. For their own, whether those of it that are only held are.
     fn talk_down(key: TalkKey, flags: u64) -> bool {
+        if let TalkKey::Own(own) = key {
+            return held_in(flags) & own.held == own.held;
+        }
         flags
             & match key {
                 TalkKey::Fn => FN_FLAG,
                 TalkKey::RightOption => RIGHT_OPTION_FLAG,
                 TalkKey::RightCommand => RIGHT_COMMAND_FLAG,
+                TalkKey::RightControl => RIGHT_CONTROL_FLAG,
+                TalkKey::Own(_) => 0,
             }
             != 0
     }
@@ -81,6 +135,8 @@ mod system {
     fn other_modifier(key: TalkKey, flags: u64) -> bool {
         let mut down = flags & MODIFIER_FLAGS;
         match key {
+            TalkKey::Own(own) => return held_in(flags) & !own.held != 0,
+            TalkKey::RightControl if flags & LEFT_CONTROL_FLAG == 0 => down &= !CONTROL_FLAG,
             TalkKey::RightOption if flags & LEFT_OPTION_FLAG == 0 => down &= !OPTION_FLAG,
             TalkKey::RightCommand if flags & LEFT_COMMAND_FLAG == 0 => down &= !COMMAND_FLAG,
             _ => {}
@@ -155,7 +211,7 @@ mod system {
     /// Return and the keypad's Enter.
     const RETURN_KEYS: [i64; 2] = [0x24, 0x4C];
 
-    /// Listening hands-free: Return ends it and sends, instead of going to the app in front.
+    /// Listening hands-free: Return ends it, instead of going to the app in front.
     static FREE: AtomicBool = AtomicBool::new(false);
     /// A Return was held back: its repeats and its coming up are too.
     static RETURN_HELD: AtomicBool = AtomicBool::new(false);
@@ -196,6 +252,9 @@ mod system {
             return event;
         }
         let code = field(KEYCODE_FIELD);
+        if recording::is_on() {
+            return if record(kind, code, flags, field(REPEAT_FIELD) != 0) { event } else { std::ptr::null_mut() };
+        }
         let key = talk();
         let modifier = other_modifier(key, flags);
         let (space, globe) = (code == i64::from(SPACE_KEY), code == i64::from(GLOBE_KEY));
@@ -206,7 +265,23 @@ mod system {
         };
         match kind {
             // only the key itself: arrows, Home, End and others set Fn's flag too
-            FLAGS_CHANGED if code == i64::from(code_of(key)) => note(Key::Talk(talk_down(key, flags))),
+            FLAGS_CHANGED if let TalkKey::Own(own) = key => {
+                let talks = TOGETHER.lock().ok().and_then(|mut keys| keys.held(own, held_in(flags)));
+                note(talks.map_or(Key::Modifier, Key::Talk));
+            }
+            KEY_DOWN | KEY_UP
+                if let TalkKey::Own(own) = key
+                    && own.code().map(i64::from) == Some(code)
+                    && let Ok(mut keys) = TOGETHER.lock()
+                    && let (talks, true) = keys.key(own, held_in(flags), kind == KEY_DOWN) =>
+            {
+                // it's for talking, so it does nothing else
+                if let Some(down) = talks {
+                    note(Key::Talk(down));
+                }
+                return std::ptr::null_mut();
+            }
+            FLAGS_CHANGED if code_of(key).map(i64::from) == Some(code) => note(Key::Talk(talk_down(key, flags))),
             FLAGS_CHANGED => note(Key::Modifier),
             // held to talk with another key, Fn is macOS's again
             _ if globe && key == TalkKey::Fn => {
@@ -229,7 +304,11 @@ mod system {
                     () => Key::Other,
                 });
                 if space {
-                    SPACE_HELD.store(talk_down(key, flags) && !modifier, Ordering::Relaxed);
+                    let down = match key {
+                        TalkKey::Own(_) => TOGETHER.lock().is_ok_and(|keys| keys.is_down()),
+                        _ => talk_down(key, flags),
+                    };
+                    SPACE_HELD.store(down && !modifier, Ordering::Relaxed);
                 }
             }
             _ => {}
@@ -238,6 +317,26 @@ mod system {
             && (space && SPACE_HELD.load(Ordering::Relaxed)
                 || RETURN_KEYS.contains(&code) && RETURN_HELD.load(Ordering::Relaxed));
         if held { std::ptr::null_mut() } else { event }
+    }
+
+    /// They're pressing the key they want to talk with. Whether the app in front gets this one too: only those that are
+    /// held, which do nothing by themselves.
+    fn record(kind: u32, code: i64, flags: u64, repeat: bool) -> bool {
+        let code = u16::try_from(code).unwrap_or(u16::MAX);
+        if kind == FLAGS_CHANGED {
+            if let Some((_, which, right, flag)) = SIDES.iter().find(|side| side.0 == code) {
+                recording::press(Pressed::Held { which: *which, right: *right, down: flags & flag != 0 });
+            } else if code == FN_KEY {
+                recording::press(Pressed::Fn { down: flags & FN_FLAG != 0 });
+            }
+            return true;
+        }
+        match code {
+            _ if kind != KEY_DOWN || repeat || code == GLOBE_KEY => {}
+            ESCAPE_KEY => recording::give_up(),
+            _ => recording::press(Pressed::Key(code)),
+        }
+        false
     }
 
     /// The tap still hears the keys, switched on again if macOS had switched it off without saying so.
@@ -310,7 +409,7 @@ mod system {
             // SAFETY: plain values in and out, callable from any thread
             let (key_down, flags, presses) = unsafe {
                 (
-                    CGEventSourceKeyState(HID_SYSTEM_STATE, code_of(talk)),
+                    code_of(talk).is_none_or(|code| CGEventSourceKeyState(HID_SYSTEM_STATE, code)),
                     CGEventSourceFlagsState(HID_SYSTEM_STATE),
                     CGEventSourceCounterForEventType(HID_SYSTEM_STATE, KEY_DOWN),
                 )
@@ -337,8 +436,15 @@ mod system {
             // SAFETY: as above
             let is_down = |key| pressed && unsafe { CGEventSourceKeyState(HID_SYSTEM_STATE, key) };
             // arrows can set Fn's flag too, but they count as another key, so they never start a dictation
-            let down = key_down || talk_down(talk, flags);
+            let down = match talk {
+                TalkKey::Own(_) => key_down && talk_down(talk, flags),
+                _ => key_down || talk_down(talk, flags),
+            };
             let heard = HEARD.lock().map(|mut heard| std::mem::take(&mut *heard)).unwrap_or_default();
+            if recording::is_on() {
+                self.key = HoldKey::default();
+                return Vec::new();
+            }
             // while a password is being typed, macOS lets no app hear the keys
             let looking = !self.tapped || self.tap_off || crate::deliver::in_password_field();
             if std::mem::replace(&mut self.looking, looking) != looking {
@@ -351,6 +457,10 @@ mod system {
                 if self.pasted_at.is_some_and(|at| now.saturating_sub(at) < PASTE_MS) {
                     self.key.skip_keys(presses);
                     modifier = false;
+                }
+                if down && matches!(talk, TalkKey::Own(own) if own.code().is_some()) {
+                    // their own key is an ordinary one, and not one of the others
+                    self.key.skip_keys(presses);
                 }
                 events.extend(self.key.update(down, modifier, is_down(SPACE_KEY), presses, now));
             } else {
@@ -404,10 +514,7 @@ mod system {
 
     #[cfg(test)]
     mod tests {
-        use super::*;
-
-        /// What the tap keeps is one for the whole app: one test at a time.
-        static KEYS: Mutex<()> = Mutex::new(());
+        use super::{super::KEYS, *};
 
         #[link(name = "ApplicationServices", kind = "framework")]
         unsafe extern "C" {
@@ -456,15 +563,17 @@ mod system {
                 (TalkKey::Fn, FN_FLAG),
                 (TalkKey::RightOption, OPTION_FLAG | RIGHT_OPTION_FLAG),
                 (TalkKey::RightCommand, COMMAND_FLAG | RIGHT_COMMAND_FLAG),
+                (TalkKey::RightControl, CONTROL_FLAG | RIGHT_CONTROL_FLAG),
             ];
             for (talk, flags) in keys {
                 use_key(talk);
                 HEARD.lock().unwrap().clear();
-                assert!(passes(FLAGS_CHANGED, code_of(talk), true, flags));
+                let code = code_of(talk).unwrap();
+                assert!(passes(FLAGS_CHANGED, code, true, flags));
                 assert!(!passes(KEY_DOWN, SPACE_KEY, true, flags), "{talk:?}: the space is held back");
                 assert!(!passes(KEY_UP, SPACE_KEY, false, flags), "{talk:?}: and its coming up");
-                assert!(passes(FLAGS_CHANGED, code_of(talk), false, 0));
-                assert!(passes(FLAGS_CHANGED, code_of(talk), true, flags));
+                assert!(passes(FLAGS_CHANGED, code, false, 0));
+                assert!(passes(FLAGS_CHANGED, code, true, flags));
                 let heard = std::mem::take(&mut *HEARD.lock().unwrap());
                 let mut key = HoldKey::default();
                 let mut free = Vec::new();
@@ -484,6 +593,61 @@ mod system {
             // the other side's ⌘ with Space is still Spotlight's
             assert!(passes(KEY_DOWN, SPACE_KEY, true, COMMAND_FLAG | LEFT_COMMAND_FLAG));
             use_key(TalkKey::Fn);
+        }
+
+        /// What was heard since the last time, without when.
+        fn taken() -> Vec<(Key, bool)> {
+            std::mem::take(&mut *HEARD.lock().unwrap()).into_iter().map(|(key, modifier, _)| (key, modifier)).collect()
+        }
+
+        #[test]
+        fn their_own_keys_talk_and_type_nothing() {
+            let _one = KEYS.lock();
+            const D: u16 = 0x02;
+            use_key(TalkKey::from_word("ctrl+alt+d").unwrap());
+            taken();
+            let two = CONTROL_FLAG | OPTION_FLAG;
+            assert!(passes(FLAGS_CHANGED, 0x3B, true, CONTROL_FLAG));
+            assert!(passes(FLAGS_CHANGED, 0x3A, true, two));
+            assert!(!passes(KEY_DOWN, D, true, two), "it doesn't type");
+            assert!(!passes(KEY_DOWN, SPACE_KEY, true, two), "hands-free");
+            assert!(passes(FLAGS_CHANGED, 0x3A, false, CONTROL_FLAG));
+            assert!(!passes(KEY_UP, D, false, CONTROL_FLAG));
+            let heard = [Key::Modifier, Key::Modifier, Key::Talk(true), Key::Space, Key::Talk(false)];
+            assert_eq!(taken(), heard.map(|key| (key, false)));
+            assert!(passes(KEY_DOWN, D, true, 0) && passes(KEY_UP, D, false, 0), "a D by itself types");
+            assert!(passes(KEY_DOWN, D, true, CONTROL_FLAG), "and ⌃D is the app's");
+            taken();
+
+            use_key(TalkKey::from_word("ctrl+win").unwrap());
+            assert!(passes(FLAGS_CHANGED, 0x3B, true, CONTROL_FLAG));
+            assert!(passes(FLAGS_CHANGED, 0x37, true, CONTROL_FLAG | COMMAND_FLAG));
+            assert!(passes(FLAGS_CHANGED, 0x3B, false, COMMAND_FLAG));
+            assert_eq!(
+                taken(),
+                [(Key::Modifier, false), (Key::Talk(true), false), (Key::Talk(false), true)].map(|(k, _)| (k, false))
+            );
+            use_key(TalkKey::Fn);
+        }
+
+        #[test]
+        fn a_key_pressed_to_choose_it_goes_to_no_app() {
+            let _one = KEYS.lock();
+            taken();
+            let mut asking = Some(recording::Asking::begin());
+            assert!(!passes(KEY_DOWN, 0x02, true, 0), "a D, which can't be it");
+            assert_eq!(recording::Asking::look(&mut asking, true), recording::Look::Changed);
+            assert!(passes(FLAGS_CHANGED, 0x3E, true, CONTROL_FLAG | RIGHT_CONTROL_FLAG));
+            assert!(passes(FLAGS_CHANGED, 0x3E, false, 0));
+            let chosen = recording::Look::Chosen(TalkKey::RightControl);
+            assert_eq!(recording::Asking::look(&mut asking, true), chosen);
+            assert_eq!(taken(), [], "none of it talks");
+            assert!(passes(KEY_DOWN, 0x02, true, 0));
+            asking = Some(recording::Asking::begin());
+            assert!(!passes(KEY_DOWN, ESCAPE_KEY, true, 0));
+            assert_eq!(recording::Asking::look(&mut asking, true), recording::Look::Changed);
+            assert!(asking.is_none());
+            taken();
         }
 
         #[test]
@@ -526,6 +690,10 @@ mod system {
 
     /// Only Ctrl+Shift+Space here, for now.
     pub fn use_key(_key: TalkKey) {}
+
+    pub fn hears_all() -> bool {
+        false
+    }
 
     pub fn listens_free(_free: bool) {}
 

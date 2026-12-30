@@ -1,0 +1,17 @@
+# Fails if a credit or licence line went missing, usually by accident
+name: Credits
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  credits:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/credits.py --check

@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # Puts Homebrew's llama-server, the program that runs the summary model, inside APP with every library it needs, so a
 # Mac without Homebrew writes summaries too: scripts/bundle-llama.sh APP SIGNATURE ("-" is ad hoc).
 #

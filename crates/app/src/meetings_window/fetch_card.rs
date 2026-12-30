@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! On Home, the models still coming: until they're in, nothing said can be read. How far they are, or why one didn't come,
 //! with a way to try again.
 

@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # Installs Loudpaper, or puts a newer one in place of an older one:
 #
 #     curl -fsSL https://loudpaper.oclasp.com/install.sh | sh

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! A meeting's summary with what the person wrote themselves put where it belongs: after the line it's most about, or
 //! on top when it's about none of them. Their words are never changed.
 
@@ -43,6 +46,10 @@ pub fn line(text: &str) -> Option<Line> {
     } else {
         (Kind::Text, inner)
     };
+    // a line all in one star each side is a small heading, as `**` round it would be
+    let slanted = rest.strip_prefix('*').and_then(|rest| rest.strip_suffix('*'));
+    let slanted = slanted.filter(|inner| !inner.is_empty() && !inner.contains('*')).map(|inner| format!("**{inner}**"));
+    let rest = slanted.as_deref().unwrap_or(rest);
     // `**` opens and closes; one left open is only text
     let (mut shown, mut bold, mut from) = (String::new(), Vec::new(), None);
     let pieces: Vec<&str> = rest.split("**").collect();
@@ -126,6 +133,8 @@ mod tests {
             Some((Kind::Item(0), "Ravi: stop it".into(), std::iter::once(0..5).collect()))
         );
         assert_eq!(shown("  - inner"), Some((Kind::Item(1), "inner".into(), vec![])));
+        assert_eq!(shown("*Campaigns*"), Some((Kind::Text, "Campaigns".into(), std::iter::once(0..9).collect())));
+        assert_eq!(shown("2 * 3 is 6"), Some((Kind::Text, "2 * 3 is 6".into(), vec![])));
         assert_eq!(shown("2 ** 3 is 8"), Some((Kind::Text, "2 ** 3 is 8".into(), vec![])));
         assert_eq!(shown("  "), None);
     }

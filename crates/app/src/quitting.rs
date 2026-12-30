@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Quit in the Dock, as Cmd-Q, only closes the window: dictation and a meeting's notes go on from the menu bar, where
 //! Quit Completely ends the app. macOS logging out, and a script asking it to quit, still end it.
 

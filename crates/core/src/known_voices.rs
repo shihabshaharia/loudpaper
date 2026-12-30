@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Voices remembered from one meeting to the next: a name, and the average of that person's voiceprints. A name comes
 //! from the call's window or from the person naming a speaker; a later meeting's unnamed voice that sounds clearly like
 //! one of them takes the name. Only numbers worked out from the sound are kept, never the sound, and only on this

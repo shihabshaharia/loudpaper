@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Deleting a meeting: its notes, its summary and any sound kept of it go to the Mac's Trash. Where each went is
 //! remembered, in a small text file beside the settings, so Loudpaper can put them back: macOS doesn't let an app look
 //! through the Trash, but does let it take out what it knows is there.

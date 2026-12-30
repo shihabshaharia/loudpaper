@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! For each recording in recordings/<code>/, prints what each cheap signal says, as tab-separated lines, to try ways of
 //! combining them: Whisper tiny's and base's chances of en, bn and hi, and how many words Parakeet heard per second of
 //! speech, and VoxLingua's chances of en, bn and hi.

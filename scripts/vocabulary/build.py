@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Builds the app's vocabulary (crates/core/data) from the lists in this folder.
 
     scripts/vocabulary/build.py [REPORT.tsv]

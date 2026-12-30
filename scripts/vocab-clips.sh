@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # Makes the clips for the vocab_eval example: each vocabulary word in a sentence, in two of the Mac's voices.
 #     scripts/vocab-clips.sh OUT_FOLDER VOCAB.txt...
 set -eu

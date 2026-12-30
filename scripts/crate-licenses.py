@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Writes licenses/THIRD-PARTY-CRATES.md: the licence text of every Rust crate the shipped app links.
 
 Run it from anywhere, with:  python3 -I scripts/crate-licenses.py

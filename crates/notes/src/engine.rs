@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-FileCopyrightText: 2026 Frigade
+// SPDX-License-Identifier: AGPL-3.0-only AND MIT
+
 // Ported from Yogurt, app/src/engine/sampling.ts and the tag cleanup in control.ts. Copyright (c) 2026 Frigade, MIT
 // (licenses/yogurt-MIT.txt). Its test is ported from app/test/sampling.test.ts.
 
@@ -38,6 +42,22 @@ pub trait Engine {
         self.chat(messages, max_tokens)
     }
 
+    /// The answers to questions that have nothing to do with each other, each as [`Self::chat_steady`], in their order.
+    /// Fewer than were asked if it stops answering.
+    fn each(&mut self, asked: &[String], max_tokens: usize) -> Vec<String> {
+        let mut answers = Vec::new();
+        for one in asked {
+            match self.chat_steady(&[Message::user(one)], max_tokens) {
+                Ok(answer) => answers.push(answer),
+                Err(error) => {
+                    eprintln!("notes: stopped at {} of {}: {error}", answers.len(), asked.len());
+                    break;
+                }
+            }
+        }
+        answers
+    }
+
     /// Tokens the model can read at once.
     fn context_size(&self) -> usize;
 
@@ -53,6 +73,9 @@ impl<E: Engine + ?Sized> Engine for &mut E {
     }
     fn chat_steady(&mut self, messages: &[Message], max_tokens: usize) -> Result<String, Error> {
         (**self).chat_steady(messages, max_tokens)
+    }
+    fn each(&mut self, asked: &[String], max_tokens: usize) -> Vec<String> {
+        (**self).each(asked, max_tokens)
     }
     fn context_size(&self) -> usize {
         (**self).context_size()

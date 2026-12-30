@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! English words that the Hindi and Bangla models wrote in their own letters, back in English: "मीटिंग" and "মিটিং"
 //! are "meeting". Neither model writes English letters, so a dictation that mixes in English ("kal ki meeting cancel ho
 //! gayi") comes out all in Devanagari or Bangla.

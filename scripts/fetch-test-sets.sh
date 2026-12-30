@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # Downloads the test parts of public speech data sets into datasets/ (gitignored), to measure telling languages apart
 # and reading them on many voices instead of one. None needs an account. About 2.9 GB to download; archives are
 # deleted once unpacked. Pass a set's short name to fetch only that one.

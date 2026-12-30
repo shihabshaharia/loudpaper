@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! What the app says of itself, kept from one run to the next: opened from Applications its stderr goes nowhere, so
 //! what went wrong in a meeting was gone by the time anyone looked.
 //!

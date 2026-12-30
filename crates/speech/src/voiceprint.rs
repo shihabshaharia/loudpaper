@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! A voice as a list of numbers: two sentences by one person come out alike, by two people less so. The model is
 //! NVIDIA's TitaNet small, as sherpa-onnx exports it.
 

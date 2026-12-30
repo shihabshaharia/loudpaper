@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Days and times as the Meetings window says them: "Today", "Fri 12 Dec", "10:02 AM".
 
 use super::notes::{MONTH_NAMES, MONTHS, When};

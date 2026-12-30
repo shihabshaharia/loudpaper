@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Where a dictation is cut to be read while it's being said, and the pieces' texts as one: for replays of recordings
 //! with other lengths than the app's.
 //! `ahead cuts LEAST MOST FILE...` (seconds): per 16 kHz mono 16-bit WAV, each piece's end, how much had been

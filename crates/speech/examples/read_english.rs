@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Reads recordings with the English model, as the app does, and says how long each took. For trying the speech engine on
 //! another kind of computer.
 //!

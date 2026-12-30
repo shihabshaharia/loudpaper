@@ -1,22 +1,31 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The main window: every meeting by day and by folder, one meeting with its summary and what was said, the one going
 //! on now, questions about them, and what was dictated. Here is what it holds and does; `pages` draws it.
 
+mod action_items;
 mod ai;
+mod ask;
 mod coming_up;
 mod days;
 mod fetch_card;
 pub(crate) mod field;
-mod folders;
+pub mod folders;
 mod gemini_card;
 mod how_was_it;
 pub(crate) mod notes;
+mod own_ai;
 mod pages;
 pub(crate) mod parts;
+mod say;
 mod series;
+mod suggested;
 mod to_do;
 mod trash;
 mod update_card;
 mod weave;
+mod who_answers;
 
 use crate::calendar::Event;
 use crate::{
@@ -28,6 +37,7 @@ use crate::{
     preferences::{self, Preferences},
     settings,
 };
+pub use ai::app_sign;
 use coming_up::ComingUp;
 use field::TextField;
 use folders::Folder;
@@ -42,6 +52,7 @@ use std::{
     sync::{Arc, Mutex},
     time::{Duration, Instant, SystemTime},
 };
+pub use to_do::{ask_about_to_dos, listen_for_done, to_dos_in};
 use trash::Gone;
 
 /// How often the meeting being recorded is looked at for new lines, and how often while it's the page shown: the sound
@@ -67,9 +78,8 @@ const AT_END: f32 = 48.;
 const COPIED_FOR: Duration = Duration::from_millis(1_500);
 const WIDTH: f32 = 1200.;
 const HEIGHT: f32 = 800.;
-/// Answers kept, oldest dropped first.
-const ANSWERS: usize = 40;
-const LONGEST_QUESTION: usize = 500;
+/// Said out loud, one can be long.
+const LONGEST_QUESTION: usize = 2_000;
 const LONGEST_SEARCH: usize = 200;
 const LONGEST_TITLE: usize = 200;
 const LONGEST_NAME: usize = 60;
@@ -93,7 +103,8 @@ pub enum Scope {
 /// Answers questions about meetings: the answer, and the notes files it came from.
 pub trait AskBackend: Send + Sync {
     /// Takes as long as it needs: it runs off the app's own thread. An error is shown to the person as it is.
-    fn ask(&self, question: &str, scope: Scope) -> Result<(String, Vec<PathBuf>), String>;
+    /// `before`: the questions this one goes on from, with their answers.
+    fn ask(&self, question: &str, before: &[(String, String)], scope: Scope) -> Result<(String, Vec<PathBuf>), String>;
 }
 
 /// What was clicked here for the app itself to do.
@@ -106,6 +117,12 @@ pub enum Wish {
     GoOn(PathBuf),
     /// Take notes of this one in the calendar, whose call was just joined.
     Take(Event),
+    /// Listen for words to put in a text box of this window, not to type.
+    Say,
+    /// What's said for this window has been said, or it's thrown away.
+    EndReply {
+        keep: bool,
+    },
     /// Use this microphone from now on, by name, or the Mac's own choice.
     Use(Option<String>),
 }
@@ -140,6 +157,7 @@ pub fn tell(now: Option<(&Path, &meeting_bar::Now)>, level: f32) {
 enum Page {
     Home,
     Ask,
+    ActionItems,
     /// By its path from the meetings folder.
     Folder(String),
     /// By its notes' file: the list may be read again meanwhile.
@@ -162,6 +180,8 @@ enum Menu {
     Microphone,
     /// Asking about the meeting in an AI app.
     AskIn,
+    /// Who answers what's asked.
+    Who,
 }
 
 /// A box in the middle, with everything else waiting.
@@ -222,15 +242,6 @@ enum From {
     Below,
 }
 
-struct Answer {
-    /// Counts questions, so a late reply finds its own.
-    id: u64,
-    question: String,
-    scope: Scope,
-    /// None while it's being worked out.
-    reply: Option<Result<(String, Vec<PathBuf>), String>>,
-}
-
 pub struct MeetingsWindow {
     root: PathBuf,
     /// Newest first.
@@ -243,7 +254,15 @@ pub struct MeetingsWindow {
     filing: series::Filing,
     /// The last line of the to dos, to type another.
     new_to_do: Entity<TextField>,
+    /// The reply being said to somebody they owe something, and its message.
+    reply: Option<action_items::Reply>,
+    /// The box being spoken into.
+    mic: Option<say::Say>,
+    /// When that last ended.
+    mic_ended: Option<Instant>,
+    message: Entity<TextField>,
     ai: ai::Ai,
+    slack: own_ai::Slack,
     /// A new version to say on Home is out.
     new_version: Option<voice_core::versions::Version>,
     /// They went to get it: Home says how to put it in place.
@@ -333,8 +352,7 @@ pub struct MeetingsWindow {
     copied: Option<(String, Instant)>,
     rating: how_was_it::Rating,
 
-    answers: Vec<Answer>,
-    asked: u64,
+    answers: ask::Answers,
     backend: Arc<dyn AskBackend>,
 
     /// The meeting being recorded, and its file's length and time when last read: it's read again when they change.
@@ -395,6 +413,15 @@ pub fn finished(cx: &mut App) {
     if let Some(window) = cx.try_global::<Open>().and_then(|open| open.window) {
         let _ = window.update(cx, |this, _, cx| this.rescan(cx));
     }
+}
+
+/// Whether the meeting in `file` is what they're looking at.
+pub fn shows(file: &Path, cx: &mut App) -> bool {
+    let Some(window) = cx.try_global::<Open>().and_then(|open| open.window) else { return false };
+    let shown = |this: &mut MeetingsWindow, window: &mut Window, _: &mut Context<MeetingsWindow>| {
+        window.is_window_active() && this.page == Page::Meeting(file.to_path_buf()) && this.tab() == Tab::Summary
+    };
+    window.update(cx, shown).unwrap_or(false)
 }
 
 pub fn open_settings(page: preferences::Page, cx: &mut App) {
@@ -500,12 +527,13 @@ fn is_plain(field: &Entity<TextField>, event: &KeyDownEvent, cx: &App) -> bool {
 
 impl MeetingsWindow {
     fn new(root: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let question = cx.new(|cx| TextField::bare(LONGEST_QUESTION, "", cx));
+        let question = cx.new(|cx| TextField::lines(LONGEST_QUESTION, "", cx));
         let search = cx.new(|cx| TextField::bare(LONGEST_SEARCH, "Search meetings", cx));
         let find = cx.new(|cx| TextField::bare(LONGEST_SEARCH, "Find in what was said", cx));
         let title = cx.new(|cx| TextField::new(LONGEST_TITLE, cx));
         let speaker = cx.new(|cx| TextField::new(LONGEST_NAME, cx));
-        let new_to_do = cx.new(|cx| TextField::bare(to_do::LONGEST, "Add a to-do", cx));
+        let new_to_do = cx.new(|cx| TextField::bare(to_do::LONGEST, "What do you need to do?", cx));
+        let message = cx.new(|cx| TextField::lines(LONGEST_NOTES, "", cx));
         let folder_name = cx.new(|cx| TextField::new(LONGEST_NAME, cx));
         let pad = cx.new(|cx| TextField::lines(LONGEST_NOTES, "Type anything. It goes into the summary.", cx));
         let settings = cx.new(|cx| Preferences::new(window, cx));
@@ -525,6 +553,12 @@ impl MeetingsWindow {
                 cx.notify();
             }),
             cx.observe(&find, |_, _, cx| cx.notify()),
+            cx.observe(&question, |this, question, cx| {
+                if question.read(cx).at_end() {
+                    this.answers.question_scroll.scroll_to_bottom();
+                }
+                cx.notify();
+            }),
             cx.observe(&pad, |this, pad, cx| {
                 let written = this.pad_of.as_ref().and_then(|path| this.meeting_in(path));
                 let same = written.is_some_and(|meeting| meeting.notes.mine == written_lines(pad.read(cx).text()));
@@ -543,6 +577,8 @@ impl MeetingsWindow {
             }),
             // what was still being written is kept when the window closes
             cx.on_release(|this, cx| {
+                this.drop_reply();
+                this.drop_mic();
                 this.save_pad(cx);
                 if let Some(path) = this.renaming.take() {
                     this.save_title(&path, cx);
@@ -565,7 +601,12 @@ impl MeetingsWindow {
             to_do: to_do::ToDo::new(),
             filing: series::Filing::read(),
             new_to_do,
+            reply: None,
+            mic: None,
+            mic_ended: None,
+            message,
             ai: ai::Ai::new(),
+            slack: own_ai::Slack::default(),
             new_version: None,
             getting_update: false,
             gemini_card_closed: crate::settings::load().gemini_card_closed,
@@ -618,9 +659,8 @@ impl MeetingsWindow {
             problem: None,
             copied: None,
             rating: how_was_it::Rating::default(),
-            answers: Vec::new(),
-            asked: 0,
-            backend: Arc::new(crate::local_notes::LocalAsk),
+            answers: ask::Answers::new(),
+            backend: Arc::new(crate::own_ai::Chosen),
             following: None,
             live: [None, None],
             going: None,
@@ -651,7 +691,8 @@ impl MeetingsWindow {
                 let looked = this.update_in(cx, |this, window, cx| {
                     if Instant::now() >= look_at {
                         this.look(window, cx);
-                        look_at = Instant::now() + if this.is_live() { METER_EVERY } else { FOLLOW_EVERY };
+                        look_at = Instant::now()
+                            + if this.is_live() || this.mic.is_some() { METER_EVERY } else { FOLLOW_EVERY };
                     }
                     let left = look_at.saturating_duration_since(Instant::now());
                     // written: shown at once, not at the next look
@@ -730,9 +771,7 @@ impl MeetingsWindow {
         // a turn played from the kept sound: its sign goes back to play once it ends
         if let Some(asked) = self.hearing {
             cx.notify();
-            let playing = self.shown().is_some_and(|meeting| {
-                (0..meeting.notes.turns.len()).any(|n| crate::hear::is_playing(&meeting.path, n))
-            });
+            let playing = crate::hear::is_on();
             // a small copy takes a moment to make ready before it plays
             if !playing && asked.elapsed() > Duration::from_secs(10) {
                 self.hearing = None;
@@ -741,7 +780,15 @@ impl MeetingsWindow {
         if self.copied.take_if(|(_, at)| at.elapsed() >= COPIED_FOR).is_some() || self.rating.fades() {
             cx.notify();
         }
-        if self.to_do.sweep() {
+        self.tend_mic(window, cx);
+        if self.page == Page::ActionItems && crate::hear::shape_came() {
+            cx.notify();
+        }
+        // without a light, for how long it has taken
+        if self.is_working() && motion::is_reduced() {
+            cx.notify();
+        }
+        if self.answers.sweep() || self.to_do.sweep() || self.to_do.look(&self.meetings) {
             cx.notify();
         }
     }
@@ -933,6 +980,7 @@ impl MeetingsWindow {
         if gone {
             self.page = self.back.clone();
             (self.tab, self.asking) = (None, false);
+            self.answers.chat = self.chat_for_page();
         }
         self.read_summary();
         cx.notify();
@@ -1023,7 +1071,14 @@ impl MeetingsWindow {
 
     /// A light runs over what's shown, so it's drawn again and again.
     fn has_light(&self) -> bool {
-        self.is_waiting() && self.tab() == Tab::Summary && !motion::is_reduced()
+        self.is_working() && !motion::is_reduced()
+    }
+
+    /// Something shown is being worked on: a summary, or an answer.
+    fn is_working(&self) -> bool {
+        self.is_waiting() && self.tab() == Tab::Summary
+            || self.answers.is_answering()
+            || matches!(self.page, Page::Home | Page::Folder(_)) && self.meetings.iter().any(pages::is_being_written)
     }
 
     /// Has the page come in, from there.
@@ -1052,6 +1107,7 @@ impl MeetingsWindow {
         match page {
             Page::Home => "Home".into(),
             Page::Ask => "Ask".into(),
+            Page::ActionItems => "Action items".into(),
             Page::Folder(name) => name.rsplit('/').next().unwrap_or(name).to_string(),
             Page::Meeting(_) => "the meeting".into(),
             Page::Dictation => "Dictation".into(),
@@ -1069,8 +1125,14 @@ impl MeetingsWindow {
         self.save_pad(cx);
         self.menu = None;
         self.close_search();
+        if page == Page::Ask && self.page == Page::Ask {
+            // from one chat, to all of them
+            return self.show_chat(None, window, cx);
+        }
         if page != self.page {
             self.problem = None;
+            self.drop_reply();
+            self.drop_mic();
             self.come_from(match (&page, &self.page) {
                 (Page::Meeting(_), Page::Settings | Page::AiApps) => From::Nowhere,
                 (Page::Meeting(_), _) => From::Right,
@@ -1091,7 +1153,11 @@ impl MeetingsWindow {
                 }
                 _ => {}
             }
+            if self.page == Page::Ask {
+                self.answers.left = self.answers.chat;
+            }
             self.page = page;
+            self.answers.chat = self.chat_for_page();
             (self.tab, self.twice, self.asking, self.finding) = (None, false, false, false);
             (self.awaiting, self.written_at) = (None, None);
             self.scroll.set_offset(point(px(0.), px(0.)));
@@ -1100,7 +1166,7 @@ impl MeetingsWindow {
         match self.page {
             Page::Trash => self.trashed = trash::list(),
             Page::Dictation => self.dictations = dictations::load(),
-            Page::AiApps | Page::Home => self.read_ai_now(),
+            Page::AiApps | Page::Home | Page::Ask | Page::ActionItems => self.read_ai_now(),
             _ => {}
         }
         self.summary_coming = matches!(&self.page, Page::Meeting(path) if crate::local_notes::is_writing(path));
@@ -1139,6 +1205,7 @@ impl MeetingsWindow {
 
     fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let back = match self.page {
+            Page::Ask if self.answers.chat.is_some() => return self.show_chat(None, window, cx),
             Page::Meeting(_) => self.back.clone(),
             Page::Settings if self.settings.update(cx, |settings, cx| settings.step_back(window, cx)) => return,
             Page::Settings | Page::AiApps => self.before_settings.clone(),
@@ -1147,6 +1214,9 @@ impl MeetingsWindow {
         let from_meeting = matches!(self.page, Page::Meeting(_));
         self.go(back, window, cx);
         if from_meeting {
+            if self.page == Page::Ask {
+                self.answers.chat = self.answers.left.take();
+            }
             self.scroll.set_offset(self.back_at);
         }
     }
@@ -1345,6 +1415,9 @@ impl MeetingsWindow {
             }
             Dialog::RenameFolder(folder) => folders::rename(&self.root, &folder, &typed).map(|name| {
                 self.filing.renamed(&folder, &name);
+                if let Err(error) = self.answers.chats.renamed(&folder, &name) {
+                    eprintln!("chats: {error}");
+                }
                 self.page = Page::Folder(name);
                 self.rescan(cx);
             }),
@@ -1424,10 +1497,6 @@ impl MeetingsWindow {
                     self.pad_of = Some(to.clone());
                 }
                 let shown = self.page == Page::Meeting(path.to_path_buf());
-                let questions = Scope::Meeting(path.to_path_buf());
-                for answer in self.answers.iter_mut().filter(|answer| answer.scope == questions) {
-                    answer.scope = Scope::Meeting(to.clone());
-                }
                 if shown {
                     self.page = Page::Meeting(to);
                 }
@@ -1471,61 +1540,10 @@ impl MeetingsWindow {
         cx.notify();
     }
 
-    /// What a question asked here is about.
-    fn scope(&self) -> Scope {
-        match &self.page {
-            Page::Meeting(path) => Scope::Meeting(path.clone()),
-            Page::Folder(name) => Scope::Folder(self.root.join(name)),
-            _ => Scope::All(self.root.clone()),
-        }
-    }
-
-    fn ask_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let question = self.question.read(cx).text().to_string();
-        self.ask(&question, window, cx);
-    }
-
-    fn ask(&mut self, question: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let (question, scope) = (question.trim().to_string(), self.scope());
-        if question.is_empty() {
-            return;
-        }
-        match scope {
-            // these answers have a page of their own
-            Scope::All(_) => self.go(Page::Ask, window, cx),
-            _ => self.open_asking(),
-        }
-        self.question.update(cx, |field, cx| field.clear(window, cx));
-        window.focus(&self.question.read(cx).focus_handle(cx), cx);
-        self.asked += 1;
-        let id = self.asked;
-        self.answers.push(Answer { id, question: question.clone(), scope: scope.clone(), reply: None });
-        if self.answers.len() > ANSWERS {
-            self.answers.remove(0);
-        }
-        let backend = self.backend.clone();
-        // the real one reads every note, and may take a while: the window stays usable meanwhile
-        let asking = cx.background_executor().spawn(async move { backend.ask(&question, scope) });
-        cx.spawn(async move |this, cx| {
-            let reply = asking.await;
-            this.update(cx, |this, cx| {
-                if let Some(answer) = this.answers.iter_mut().find(|a| a.id == id) {
-                    answer.reply = Some(reply);
-                }
-                this.to_last_answer();
-                cx.notify();
-            })
-        })
-        .detach();
-        self.to_last_answer();
-        cx.notify();
-    }
-
     /// Brings back what was asked here before, above the field.
     fn show_answers(&mut self, cx: &mut Context<Self>) {
-        let scope = self.scope();
         let beside = matches!(self.page, Page::Meeting(_) | Page::Folder(_));
-        if beside && !self.asking && self.answers.iter().any(|answer| answer.scope == scope) {
+        if beside && !self.asking && self.answers.chat.is_some() {
             self.open_asking();
             cx.notify();
         }
@@ -1609,6 +1627,7 @@ impl MeetingsWindow {
             None if typed.is_empty() => {}
             None => {
                 self.go(Page::Ask, window, cx);
+                self.answers.by_loudpaper();
                 self.ask(&typed, window, cx);
             }
         }
@@ -1655,12 +1674,25 @@ impl MeetingsWindow {
         cx.stop_propagation();
     }
 
+    /// Puts the cursor in the question.
+    fn focus_question(&self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.question.read(cx).focus_handle(cx), cx);
+    }
+
     /// The keys the question field leaves to the window.
     fn question_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if !is_plain(&self.question, event, cx) {
             return;
         }
+        if self.mic_key(&event.keystroke.key, cx) {
+            return cx.stop_propagation();
+        }
         match event.keystroke.key.as_str() {
+            // the list of who answers first, not what's typed
+            "escape" if self.menu.is_some() => {
+                self.menu = None;
+                cx.notify();
+            }
             "enter" => self.ask_typed(window, cx),
             "escape" if !self.question.read(cx).text().is_empty() => {
                 self.question.update(cx, |field, cx| field.clear(window, cx));
@@ -1671,6 +1703,9 @@ impl MeetingsWindow {
     }
 
     fn adding_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.mic_key(&event.keystroke.key, cx) {
+            return cx.stop_propagation();
+        }
         if !is_plain(&self.new_to_do, event, cx) {
             return;
         }
@@ -1726,6 +1761,9 @@ impl MeetingsWindow {
         if composing || held.control || held.alt || held.platform {
             return;
         }
+        if self.mic_key(&keys.key, cx) {
+            return cx.stop_propagation();
+        }
         match keys.key.as_str() {
             "enter" if self.dialog.is_some() => self.confirm(window, cx),
             "escape" => self.close_top(window, cx),
@@ -1735,7 +1773,7 @@ impl MeetingsWindow {
     }
 
     /// The text fields, and whether each is on the window now.
-    fn fields(&self) -> [(&Entity<TextField>, bool); 8] {
+    fn fields(&self) -> [(&Entity<TextField>, bool); 9] {
         let named = matches!(self.dialog, Some(Dialog::NewFolder(_) | Dialog::RenameFolder(_)));
         let shown = self.shown().map(|meeting| &meeting.path);
         [
@@ -1745,7 +1783,8 @@ impl MeetingsWindow {
             (&self.title, shown.is_some() && self.renaming.as_ref() == shown),
             (&self.speaker, self.naming.is_some() && self.tab() == Tab::Said),
             (&self.folder_name, named),
-            (&self.new_to_do, self.page == Page::Home && !self.meetings.is_empty()),
+            (&self.new_to_do, self.page == Page::ActionItems || self.page == Page::Home && !self.meetings.is_empty()),
+            (&self.message, self.page == Page::ActionItems && self.has_message()),
             (&self.pad, self.is_live() || (shown.is_some() && self.tab() == Tab::Mine)),
         ]
     }
@@ -1762,13 +1801,13 @@ impl MeetingsWindow {
     fn can_ask(&self) -> bool {
         match &self.page {
             Page::Home => !self.meetings.is_empty(),
-            Page::Ask => true,
+            Page::Ask => self.can_go_on_chatting(),
             Page::Folder(name) => self.meetings.iter().any(|m| folders::holds(name, m.folder.as_deref())),
             Page::Meeting(path) => {
                 !meeting::recording(path)
                     && self.meeting_in(path).is_some_and(|m| !m.notes.turns.is_empty() || !m.notes.before.is_empty())
             }
-            Page::Dictation | Page::Trash | Page::AiApps | Page::Settings => false,
+            Page::ActionItems | Page::Dictation | Page::Trash | Page::AiApps | Page::Settings => false,
         }
     }
 

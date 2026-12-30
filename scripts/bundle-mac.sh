@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # Builds Loudpaper.app for this Mac and puts it in Applications, in place of the one there, to run and test here. Not for
 # giving to others: it reads the speech models from this repo's models/ folder, and an Apple Development signature has
 # its owner's email address in it.
@@ -33,7 +36,7 @@ cp target/debug/loudpaper "$app/Contents/MacOS/"
 cp target/debug/loudpaper-mcp "$app/Contents/MacOS/"
 # the licence, and everyone else's whose work ships inside it
 mkdir -p "$app/Contents/Resources"
-cp LICENSE THIRD_PARTY_NOTICES.md licenses/yogurt-MIT.txt licenses/hex-MIT.txt licenses/hanken-grotesk-OFL.txt licenses/besley-OFL.txt licenses/logos.md licenses/THIRD-PARTY-CRATES.md crates/app/icon/Loudpaper.icns "$app/Contents/Resources/"
+cp LICENSE NOTICE THIRD_PARTY_NOTICES.md licenses/yogurt-MIT.txt licenses/hex-MIT.txt licenses/hanken-grotesk-OFL.txt licenses/besley-OFL.txt licenses/logos.md licenses/THIRD-PARTY-CRATES.md crates/app/icon/Loudpaper.icns "$app/Contents/Resources/"
 cat > "$app/Contents/Info.plist" <<'P'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -45,7 +48,7 @@ cat > "$app/Contents/Info.plist" <<'P'
   <key>CFBundleIconFile</key><string>Loudpaper</string>
   <key>CFBundleName</key><string>Loudpaper</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.1</string>
+  <key>CFBundleShortVersionString</key><string>0.1.2</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>LSUIElement</key><true/>

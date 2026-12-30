@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-FileCopyrightText: 2026 Frigade
+// SPDX-License-Identifier: AGPL-3.0-only AND MIT
+
 // Ported from Yogurt, app/src/main/library/retrieve.ts. Copyright (c) 2026 Frigade, MIT (licenses/yogurt-MIT.txt).
 // Its tests follow app/test/libraryRetrieve.test.ts.
 
@@ -332,6 +336,7 @@ mod tests {
             summary: None,
             one_side: false,
             invited: Vec::new(),
+            call: Default::default(),
         }
     }
     fn library() -> Vec<Meeting> {

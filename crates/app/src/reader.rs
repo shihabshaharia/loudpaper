@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Speech to text in a helper: this same program, started with `--reader`.
 //!
 //! The speech model takes over half a gigabyte, and unloading it inside the app gives little of that back. Ending a process

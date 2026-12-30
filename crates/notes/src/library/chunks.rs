@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-FileCopyrightText: 2026 Frigade
+// SPDX-License-Identifier: AGPL-3.0-only AND MIT
+
 // Ported from Yogurt, app/src/main/library/chunks.ts. Copyright (c) 2026 Frigade, MIT (licenses/yogurt-MIT.txt).
 // Its tests are ported from app/test/libraryChunks.test.ts.
 

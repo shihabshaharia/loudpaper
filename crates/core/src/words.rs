@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-FileCopyrightText: 2026 Frigade
+// SPDX-License-Identifier: AGPL-3.0-only AND MIT
+
 // Ported from Yogurt, app/src/main/dictation/words.ts. Copyright (c) 2026 Frigade, MIT (licenses/yogurt-MIT.txt).
 // Changed: Rust, matching written out by hand instead of with regular expressions, a "sounds like" list for each word.
 

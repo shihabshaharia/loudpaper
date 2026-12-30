@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Whether a newer Loudpaper is out. Once a day it asks for the list of releases on GitHub, unless that's turned off in
 //! Settings; nothing about the person or their Mac is put in the request. Only a version number is taken from the
 //! answer. The new one is then fetched too, unless they'd rather say when, and [`place`] puts it in place the next time

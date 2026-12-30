@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Cleans each line of stdin as a dictation in the language given (en, bn or hi), to measure the cleanup on a test
 //! set's output.
 //!

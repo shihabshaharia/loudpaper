@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The Settings pages, in the main window. Each choice is saved as it's made; the app picks it up from there, and what
 //! the menu or the pill changes shows here.
 
@@ -11,7 +14,9 @@ use crate::{
     meetings_window::{self, Wish, field::TextField, wish},
     mic::{self, Microphone},
     onboarding::{self, MICROPHONE_SETTINGS, open_settings},
-    settings, system_audio, text_box, updates, word_list,
+    settings,
+    shortcut::recording::{Asking, Look},
+    system_audio, text_box, updates, word_list,
 };
 use gpui::{
     Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, ListAlignment, ListState, ScrollHandle,
@@ -66,6 +71,8 @@ enum Choosing {
     Languages,
     /// The key held to talk.
     TalkKey,
+    /// Who tidies a dictation.
+    Tidy,
     Letters(Language, App),
     /// An app to give its own letters, of those open now.
     NewApp(Vec<String>),
@@ -100,10 +107,14 @@ pub struct Preferences {
     news: updates::News,
     words: Vec<Word>,
     choosing: Option<Choosing>,
+    /// They're pressing a key of their own to talk with.
+    asking: Option<Asking>,
     wake_word: Entity<TextField>,
     new_word: Entity<TextField>,
     /// Giving their own Gemini key.
     adding: Adding,
+    /// Their own Claude or Codex, being tried for the summaries.
+    trying: Option<crate::own_ai::Trying>,
     /// Why something asked for didn't happen.
     problem: Option<String>,
     focus: FocusHandle,
@@ -148,9 +159,11 @@ impl Preferences {
             news: updates::news(),
             words: Vec::new(),
             choosing: None,
+            asking: None,
             wake_word,
             new_word,
             adding: Adding::No,
+            trying: None,
             problem: None,
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
@@ -196,6 +209,11 @@ impl Preferences {
 
     /// Called often while it's shown: what was changed elsewhere shows here.
     pub fn look(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match Asking::look(&mut self.asking, window.is_window_active() && self.page == Page::Dictation) {
+            Look::Same => {}
+            Look::Changed => cx.notify(),
+            Look::Chosen(key) => self.change(cx, |s| s.talk_key = key),
+        }
         if self.news != updates::news() {
             self.news = updates::news();
             cx.notify();

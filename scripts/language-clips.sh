@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # Makes stand-in recordings for the languages example in the Mac's voices: N.wav for line N of the reading list.
 #     scripts/language-clips.sh OUT_FOLDER [scripts/bangla-test.txt]
 # Lines with Devanagari are read by Lekha (Hindi), lines with Bangla by Piya (Bangla), the rest by Rishi (Indian English).

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The person's calendar, for what's coming up on Home: read, never changed. It's the Mac's own, so a Google or Outlook
 //! calendar is there once its account is added in System Settings. Nothing read is kept, logged or sent anywhere, but for
 //! the link of a call they join: a Google Meet one tells Google which of their accounts to open it with.

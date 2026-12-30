@@ -1,6 +1,10 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Holding one key to talk, when that key is also half of other shortcuts (Fn on a Mac). Space with it keeps listening
 //! after the key comes up (hands-free), until it's pressed again.
 
+pub use crate::talk_key::TalkKey;
 use crate::{Millis, session::HOLD_MS};
 
 /// Down alone this long before anything starts, so a quick Fn+Delete never opens the microphone.
@@ -8,61 +12,14 @@ const ALONE_MS: Millis = 100;
 /// Another key this soon means a shortcut, not talking. Later, a brushed key doesn't throw the words away.
 const SHORTCUT_MS: Millis = 1_000;
 
-/// Which key is held to talk. Fn by default; the right-hand ⌥ and ⌘ for anyone whose other apps also use Fn, or who
-/// uses 🌐 for macOS's own things. The left-hand ones stay as they were, for shortcuts.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum TalkKey {
-    #[default]
-    Fn,
-    RightOption,
-    RightCommand,
-}
-
-impl TalkKey {
-    pub const ALL: [TalkKey; 3] = [TalkKey::Fn, TalkKey::RightOption, TalkKey::RightCommand];
-
-    /// As it's shown: "Fn", "Right ⌥", "Right ⌘".
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Fn => "Fn",
-            Self::RightOption => "Right ⌥",
-            Self::RightCommand => "Right ⌘",
-        }
-    }
-
-    /// With Space, which keeps listening after it comes up.
-    pub fn hands_free(self) -> &'static str {
-        match self {
-            Self::Fn => "Fn+Space",
-            Self::RightOption => "Right ⌥+Space",
-            Self::RightCommand => "Right ⌘+Space",
-        }
-    }
-
-    /// As it's written in the settings file.
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Fn => "fn",
-            Self::RightOption => "right option",
-            Self::RightCommand => "right command",
-        }
-    }
-
-    pub fn from_word(word: &str) -> Option<TalkKey> {
-        Self::ALL.into_iter().find(|key| key.word() == word.trim())
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hold {
     Start,
     Finish,
     /// It was a tap, or part of a shortcut: throw the sound away.
     Cancel,
-    /// Hands-free ended by pressing the key again: finish however short it was.
+    /// Hands-free ended by pressing the key again, or Return: finish however short it was.
     Stop,
-    /// Hands-free ended with Return: finish, type it, and send it.
-    Send,
     /// Escape, which twice throws a dictation away.
     Escape,
 }
@@ -109,9 +66,10 @@ impl HoldKey {
     pub fn hear(&mut self, key: Key, modifier: bool, at: Millis) -> Option<Hold> {
         self.modifier = modifier;
         if key == Key::Return {
-            // also when hands-free began without the key, by the wake word
+            // it's only typed, to be looked over: sending it is another Return. Also when hands-free began without the
+            // key, by the wake word
             self.state = if self.down { State::Ignored } else { State::Up };
-            return Some(Hold::Send);
+            return Some(Hold::Stop);
         }
         if let Key::Talk(down) = key {
             self.down = down;
@@ -306,12 +264,12 @@ mod tests {
     }
 
     #[test]
-    fn return_ends_hands_free_and_sends() {
+    fn return_ends_hands_free() {
         let mut key = HoldKey::default();
         assert_eq!(key.hear(Key::Talk(true), false, 0), None);
         assert_eq!(key.hear(Key::Space, false, 50), Some(Hold::Start));
         assert_eq!(key.hear(Key::Talk(false), false, 200), None);
-        assert_eq!(key.hear(Key::Return, false, 5_000), Some(Hold::Send));
+        assert_eq!(key.hear(Key::Return, false, 5_000), Some(Hold::Stop));
         assert!(!key.is_hands_free() && key.is_up());
         // the next press starts afresh
         assert_eq!(key.hear(Key::Talk(true), false, 6_000), None);
@@ -320,7 +278,7 @@ mod tests {
         let mut key = HoldKey::default();
         key.hear(Key::Talk(true), false, 0);
         key.hear(Key::Space, false, 50);
-        assert_eq!(key.hear(Key::Return, false, 900), Some(Hold::Send));
+        assert_eq!(key.hear(Key::Return, false, 900), Some(Hold::Stop));
         assert_eq!(key.wait(3_000), None);
         assert_eq!(key.hear(Key::Talk(false), false, 3_100), None);
     }

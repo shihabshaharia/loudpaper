@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-FileCopyrightText: 2026 Frigade
+// SPDX-License-Identifier: AGPL-3.0-only AND MIT
+
 // Ported from Yogurt, app/src/main/chat.ts. Copyright (c) 2026 Frigade, MIT (licenses/yogurt-MIT.txt).
 // Its tests are ported from app/test/chat.test.ts and askAbout.test.ts.
 
@@ -208,10 +212,15 @@ pub fn chat_prompt(context: &str, question: &str, history: &[(String, String)]) 
     format!("{context}\n{}", p.join("\n"))
 }
 
-/// One question about one meeting, answered from it.
-pub fn answer(engine: &mut dyn Engine, meeting: &Meeting, question: &str) -> Result<String, Error> {
+/// One question about one meeting, answered from it; `before` are those asked before it with their answers.
+pub fn answer(
+    engine: &mut dyn Engine,
+    meeting: &Meeting,
+    question: &str,
+    before: &[(String, String)],
+) -> Result<String, Error> {
     let total = engine.context_size().saturating_sub(ANSWER_TOKENS + MARGIN_TOKENS);
-    let room = total.saturating_sub(engine.count(&chat_prompt("", question, &[])));
+    let room = total.saturating_sub(engine.count(&chat_prompt("", question, before)));
     // counted by the model's own tokenizer: the whole first, then each turn only when it doesn't fit
     let whole = chat_context(meeting, usize::MAX, &[], &guess);
     let context = if engine.count(&whole) <= room {
@@ -229,7 +238,7 @@ pub fn answer(engine: &mut dyn Engine, meeting: &Meeting, question: &str) -> Res
         let count = |s: &str| known.get(s).copied().unwrap_or_else(|| guess(s));
         chat_context(meeting, room, &line_hits(meeting, question), &count)
     };
-    engine.chat(&[Message::user(chat_prompt(&context, question, &[]))], ANSWER_TOKENS)
+    engine.chat(&[Message::user(chat_prompt(&context, question, before))], ANSWER_TOKENS)
 }
 
 #[cfg(test)]
@@ -248,6 +257,7 @@ mod tests {
             summary: None,
             one_side: false,
             invited: Vec::new(),
+            call: Default::default(),
         }
     }
     /// you and Speaker 2 take turns; line 7 is the only one about pricing

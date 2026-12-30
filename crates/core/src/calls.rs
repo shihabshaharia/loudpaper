@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Whether a call is on, from which apps are using the microphone and playing sound: when to offer to take notes, and
 //! when the call is over.
 
@@ -30,7 +33,7 @@ impl CallApp {
         .map(|(_, app)| app)
     }
 
-    fn is_browser(self) -> bool {
+    pub fn is_browser(self) -> bool {
         matches!(self, Self::Chrome | Self::Arc | Self::Safari)
     }
 

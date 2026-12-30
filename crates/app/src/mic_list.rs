@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The list of microphones to choose from, which opens from the pill and from the meeting bar.
 
 use crate::{

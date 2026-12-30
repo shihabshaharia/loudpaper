@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Meeting notes read back from their Markdown files, and the folder of them listed.
 //!
 //! The files are written by `Transcript::to_markdown`: a `# Title`, then turns like `**You** · 0:03` followed by what
@@ -15,6 +18,7 @@ use voice_core::{
     Millis,
     transcript::{clock, length_line},
 };
+use voice_notes::meeting::InCall;
 /// The heading of what the person wrote themselves, one list item a line.
 pub use voice_notes::meeting::TYPED as MINE;
 
@@ -39,6 +43,8 @@ pub struct Notes {
     pub unfinished: bool,
     /// The others invited to it, as the calendar had them.
     pub invited: Vec<String>,
+    /// When the call with others in it began and ended, where that was plainly seen and there was talk outside it.
+    pub call: InCall,
     /// Lines before the first turn, other than the heading.
     pub before: Vec<String>,
     pub turns: Vec<Turn>,
@@ -168,6 +174,10 @@ pub fn parse(text: &str) -> Notes {
             notes.invited = people;
             continue;
         }
+        if let (At::Top, Some(call)) = (&at, voice_notes::meeting::read_call(line)) {
+            notes.call = call;
+            continue;
+        }
         if !matches!(at, At::Section)
             && let Some((speaker, time)) = turn_heading(line)
         {
@@ -219,6 +229,16 @@ fn read_invited(line: &str) -> Option<Vec<String>> {
 pub fn with_invited(text: &str, people: &[String]) -> String {
     match text.split_once(" long -->\n") {
         Some((top, rest)) if !people.is_empty() => format!("{top} long -->\n{}{rest}", invited_line(people)),
+        _ => text.to_string(),
+    }
+}
+
+/// Notes with when the call was under their length, if any of it is known.
+pub fn with_call(text: &str, call: InCall) -> String {
+    match text.split_once(" long -->\n") {
+        Some((top, rest)) if call != InCall::default() => {
+            format!("{top} long -->\n{}\n{rest}", voice_notes::meeting::call_line(call))
+        }
         _ => text.to_string(),
     }
 }
@@ -346,6 +366,11 @@ impl When {
         (valid && hour < 24 && minute < 60).then_some(Self { year, month, day, hour, minute })
     }
 
+    /// As in the name the app gives a meeting: `2026-12-12 05.23`.
+    pub fn file_minute(self) -> String {
+        format!("{:04}-{:02}-{:02} {:02}.{:02}", self.year, self.month, self.day, self.hour, self.minute)
+    }
+
     /// Minutes since 1970, for sorting next to file times.
     pub fn minutes(self) -> i64 {
         // days from the civil date, after Howard Hinnant's algorithm
@@ -453,6 +478,11 @@ impl Meeting {
     /// What its summary says, a line each, without headings.
     pub fn summed(&self) -> impl Iterator<Item = String> + '_ {
         summary_lines(&self.summed).filter(|line| line.kind != Kind::Heading).map(|line| line.text)
+    }
+
+    /// Its summary as it was last read, empty with none.
+    pub fn summary_read(&self) -> &str {
+        &self.summed
     }
 
     /// Who said they'd do what after it, as its summary has it.
@@ -708,6 +738,17 @@ fn gather(dir: &Path, folder: Option<String>, before: &mut HashMap<PathBuf, Meet
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn when_the_call_was_stays_with_the_notes_and_out_of_them() {
+        let call = InCall { from: Some(62_000), ..Default::default() };
+        let nobody = InCall { nobody_came: true, ..Default::default() };
+        assert_eq!(parse(&with_call("# Sync\n\n<!-- 1:00 long -->\n", nobody)).call, nobody);
+        let text = with_call(&with_length("# Sync\n\n**You** · 0:00\nHi.\n", 60_000), call);
+        assert_eq!((parse(&text).call, parse(&text).before.len(), parse(&text).turns.len()), (call, 0, 1));
+        assert_eq!(voice_notes::Meeting::parse(Path::new("x.md"), &text, "x").call, call, "the summary reads it too");
+        assert_eq!(with_call("# Sync\n\n<!-- 1:00 long -->\n", InCall::default()), "# Sync\n\n<!-- 1:00 long -->\n");
+    }
 
     #[test]
     fn who_was_invited_stays_with_the_notes_and_out_of_them() {

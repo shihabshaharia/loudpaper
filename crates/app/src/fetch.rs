@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The models, fetched from where their makers publish them the first time they're wanted: English at setup, each
 //! other language when it's chosen, and the summary model if summaries are. Nothing is sent but the requests for the
 //! files; no account or token is used.
@@ -108,11 +111,11 @@ pub fn can_read(languages: &[Language]) -> bool {
 /// Every pack, in the order they're fetched.
 pub const ALL: [Pack; 5] = [Pack::English, Pack::Bangla, Pack::Hindi, Pack::Hinglish, Pack::Summaries];
 
-/// The packs these settings want: their languages', and the summary model if they said yes to it and not to Gemini, or
-/// want dictations tidied.
+/// The packs these settings want: their languages', and the summary model if they said yes to it and nobody else writes them, or
+/// want dictations tidied on this Mac.
 pub fn wanted(settings: &Settings) -> Vec<Pack> {
     let mut packs = Pack::for_languages(settings.languages());
-    if settings.summaries == Some(true) && !settings.by_gemini || settings.tidy {
+    if settings.needs_model() {
         packs.push(Pack::Summaries);
     }
     packs
@@ -854,6 +857,7 @@ fn varint(out: &mut Vec<u8>, mut n: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use voice_core::settings::Tidy;
 
     #[test]
     fn the_facts_added_to_an_indic_model_are_the_ones_it_was_tested_with() {
@@ -876,7 +880,12 @@ mod tests {
         assert!(wanted(&settings).contains(&Pack::Summaries));
         settings.by_gemini = true;
         assert!(!wanted(&settings).contains(&Pack::Summaries), "Gemini writes them");
-        settings.tidy = true;
+        settings.by_gemini = false;
+        settings.summaries_by = Some(voice_core::settings::OwnAi::Claude);
+        assert!(!wanted(&settings).contains(&Pack::Summaries), "their Claude does");
+        settings.tidy = Tidy::Gemini;
+        assert!(!wanted(&settings).contains(&Pack::Summaries), "nor for tidying by Gemini");
+        settings.tidy = Tidy::Mac;
         assert!(wanted(&settings).contains(&Pack::Summaries), "dictations are tidied on this Mac");
     }
 

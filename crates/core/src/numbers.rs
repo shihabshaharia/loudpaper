@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Amounts said in Bangla or Hindi, written in digits: "দুই হাজার পাঁচশো টাকা" is "২৫০০ টাকা", and "दो हज़ार पाँच सौ
 //! रुपये" is "2500 रुपये" ("2500 rupye" in English letters). Bangla gets its own digits; Hindi the ones most Hindi is
 //! written with today, which English letters keep too.

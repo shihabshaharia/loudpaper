@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Wake word, silence filter and speech to text through sherpa-onnx. Nothing here talks to the network.
 //!
 //! All audio is 16 kHz mono, samples from -1 to 1.

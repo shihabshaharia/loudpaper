@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # Downloads the speech models into models/ (about 500 MB to download, more once unpacked).
 # Pass "small" to fetch only the silence filter and wake-word model (about 18 MB), or "compare" to also fetch the
 # multilingual model that the compare example tests against (about 490 MB more).

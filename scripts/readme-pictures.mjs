@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Films the landing page's demos for the README, one frame at a time, so nothing stutters.
 //   node scripts/readme-pictures.mjs OUT still NAME [MS]       one picture, MS into the demo
 //   node scripts/readme-pictures.mjs OUT film NAME PART PARTS  its frames; run the parts side by side

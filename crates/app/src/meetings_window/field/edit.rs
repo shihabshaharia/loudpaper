@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! A field's text, caret and selection, and what each key does to them: no screen, so it can be tested.
 //!
 //! Offsets are UTF-8 bytes into the text, always on a character boundary. The caret only stops between whole

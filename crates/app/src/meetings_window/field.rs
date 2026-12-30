@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! A text field, of one line or several: a caret, selecting with the keys and the mouse, the clipboard, and the Mac's input methods,
 //! so dead keys and keyboards like Bangla's work. Built the way GPUI's own `examples/input.rs` is.
 //!

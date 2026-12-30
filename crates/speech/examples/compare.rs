@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Reads the same recordings with each English model and counts the mistakes.
 //!
 //!     cargo run -p voice-speech --example compare -- FOLDER_OF_WAVS scripts/voice-test.txt

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # /// script
 # requires-python = ">=3.11"
 # dependencies = ["numpy<3", "soundfile==0.13.1", "pyarrow==21.0.0"]

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The floating status pill at the bottom of the screen, and what opens above it: which microphone it hears, the list
 //! to choose another, the latest dictations, and what went wrong.
 

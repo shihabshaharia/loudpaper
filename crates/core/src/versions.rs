@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Which version of the app is newest, from the feed of releases GitHub keeps for a repository.
 
 use std::fmt;

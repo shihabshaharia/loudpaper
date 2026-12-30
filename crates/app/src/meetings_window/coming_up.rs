@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! What's next in the person's calendar, at the top of Home: the offer to connect it, then the coming week's meetings.
 
 use super::{
@@ -68,6 +71,12 @@ impl ComingUp {
         self.events.iter().flatten().any(|event| event.title.trim().to_lowercase() == name)
     }
 
+    /// The coming week's, soonest first, and the minute it is; None while the calendar isn't read here.
+    pub fn next(&self) -> Option<(Vec<Event>, i64)> {
+        let events = self.events.as_ref().filter(|_| self.wanted && self.permission == Permission::Allowed)?;
+        Some((calendar::coming_up(events.clone(), self.now, usize::MAX), self.now))
+    }
+
     /// Whether the next frame looks different.
     pub fn moves(&self) -> bool {
         self.folds.iter().any(|(_, fold)| fold.moves())
@@ -99,10 +108,10 @@ impl ComingUp {
 }
 
 impl MeetingsWindow {
-    /// Called often: looks at the clock, at what's allowed, and at the calendar itself when that's due. Only while Home
-    /// is shown.
+    /// Called often: looks at the clock, at what's allowed, and at the calendar itself when that's due. Only while a
+    /// page that says what's next is shown.
     pub(super) fn look_at_calendar(&mut self, cx: &mut Context<Self>) {
-        if self.page != Page::Home {
+        if !matches!(self.page, Page::Home | Page::ActionItems) {
             return;
         }
         let coming = &mut self.coming_up;
@@ -212,7 +221,7 @@ impl MeetingsWindow {
             this.coming_up.asked = true;
             calendar::ask();
         }));
-        let stays = match crate::gemini::chosen() {
+        let stays = match crate::local_notes::goes_to().is_some() {
             true => "Loudpaper only reads your calendar, and never changes it",
             false => "Loudpaper only reads your calendar. It stays on this Mac",
         };
@@ -263,7 +272,7 @@ impl MeetingsWindow {
     /// click opens that one.
     fn last_time(&self, event: &Event, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         let last = folders::last_like(&self.meetings, &event.title, &event.people)?;
-        let theirs = last.next_steps().into_iter().find(|(who, _)| !super::to_do::is_you(who));
+        let theirs = last.next_steps().into_iter().find(|(who, _)| !voice_notes::to_do::is_you(who));
         let left = theirs.map(|(who, what)| format!("{who}: {what}")).or_else(|| last.gist())?;
         let path = last.path.clone();
         let line = still(div().id("last-time"))

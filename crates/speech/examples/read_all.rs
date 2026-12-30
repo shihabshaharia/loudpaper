@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Reads each recording with every language's model, to see what was said.
 //!
 //!     cargo run --release -p voice-speech --example read_all -- FILE.wav...

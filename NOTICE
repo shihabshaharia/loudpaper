@@ -1,0 +1,25 @@
+Loudpaper
+Copyright (c) 2026 Shihab Shaharia
+https://github.com/shihabshaharia/loudpaper
+
+Loudpaper is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public
+License, version 3, as published by the Free Software Foundation. It comes with no warranty. The full text is in the
+file LICENSE.
+
+Parts of Loudpaper come from other projects and stay under their own copyright and terms. THIRD_PARTY_NOTICES.md says
+which, and this notice claims nothing of theirs.
+
+Additional terms, under section 7 of the GNU Affero General Public License, for the parts written for Loudpaper:
+
+1. Credit is kept (section 7(b)). Copies and works based on Loudpaper must keep this notice, and those with a user
+   interface must show this line where they show their own legal notices, such as an "About" page:
+
+   Based on Loudpaper, copyright (c) 2026 Shihab Shaharia
+
+2. No false origin (section 7(c)). A changed version must be marked as changed, and may not be presented as the original
+   or as made by Loudpaper's author.
+
+3. The name isn't licensed (section 7(e)). The licence gives no right to use the name "Loudpaper" or its logo, the face,
+   as the name or logo of another product. Saying that something is based on Loudpaper, or works with it, is fine.
+
+These terms apply to versions that come with this file.

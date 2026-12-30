@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Decides what a finished piece of speech means: text to type, a command to run, or nothing.
 
 use crate::lang::{Language, match_key};

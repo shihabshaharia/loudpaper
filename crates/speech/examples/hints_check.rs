@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Whether a list of hints changes what's heard in recordings that don't need them, and how much slower it reads.
 //!
 //!     cargo run --release -p voice-speech --example hints_check -- HINTS.txt FILE.wav [FILE.wav ...]

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! A dictation started by the wake word has no key to let go of: it ends when the speaker stops talking.
 
 use voice_core::Millis;

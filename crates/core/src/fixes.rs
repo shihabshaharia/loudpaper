@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Learns from the person's own corrections: they dictate, change a word where it landed, and the app knows it from then
 //! on.
 //!

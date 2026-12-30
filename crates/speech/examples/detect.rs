@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! How often Whisper names the language of each recording, as the app's spotter does.
 //!
 //!     cargo run --release -p voice-speech --example detect -- recordings [tiny|base|small...]

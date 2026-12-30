@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # Downloads the models the languages example compares for Bangla and Hindi, each into its own folder in models/
 # (about 3 GB to download, more once unpacked). Pass a model's short name (indic, indic-bn, indic-hi, omni, omni-full, qwen,
 # rumble, vosk, turbo, tiny, voxlingua, hinglish) to fetch just that one. omni-full, the unquantised Omnilingual model (1.3 GB), is only fetched when named.

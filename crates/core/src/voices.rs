@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Telling the voices on one side of a meeting apart, as it goes: each sentence's voiceprint joins the voice it's
 //! most like, if it's alike enough, or starts a new one.
 //!

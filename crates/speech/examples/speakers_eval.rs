@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! How well voices are told apart, for picking how alike one person's sentences must be. Clips are named
 //! VOICE-N.wav; groups of 2, 3 and 4 voices take turns, as in a call, and each guess is scored.
 //!

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Each line of stdin with English words the Hindi and Bangla models spelled in their own letters back in English, and
 //! the rest of its Hindi and Bangla in English letters.
 //!

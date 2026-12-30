@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Reading a dictation while it's still being said. Once enough has been said, what came before a quiet spot is cut off
 //! and read; when the dictation ends only the last piece is left, so the wait no longer grows with its length.
 

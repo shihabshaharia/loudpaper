@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # Downloads the model that writes meeting summaries and answers questions into models/ (about 3.4 GB).
 # Google's Gemma 4 E2B, instruction-tuned, quantized to 4 bits by Google; Apache-2.0, no login needed.
 # The file, address and checksum are the ones in Yogurt's model catalogue (catalog/catalog.json, "gemma-4-e2b").

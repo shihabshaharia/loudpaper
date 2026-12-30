@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # Builds the Loudpaper that other people download: dist/Loudpaper-VERSION.dmg. It never touches the copy in Applications.
 #
 # Unlike scripts/bundle-mac.sh: optimised, without the testing items, with nothing in it that names this Mac or its
@@ -15,6 +18,10 @@ root="$PWD"
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 free=$(df -g . | tail -1 | awk '{print $4}')
 if [ "$free" -lt 2 ]; then echo "only $free GB free: a release build needs about 2" >&2; exit 1; fi
+
+# what's new is written, and is in the README, the release notes and on the website
+python3 scripts/whats-new.py --check >&2
+python3 scripts/credits.py --check >&2
 
 # looked for before anything is built
 key="${LOUDPAPER_KEY:-$HOME/Loudpaper signing key}"
@@ -47,7 +54,7 @@ for program in loudpaper loudpaper-mcp; do
   cp "target/release/$program" "$app/Contents/MacOS/"
   strip -x "$app/Contents/MacOS/$program" 2>/dev/null
 done
-cp LICENSE THIRD_PARTY_NOTICES.md licenses/*.txt licenses/*.md crates/app/icon/Loudpaper.icns "$app/Contents/Resources/"
+cp LICENSE NOTICE THIRD_PARTY_NOTICES.md licenses/*.txt licenses/*.md crates/app/icon/Loudpaper.icns "$app/Contents/Resources/"
 # the same Info.plist as the copy for this Mac, but for who it is and its version
 awk "/^<\?xml/ {on=1} /^P\$/ {on=0} on" scripts/bundle-mac.sh > "$app/Contents/Info.plist"
 plutil -replace CFBundleIdentifier -string "${LOUDPAPER_ID:-app.loudpaper.mac}" "$app/Contents/Info.plist"

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Listening for the wake word, when it's turned on: the microphone stays open, the silence filter cuts what's said
 //! into sentences, and the speech helper reads each one. Only a sentence that starts with the wake word, or one of
 //! the few commands that need none, does anything.

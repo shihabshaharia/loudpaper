@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The box at the top right that asks one thing about a call: whether to take notes, whether it ended, or, just before
 //! a meeting in the calendar, whether to join it and take notes. A ring around Loudpaper's sign empties as its time runs out. It takes clicks, and never the cursor
 //! from the call. It keeps clear of other apps' messages in the same corner, below them.
@@ -54,6 +57,8 @@ enum Kind {
     Quitting,
     /// The same, while the last ones are finished.
     Finishing,
+    /// A summary is ready, with something for them to do.
+    ToDos,
 }
 
 pub struct Card {
@@ -154,6 +159,12 @@ impl Card {
     /// The app closed while it was taking notes of this one: go on with them?
     pub fn go_on(title: SharedString) -> Self {
         Self::new("Resume your notes?".into(), title, Kind::GoOn)
+    }
+
+    /// The summary of the meeting `title` is ready, and has this many things to do.
+    pub fn to_dos(title: &str, many: usize) -> Self {
+        let many = if many == 1 { "1 action item".to_string() } else { format!("{many} action items") };
+        Self::new("Your summary is ready".into(), format!("{many} · {title}").into(), Kind::ToDos)
     }
 
     fn width(&self) -> f32 {
@@ -336,6 +347,10 @@ impl Render for Card {
                 .pr(px(3.))
                 .child(button("no", "Cancel", false).h(px(32.)).on_click(answer(false)))
                 .child(red_button("yes", "Stop and quit").on_click(answer(true))),
+            Kind::ToDos => buttons
+                .gap(px(4.))
+                .child(button("yes", "See them", true).on_click(answer(true)))
+                .child(quiet_button("no", Icon::Close, 28.).on_click(answer(false))),
             Kind::Finishing => {
                 buttons.pr(px(3.)).child(button("yes", "Quit now", false).h(px(32.)).on_click(answer(true)))
             }

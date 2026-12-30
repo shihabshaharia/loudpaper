@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Short sounds for what the person can't always see: a dictation has begun, it's over, a meeting's summary is ready.
 //! Two soft kalimba notes up and down, and three up, made for Loudpaper with earshot, which leaves them free to use.
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The microphone, as 16 kHz mono: the one chosen, or the Mac's default.
 
 use cpal::{
