@@ -12,8 +12,7 @@ pub fn folder() -> Option<PathBuf> {
     let data = if cfg!(target_os = "macos") {
         std::env::home_dir()?.join("Library/Application Support")
     } else {
-        // not the one that follows them from computer to computer: the models are a gigabyte
-        PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
+        crate::store::local_data()?
     };
     Some(data.join("Loudpaper"))
 }

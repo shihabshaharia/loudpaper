@@ -1,7 +1,7 @@
 //! The copy from the Microsoft Store. Windows keeps what it writes apart, opens it at login in a way of its own, and the
 //! Store brings its new versions.
 
-use std::sync::OnceLock;
+use std::{path::PathBuf, sync::OnceLock};
 
 /// Whether this copy came as a package of the Store's.
 pub fn is_from_store() -> bool {
@@ -9,9 +9,38 @@ pub fn is_from_store() -> bool {
     *IS.get_or_init(system::is_packaged)
 }
 
+/// Where a program keeps its files on Windows. The Store's copy has a folder of its own there: Windows leads what this
+/// program writes to it unasked, but not what the ones it starts do, such as the one that downloads. So it's named whole.
+/// Not the one that follows the person from computer to computer: the models are a gigabyte.
+pub fn local_data() -> Option<PathBuf> {
+    let local = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
+    Some(match system::family() {
+        Some(family) => local.join("Packages").join(family).join("LocalCache").join("Local"),
+        None => local,
+    })
+}
+
 #[cfg(windows)]
 mod system {
-    use windows::Win32::{Foundation::APPMODEL_ERROR_NO_PACKAGE, Storage::Packaging::Appx::GetCurrentPackageFullName};
+    use windows::{
+        Win32::{
+            Foundation::{APPMODEL_ERROR_NO_PACKAGE, ERROR_SUCCESS},
+            Storage::Packaging::Appx::{GetCurrentPackageFamilyName, GetCurrentPackageFullName},
+        },
+        core::PWSTR,
+    };
+
+    /// The package's name without its version.
+    pub fn family() -> Option<String> {
+        // longer than one may be
+        let mut name = [0u16; 128];
+        let mut length = name.len() as u32;
+        // SAFETY: it's told how much room there is, and writes no more
+        let done = unsafe { GetCurrentPackageFamilyName(&mut length, Some(PWSTR(name.as_mut_ptr()))) };
+        // the length has the zero at its end in it
+        let name = name.get(..(length as usize).saturating_sub(1)).filter(|_| done == ERROR_SUCCESS)?;
+        Some(String::from_utf16_lossy(name))
+    }
 
     pub fn is_packaged() -> bool {
         let mut length = 0;
@@ -22,6 +51,10 @@ mod system {
 
 #[cfg(not(windows))]
 mod system {
+    pub fn family() -> Option<String> {
+        None
+    }
+
     pub fn is_packaged() -> bool {
         false
     }
@@ -89,6 +122,8 @@ mod tests {
     fn it_opens_at_login_only_when_asked_to() {
         assert!(is_from_store());
         assert!(!at_login::opened());
+        let folder = local_data().unwrap();
+        assert!(folder.ends_with(r"ShihabShaharia.Loudpaper_yaj6z8evdkznm\LocalCache\Local"), "{folder:?}");
         assert_eq!(at_login::state(), State::Off);
         login_item::set(true).unwrap();
         assert_eq!(at_login::state(), State::On);

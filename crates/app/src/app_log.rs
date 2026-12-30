@@ -32,7 +32,7 @@ pub fn keep() {
     let folder = if cfg!(target_os = "macos") {
         std::env::home_dir().map(|home| home.join("Library/Logs"))
     } else {
-        std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+        crate::store::local_data()
     };
     let Some(file) = folder.map(|folder| folder.join("Loudpaper").join("Loudpaper.log")) else { return };
     if start(&file).is_err() {
