@@ -38,6 +38,7 @@ mod reply;
 mod settings;
 mod shortcut;
 mod sounds;
+mod store;
 mod system_audio;
 mod text_box;
 mod tidy;

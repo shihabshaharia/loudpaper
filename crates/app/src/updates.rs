@@ -6,7 +6,7 @@
 #[cfg_attr(not(target_os = "macos"), path = "updates/place_elsewhere.rs")]
 pub mod place;
 
-use crate::{meetings_window::notes::When, settings};
+use crate::{meetings_window::notes::When, settings, store};
 use std::{
     process::Stdio,
     sync::Mutex,
@@ -52,8 +52,11 @@ pub fn news() -> News {
     STATE.lock().map_or(News::Unknown, |state| state.news)
 }
 
-/// Called often: looks when it's time to, if they let it.
+/// Called often: looks when it's time to, if they let it. Never for the Store's copy, which the Store looks after.
 pub fn tend(allowed: bool) {
+    if store::is_from_store() {
+        return;
+    }
     // by the clock on the wall: a Mac asleep most of the day still looks each day
     let due = STATE.lock().is_ok_and(|state| {
         let now = SystemTime::now();

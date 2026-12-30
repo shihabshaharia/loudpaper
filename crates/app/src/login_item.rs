@@ -92,10 +92,18 @@ mod system {
     }
 
     pub fn state() -> State {
+        #[cfg(windows)]
+        if crate::store::is_from_store() {
+            return crate::store::at_login::state();
+        }
         if reg(&["query", RUN, "/v", NAME]) { State::On } else { State::Off }
     }
 
     pub fn set(on: bool) -> Result<(), String> {
+        #[cfg(windows)]
+        if crate::store::is_from_store() {
+            return crate::store::at_login::set(on);
+        }
         let done = if on {
             let program = std::env::current_exe().map_err(|error| error.to_string())?;
             let opens = format!("\"{}\" {QUIETLY}", program.display());
@@ -107,6 +115,10 @@ mod system {
     }
 
     pub fn opened_at_login() -> bool {
+        #[cfg(windows)]
+        if crate::store::is_from_store() {
+            return crate::store::at_login::opened();
+        }
         std::env::args().any(|arg| arg == QUIETLY)
     }
 }

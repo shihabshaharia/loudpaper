@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Windows is told about the copy in the Microsoft Store. The name and the publisher are the ones the Store gave
+     Loudpaper; scripts/store/pack.ps1 puts the version in. -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap desktop rescap">
+  <Identity Name="ShihabShaharia.Loudpaper" Publisher="CN=52F6D59E-06A5-4E0D-BE00-0F9CE68F114F" Version="VERSION" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>Loudpaper</DisplayName>
+    <PublisherDisplayName>Shihab Shaharia</PublisherDisplayName>
+    <Logo>pictures\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+  <Applications>
+    <Application Id="Loudpaper" Executable="loudpaper.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="Loudpaper" Description="Voice typing in Bangla, Hindi and English, on your own computer" BackgroundColor="transparent" Square150x150Logo="pictures\Square150x150Logo.png" Square44x44Logo="pictures\Square44x44Logo.png" />
+      <Extensions>
+        <!-- off until they say so in setup or Settings: crates/app/src/store.rs -->
+        <desktop:Extension Category="windows.startupTask" Executable="loudpaper.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="LoudpaperAtLogin" Enabled="false" DisplayName="Loudpaper" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <!-- it types into the program the person is in, and hears the talk key there -->
+    <rescap:Capability Name="runFullTrust" />
+    <DeviceCapability Name="microphone" />
+  </Capabilities>
+</Package>

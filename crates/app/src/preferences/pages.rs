@@ -17,6 +17,7 @@ use crate::{
     onboarding::{KEYBOARD_SETTINGS, language_name as name, open_settings},
     quitting, settings,
     shortcut::recording::Asking,
+    store,
     updates::{self, News},
     word_list,
 };
@@ -387,9 +388,16 @@ impl Preferences {
         first.extend(self.at_login.map(|state| {
             let what = if cfg!(windows) { "Open when Windows starts" } else { "Open when the Mac starts" };
             if state == State::Blocked {
-                let open = button("login-items", "Open System Settings", false);
-                let open = open.on_click(|_, _, _| open_settings(LOGIN_SETTINGS));
-                return row(what, "Turned off in System Settings, under Login Items", open);
+                let (says, there, place) = match cfg!(windows) {
+                    true => {
+                        ("Open Settings", "Turned off in Windows Settings, under Startup", "ms-settings:startupapps")
+                    }
+                    false => {
+                        ("Open System Settings", "Turned off in System Settings, under Login Items", LOGIN_SETTINGS)
+                    }
+                };
+                let open = button("login-items", says, false).on_click(move |_, _, _| open_settings(place));
+                return row(what, there, open);
             }
             let on = state == State::On;
             let change = cx.listener(move |this, _, _, cx| this.open_at_login(!on, cx));
@@ -458,6 +466,40 @@ impl Preferences {
         }));
         let asks = switch("ask-feedback", self.saved.ask_feedback)
             .on_click(cx.listener(|this, _, _, cx| this.change(cx, |s| s.ask_feedback = !s.ask_feedback)));
+        let mut about = vec![
+            row(
+                "Something wrong?",
+                "Opens GitHub. Anyone can read what you write there",
+                button("report", "Report a problem", false).on_click(|_, _, _| open_settings(REPORT)),
+            ),
+            row(
+                "Ask how it went",
+                "A thumbs up or down after some dictations and under summaries. Nothing is sent by itself",
+                asks,
+            ),
+        ];
+        // the Store brings its own
+        if !store::is_from_store() {
+            about.extend([
+                row("New versions", versions, newer),
+                row(
+                    "Look for new versions",
+                    "Once a day, on GitHub, which counts it. Nothing about you is sent",
+                    tells,
+                ),
+                row(
+                    "Update by itself",
+                    "Downloads a new version, and puts it in place the next time Loudpaper restarts",
+                    itself,
+                ),
+            ]);
+        }
+        about.push(row(
+            concat!("Loudpaper ", env!("CARGO_PKG_VERSION")),
+            "Free software, under the GNU AGPL v3. English speech model: Parakeet TDT 0.6B v2 by NVIDIA, CC BY 4.0",
+            button("licences", "Licences", false)
+                .on_click(cx.listener(|this, _, window, cx| this.go(Page::Licences, window, cx))),
+        ));
         vec![
             head("General"),
             group("", first),
@@ -469,38 +511,7 @@ impl Preferences {
                     row("System audio", "So meeting notes include the other side", other_side),
                 ],
             ),
-            group(
-                "About",
-                vec![
-                    row(
-                        "Something wrong?",
-                        "Opens GitHub. Anyone can read what you write there",
-                        button("report", "Report a problem", false).on_click(|_, _, _| open_settings(REPORT)),
-                    ),
-                    row(
-                        "Ask how it went",
-                        "A thumbs up or down after some dictations and under summaries. Nothing is sent by itself",
-                        asks,
-                    ),
-                    row("New versions", versions, newer),
-                    row(
-                        "Look for new versions",
-                        "Once a day, on GitHub, which counts it. Nothing about you is sent",
-                        tells,
-                    ),
-                    row(
-                        "Update by itself",
-                        "Downloads a new version, and puts it in place the next time Loudpaper restarts",
-                        itself,
-                    ),
-                    row(
-                        concat!("Loudpaper ", env!("CARGO_PKG_VERSION")),
-                        "Free software, under the GNU AGPL v3. English speech model: Parakeet TDT 0.6B v2 by NVIDIA, CC BY 4.0",
-                        button("licences", "Licences", false)
-                            .on_click(cx.listener(|this, _, window, cx| this.go(Page::Licences, window, cx))),
-                    ),
-                ],
-            ),
+            group("About", about),
         ]
     }
 

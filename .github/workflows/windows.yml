@@ -62,6 +62,15 @@ jobs:
       # words typed into another program for real, and a password field left alone
       - run: cargo test -p voice-app typing_for_real -- --ignored --test-threads=1 --nocapture
         continue-on-error: true
+      # the same tests, for the job that runs them as the Store's package
+      - run: |
+          $made = cargo test -p voice-app --no-run --message-format=json | ConvertFrom-Json | Where-Object { $_.executable -and $_.profile.test }
+          Copy-Item @($made)[-1].executable tests.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tests
+          path: tests.exe
+          retention-days: 1
       # what it looks like: each window, photographed on GitHub's own machine
       - run: ./scripts/look-windows.ps1
         if: success()
@@ -99,5 +108,46 @@ jobs:
           name: installer
           path: |
             installer
+            looks
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: program
+          path: target/release/loudpaper.exe
+          retention-days: 1
+
+  # the package for the Microsoft Store, unsigned as the Store wants it, and tried here first
+  store:
+    runs-on: windows-latest
+    needs: [app, installer]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: program
+          path: got
+      - uses: actions/download-artifact@v4
+        with:
+          name: tests
+          path: got
+      - run: ./scripts/store/pack.ps1 got/loudpaper.exe
+      - run: ./scripts/store/try.ps1 got/tests.exe
+      # what the Store checks first
+      - run: |
+          $kit = "${env:ProgramFiles(x86)}/Windows Kits/10/App Certification Kit/appcert.exe"
+          if (-not (Test-Path $kit)) { "the certification kit isn't here"; exit 0 }
+          & $kit reset
+          & $kit test -appxpackagepath (Get-Item store/Loudpaper-*.msix).FullName -reportoutputpath "$PWD/looks/certification.xml"
+          ([xml](Get-Content looks/certification.xml)).REPORT.REQUIREMENTS.REQUIREMENT.TEST | ForEach-Object { "$($_.RESULT.InnerText)  $($_.NAME)" }
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 15
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: store
+          path: |
+            store/Loudpaper-*.msix
             looks
           retention-days: 14

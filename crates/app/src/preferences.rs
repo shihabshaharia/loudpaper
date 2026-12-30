@@ -343,7 +343,9 @@ impl Preferences {
     }
 
     fn open_at_login(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.problem = login_item::set(on).err().map(|error| format!("macOS didn’t change it: {error}"));
+        self.problem = login_item::set(on)
+            .err()
+            .map(|error| format!("{} didn’t change it: {error}", if cfg!(windows) { "Windows" } else { "macOS" }));
         self.at_login = login_item::state();
         cx.notify();
     }
