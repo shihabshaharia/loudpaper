@@ -25,7 +25,6 @@ use std::{
 use voice_core::{lang::Language, settings::Settings};
 
 pub const CURL: &str = if cfg!(windows) { r"C:\Windows\System32\curl.exe" } else { "/usr/bin/curl" };
-const SHASUM: &str = if cfg!(windows) { r"C:\Windows\System32\certutil.exe" } else { "/usr/bin/shasum" };
 const TAR: &str = if cfg!(windows) { r"C:\Windows\System32\tar.exe" } else { "/usr/bin/tar" };
 
 /// The models that are fetched together.
@@ -797,19 +796,66 @@ fn download_to(url: &str, to: &Path, progress: impl Fn(u64)) -> Result<(), Strin
 }
 
 fn sha256(file: &Path) -> Result<String, String> {
-    let mut shasum = crate::helper(SHASUM);
-    if cfg!(windows) {
-        shasum.arg("-hashfile").arg(file).arg("SHA256");
-    } else {
-        shasum.args(["-a", "256"]).arg(file);
-    }
-    let out = shasum.output().map_err(|error| format!("shasum didn't start: {error}"))?;
-    let text = String::from_utf8_lossy(&out.stdout);
-    // certutil says what it's of on the line before, in the system's language
-    let sum = if cfg!(windows) { text.lines().nth(1).map(str::trim) } else { text.split_whitespace().next() };
-    sum.filter(|_| out.status.success()).map(str::to_string).ok_or_else(|| {
-        format!("{} couldn't be checked", file.file_name().map_or_else(String::new, |n| n.to_string_lossy().into()))
+    sum::of(file).map_err(|why| {
+        format!(
+            "{} couldn't be checked: {why}",
+            file.file_name().map_or_else(String::new, |n| n.to_string_lossy().into())
+        )
     })
+}
+
+#[cfg(not(windows))]
+mod sum {
+    use std::path::Path;
+
+    pub fn of(file: &Path) -> Result<String, String> {
+        let out = crate::helper("/usr/bin/shasum").args(["-a", "256"]).arg(file).output();
+        let out = out.map_err(|error| format!("shasum didn't start: {error}"))?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        let sum = text.split_whitespace().next().filter(|_| out.status.success());
+        sum.map(str::to_string).ok_or_else(|| String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
+}
+
+/// Worked out in the app itself, by Windows: certutil couldn't from the Store's copy.
+#[cfg(windows)]
+mod sum {
+    use std::{fs::File, io::Read, path::Path};
+    use windows::Win32::Security::Cryptography::{
+        BCRYPT_HASH_HANDLE, BCRYPT_SHA256_ALG_HANDLE, BCryptCreateHash, BCryptDestroyHash, BCryptFinishHash,
+        BCryptHashData,
+    };
+
+    struct Hash(BCRYPT_HASH_HANDLE);
+
+    impl Drop for Hash {
+        fn drop(&mut self) {
+            // SAFETY: made by BCryptCreateHash, and let go of only here
+            let _ = unsafe { BCryptDestroyHash(self.0) };
+        }
+    }
+
+    pub fn of(file: &Path) -> Result<String, String> {
+        let mut file = File::open(file).map_err(|error| error.to_string())?;
+        let mut handle = BCRYPT_HASH_HANDLE::default();
+        // SAFETY: Windows keeps the memory it needs for it, and `handle` outlives the call
+        let made = unsafe { BCryptCreateHash(BCRYPT_SHA256_ALG_HANDLE, &mut handle, None, None, 0) };
+        made.ok().map_err(|error| error.to_string())?;
+        let hash = Hash(handle);
+        let mut some = vec![0; 1 << 20];
+        loop {
+            let read = file.read(&mut some).map_err(|error| error.to_string())?;
+            if read == 0 {
+                break;
+            }
+            // SAFETY: the handle is good until `hash` goes
+            unsafe { BCryptHashData(hash.0, &some[..read], 0) }.ok().map_err(|error| error.to_string())?;
+        }
+        let mut sum = [0; 32];
+        // SAFETY: as above, and a SHA-256 is 32 bytes
+        unsafe { BCryptFinishHash(hash.0, &mut sum, 0) }.ok().map_err(|error| error.to_string())?;
+        Ok(sum.iter().map(|byte| format!("{byte:02x}")).collect())
+    }
 }
 
 /// Moves `from` to `to`, making its folder.
@@ -982,6 +1028,15 @@ mod tests {
             Pack::Hindi.size() + Pack::Hinglish.size(),
             "with English too, the model for both at once comes as well"
         );
+    }
+
+    #[test]
+    fn a_files_sum_is_the_one_everyone_else_gets() {
+        let file = std::env::temp_dir().join(format!("loudpaper-sum-{}", std::process::id()));
+        fs::write(&file, "abc").unwrap();
+        assert_eq!(sha256(&file).unwrap(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        fs::remove_file(&file).unwrap();
+        assert!(sha256(&file).unwrap_err().contains("couldn't be checked: "));
     }
 
     #[test]
