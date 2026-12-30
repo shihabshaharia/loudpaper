@@ -1,5 +1,6 @@
 //! The bars of a dictation become the face, the app's sign: the voice goes quiet, two bars stay standing and are the
 //! eyes, the others sink and run together into the smile. scripts/voice-to-face.py draws the same for the web page.
+//! After that it's alive, as on the web page: its mouth is a wave while it hears somebody, a smile when they stop.
 
 use crate::look::{DARK, VOICE, rgb};
 use crate::motion::{self, mix};
@@ -158,6 +159,52 @@ fn scene(t: f32) -> Scene {
     }
 }
 
+/// How the face is at a moment, once it's there.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Alive {
+    /// How much of the smile is a wave: 0 when nobody talks, 1 while it hears them.
+    pub hears: f32,
+    /// How loud they are, 0 to 1.
+    pub loud: f32,
+    /// Seconds, for what sways.
+    pub clock: f32,
+    /// 1 with the eyes shut.
+    pub blink: f32,
+}
+
+/// How far shut the eyes are, that long after it became a face: now and then, for a moment.
+pub fn blinks(t: f32) -> f32 {
+    let t = t.max(0.) % 4.3 - 3.9;
+    if t < 0.11 { soft(t / 0.09) } else { 1. - soft((t - 0.11) / 0.19) }
+}
+
+fn alive(how: Alive) -> Scene {
+    let mut scene = scene(TAKES);
+    let [mouth, eyes @ ..] = &mut scene.strokes[..] else { return scene };
+    let last = (mouth.along.len() - 1) as f32;
+    for (n, (x, y)) in mouth.along.iter_mut().enumerate() {
+        let u = n as f32 / last;
+        let sways = (u * 11. - how.clock * 10.).sin() * 46. + (u * 17. + how.clock * 12.).sin() * 16.;
+        let hum = sways * mix(0.12, 1., how.loud) * (std::f32::consts::PI * (0.1 + 0.8 * u)).sin();
+        *x = mix(*x, 488. * u - 244., how.hears);
+        *y = mix(*y, *y * 0.35 + 106.6 + hum, how.hears);
+    }
+    for eye in eyes {
+        // a little taller on the loud parts
+        let high = 184. * mix(1., 0.92 + 0.14 * how.loud, how.hears) * (1. - 0.88 * how.blink);
+        let wide = 80. + 16. * how.blink;
+        let (x, y) = (eye.along[0].0.signum() * 136., 16. * how.blink - 116.);
+        let (dx, dy) = (((wide - high) / 2.).max(0.), ((high - wide) / 2.).max(0.));
+        (eye.along, eye.width) = (vec![(x - dx, y - dy), (x + dx, y + dy)], wide.min(high));
+    }
+    scene
+}
+
+/// The face, listening or not, this high.
+pub fn listening_face(how: Alive, high: f32) -> impl IntoElement {
+    drawn(alive(how), high)
+}
+
 /// Whether one begun then still moves.
 pub fn moves(since: Instant) -> bool {
     motion::is_on(since, (TAKES * 1_000.) as u64)
@@ -166,8 +213,12 @@ pub fn moves(since: Instant) -> bool {
 /// The voice becoming the face, begun then, this high. Still, as the face, once it's over and with Reduce Motion.
 pub fn voice_to_face(since: Instant, high: f32) -> impl IntoElement {
     let t = if moves(since) { since.elapsed().as_secs_f32() } else { TAKES };
+    drawn(scene(t), high)
+}
+
+fn drawn(scene: Scene, high: f32) -> impl IntoElement {
     let draw = move |bounds: Bounds<Pixels>, _: (), window: &mut Window, _: &mut App| {
-        let (scene, one, middle) = (scene(t), high / HIGH, bounds.center());
+        let (one, middle) = (high / HIGH, bounds.center());
         let around = Bounds::centered_at(middle, size(px(scene.wide * one), px(scene.high * one)));
         window.paint_quad(quad(around, px(scene.round * one), rgb(DARK), px(0.), rgb(DARK), Default::default()));
         let at = |(x, y): (f32, f32)| middle + point(px(x * one), px(y * one));
@@ -213,6 +264,29 @@ mod tests {
             let (top, foot) = (face.strokes[n].along[0], face.strokes[n].along[1]);
             assert!((top.0 - x).abs() < 1. && (foot.1 - top.1 - 104.).abs() < 3., "{top:?} {foot:?}");
         }
+    }
+
+    #[test]
+    fn it_listens_with_a_wave_and_smiles_after() {
+        let (still, face) = (alive(Alive::default()), scene(TAKES));
+        for (a, b) in still.strokes.iter().zip(&face.strokes) {
+            assert!((a.width - b.width).abs() < 2., "the one the voice became");
+            assert!(a.along.iter().zip(&b.along).all(|(a, b)| (a.0 - b.0).abs() < 2. && (a.1 - b.1).abs() < 2.));
+        }
+        let mut lowest = [f32::MAX, f32::MIN];
+        for n in 0..240 {
+            let how = Alive { hears: 1., loud: 1., clock: n as f32 / 60., blink: blinks(n as f32 / 30.) };
+            let frame = alive(how);
+            let mouth = &frame.strokes[0];
+            for (x, y) in &mouth.along {
+                assert!(y - mouth.width / 2. > 10. && y + mouth.width / 2. < 380. && x.abs() < 246., "{x} {y}");
+                lowest = [lowest[0].min(*y), lowest[1].max(*y)];
+            }
+        }
+        assert!(lowest[1] - lowest[0] > 90., "it moves: {lowest:?}");
+        assert_eq!((blinks(1.), blinks(4.2) < 0.2, blinks(4.) > 0.99), (0., true, true));
+        let frames: Vec<f32> = (0..1000).map(|n| blinks(n as f32 / 60.)).collect();
+        assert!(frames.windows(2).all(|two| (two[0] - two[1]).abs() < 0.4));
     }
 
     #[test]

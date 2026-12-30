@@ -3,7 +3,8 @@
 
 use crate::{
     ai_apps::{self, APPS, App as AiApp},
-    deliver, face,
+    deliver,
+    face::{self, Alive},
     fetch::{self, Pack},
     gemini::{self, Adding},
     kept_audio, login_item,
@@ -12,7 +13,10 @@ use crate::{
         RED, SIDE, SWITCH_OFF, VOICE, YOURS, app_icon, bars, button, dark, icon, logo, rgb, rgba, switch,
     },
     meetings_window::parts::{handle, title},
-    mic, settings,
+    mic,
+    motion::{self, Ease, Glide, mix},
+    reply, settings,
+    shortcut::recording::{Asking, Look},
 };
 use gpui::{
     ActivationPolicy, App, Bounds, Context, Div, Entity, FocusHandle, FontWeight, KeyDownEvent, SharedString, Stateful,
@@ -37,6 +41,10 @@ const HEIGHT: f32 = 500.;
 const ART: f32 = 400.;
 /// The face in it, at the first step.
 const FACE: f32 = 150.;
+/// Milliseconds it takes to say a line of the first step, and until the next; the first waits for the face to be one.
+const LINE_SAID: u64 = 1_500;
+const LINE_EVERY: u64 = 2_600;
+const FACE_MADE: u64 = 4_900;
 /// After opening Accessibility, how long before offering a restart in case macOS doesn't tell the app it may paste.
 const RESTART_AFTER: Duration = Duration::from_secs(12);
 
@@ -66,6 +74,8 @@ pub struct Onboarding {
     /// The key held to talk, chosen here, and why Fn isn't the one suggested.
     talk: TalkKey,
     fn_taken: Option<String>,
+    /// They're pressing one of their own.
+    asking: Option<Asking>,
     /// That key was pressed at its step, and heard.
     key_works: bool,
     /// AI apps connected here, and the one being connected.
@@ -83,7 +93,30 @@ pub struct Onboarding {
     finished: bool,
     /// When the window opened: the first step's picture goes by it.
     opened: Instant,
+    /// How much the face's mouth is a wave, at the last step: while they talk.
+    hears: Glide,
     focus: FocusHandle,
+}
+
+/// Which line of the first step is being said, of so many, and how much the face hears it.
+fn being_said(passed: Duration, lines: usize) -> Option<(usize, f32)> {
+    let passed = passed.as_millis() as u64;
+    let since = passed.checked_sub(FACE_MADE)?;
+    if lines == 0 {
+        return None;
+    }
+    let (n, at) = ((since / LINE_EVERY) as usize % lines, (since % LINE_EVERY) as f32 / LINE_SAID as f32);
+    let edge = |part: f32| {
+        let part = part.clamp(0., 1.);
+        part * part * (3. - 2. * part)
+    };
+    let hears = edge(at / 0.18) * edge((1. - at) / 0.2);
+    (hears > 0.).then_some((n, hears))
+}
+
+/// As a voice goes up and down in a line.
+fn as_said(clock: f32) -> f32 {
+    (0.6 + 0.3 * (clock * 7.3).sin() + 0.2 * (clock * 12.1).sin()).clamp(0.2, 1.)
 }
 
 /// What the Mac allows right now.
@@ -197,6 +230,7 @@ impl Onboarding {
             ways: [false; 2],
             talk,
             fn_taken,
+            asking: None,
             key_works: false,
             connected: Vec::new(),
             connecting: None,
@@ -207,6 +241,7 @@ impl Onboarding {
             again: !everything && settings::load().setup_done,
             finished: false,
             opened: Instant::now(),
+            hears: Glide::at(0.),
             focus: cx.focus_handle(),
         };
         // opened there, as after a restart for Accessibility: the one shown as chosen is the one that's heard
@@ -239,7 +274,8 @@ impl Onboarding {
         let offers_restart = !deliver::may_press_keys_here()
             && self.opened_accessibility.is_some_and(|at| at.elapsed() >= RESTART_AFTER);
         let fetching = fetch::fetcher().map(fetch::Fetcher::status).unwrap_or_default();
-        if checks != self.checks || offers_restart != self.offers_restart || fetching != self.fetching {
+        let heard = (self.hears.to() > 0.) != reply::is_dictating();
+        if checks != self.checks || offers_restart != self.offers_restart || fetching != self.fetching || heard {
             self.checks = checks;
             self.offers_restart = offers_restart;
             self.fetching = fetching;
@@ -255,6 +291,26 @@ impl Onboarding {
     /// At the step for the key held to talk, it only shows that it's heard.
     pub fn tries_key(&self) -> bool {
         self.step() == Step::TalkKey
+    }
+
+    /// Called often: takes the key they pressed, to talk with from now on.
+    pub fn look_at_keys(&mut self, in_front: bool, cx: &mut Context<Self>) {
+        let shown = in_front && self.tries_key();
+        match Asking::look(&mut self.asking, shown) {
+            Look::Same => {}
+            Look::Changed => cx.notify(),
+            Look::Chosen(key) => self.talk_with(key, cx),
+        }
+    }
+
+    /// From trying it to choosing another key, also when setup had no need to ask for one.
+    fn change_key(&mut self, cx: &mut Context<Self>) {
+        self.at = self.steps.iter().position(|step| *step == Step::TalkKey).unwrap_or_else(|| {
+            self.steps.insert(self.at, Step::TalkKey);
+            self.at
+        });
+        self.ways = [false; 2];
+        self.talk_with(self.talk, cx);
     }
 
     pub fn key_heard(&mut self, cx: &mut Context<Self>) {
@@ -313,6 +369,7 @@ impl Onboarding {
         }
         self.goes_on = None;
         self.adding = Adding::No;
+        Asking::stop(&mut self.asking);
         if self.at + 1 < self.steps.len() {
             self.at += 1;
             if self.step() == Step::TalkKey {
@@ -339,6 +396,7 @@ impl Onboarding {
     }
 
     fn back(&mut self, cx: &mut Context<Self>) {
+        Asking::stop(&mut self.asking);
         // from giving a key to the choices it's one of
         if std::mem::take(&mut self.adding) == Adding::No {
             self.at = self.at.saturating_sub(1);
@@ -522,7 +580,8 @@ impl Onboarding {
     /// The keys that can be held to talk, the suggested one marked, and what macOS does with Fn if that's the one.
     fn key_choices(&self, cx: &mut Context<Self>) -> Div {
         let suggested = if self.fn_taken.is_some() { TalkKey::RightOption } else { TalkKey::Fn };
-        let choices = TalkKey::ALL.into_iter().enumerate().map(|(n, talk)| {
+        let own = !TalkKey::SUGGESTED.contains(&self.talk);
+        let choice = |n: usize| {
             div()
                 .id(("talk-key", n))
                 .flex()
@@ -534,27 +593,66 @@ impl Onboarding {
                 .border_1()
                 .border_color(rgba(LINE))
                 .cursor_pointer()
+        };
+        let choices = TalkKey::SUGGESTED.into_iter().enumerate().map(|(n, talk)| {
+            choice(n)
                 .child(look::key(talk.name()))
                 .when(talk == suggested, |d| {
                     d.child(div().text_size(px(13.)).text_color(rgb(INK_QUIET)).child("Suggested"))
                 })
                 .child(div().flex_1())
-                .when(talk == self.talk, picked)
-                .on_click(cx.listener(move |this, _, _, cx| this.talk_with(talk, cx)))
+                .when(talk == self.talk && self.asking.is_none(), picked)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    Asking::stop(&mut this.asking);
+                    this.talk_with(talk, cx);
+                }))
         });
-        let emoji = (!cfg!(windows) && self.talk == TalkKey::Fn && !self.checks.fn_key_free).then(|| {
-            div()
-                .flex()
-                .items_center()
-                .gap(px(10.))
-                .text_size(px(13.))
-                .text_color(rgb(INK_QUIET))
-                .child(div().flex_1().child("If macOS also opens something, set “Press globe key to” to “Do Nothing”."))
-                .child(
-                    button("keyboard", "Keyboard settings", false).on_click(|_, _, _| open_settings(KEYBOARD_SETTINGS)),
-                )
-        });
-        div().flex().flex_col().gap(px(8.)).children(choices).children(emoji)
+        let small = |words: SharedString| div().text_size(px(13.)).text_color(rgb(INK_QUIET)).child(words);
+        let hears = crate::shortcut::hears_all();
+        let theirs = choice(TalkKey::SUGGESTED.len())
+            .map(|d| match &self.asking {
+                Some(_) => d
+                    .border_color(rgb(CLAY))
+                    .child(div().font_weight(FontWeight::MEDIUM).child("Press the key you want"))
+                    .child(div().flex_1())
+                    .child(small("Esc to cancel".into())),
+                None if own => d.child(look::key(self.talk.name())).child(small("Yours. Click to change".into())),
+                None => d.child(div().font_weight(FontWeight::MEDIUM).child("Your own key or keys")),
+            })
+            .when(own && self.asking.is_none(), |d| picked(d.child(div().flex_1())))
+            .when(!hears, |d| d.opacity(0.5).cursor_default())
+            .when(hears, |d| {
+                d.on_click(cx.listener(|this, _, _, cx| {
+                    this.asking = Some(Asking::begin());
+                    cx.notify();
+                }))
+            });
+        let why = match &self.asking {
+            Some(asking) => asking.why.clone(),
+            None if !hears => Some("To use your own, let Loudpaper type for you first".into()),
+            None => None,
+        };
+        let why = why.map(|why| small(why.into()));
+        let emoji = (!cfg!(windows) && self.talk == TalkKey::Fn && self.asking.is_none() && !self.checks.fn_key_free)
+            .then(|| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .text_size(px(13.))
+                    .text_color(rgb(INK_QUIET))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child("If macOS also opens something, set “Press globe key to” to “Do Nothing”."),
+                    )
+                    .child(
+                        button("keyboard", "Keyboard settings", false)
+                            .on_click(|_, _, _| open_settings(KEYBOARD_SETTINGS)),
+                    )
+            });
+        div().flex().flex_col().gap(px(8.)).children(choices).child(theirs).children(why).children(emoji)
     }
 
     /// Holding the key, and hands-free: each with a tick once it's been tried, the next one marked.
@@ -582,6 +680,12 @@ impl Onboarding {
                 .when(self.ways[n], |d| d.child(icon(Icon::Check, 16., CLAY)))
         });
         div().flex().flex_col().gap(px(8.)).children(rows)
+    }
+
+    fn another_key(&self, cx: &mut Context<Self>) -> Div {
+        let change =
+            button("another-key", "Use another key", false).on_click(cx.listener(|this, _, _, cx| this.change_key(cx)));
+        div().flex().child(change)
     }
 
     /// Whether Loudpaper opens when the Mac starts: it's set once they finish.
@@ -848,6 +952,18 @@ impl Onboarding {
         }
     }
 
+    /// Whether the step's picture is the face, which moves.
+    fn has_face(&self) -> bool {
+        matches!(self.step(), Step::Languages | Step::Microphone | Step::TryIt)
+    }
+
+    /// The face, hearing what's being said: `hears` from 0 to 1, and how loud it is.
+    fn face(&self, hears: f32, loud: f32, high: f32) -> impl IntoElement {
+        let clock = motion::beat(self.opened);
+        let blink = if motion::is_reduced() { 0. } else { face::blinks(clock) };
+        face::listening_face(Alive { hears, loud, clock, blink }, high)
+    }
+
     /// What the step is about, drawn.
     fn art(&self) -> Div {
         let pill = |height: f32| dark(height / 2.).h(px(height)).items_center();
@@ -863,8 +979,18 @@ impl Onboarding {
                     (Language::Bangla, "কাল দেখা হবে"),
                     (Language::Hindi, "कल मिलते हैं"),
                 ];
+                // the face hears those they ticked, one after another
+                let ticked: Vec<_> = said.iter().map(|(language, _)| *language).collect();
+                let ticked: Vec<_> = ticked.into_iter().filter(|language| self.speaks.contains(language)).collect();
+                let now = if motion::is_reduced() { None } else { being_said(self.opened.elapsed(), ticked.len()) };
+                let clock = motion::beat(self.opened);
                 let lines = said.into_iter().map(|(language, words)| {
                     let on = self.speaks.contains(&language);
+                    let hears = now.filter(|(n, _)| ticked[*n] == language).map_or(0., |(_, hears)| hears);
+                    let voice = [6., 11., 14., 8.].into_iter().enumerate().map(|(n, height)| {
+                        let sways = 9. + 6. * (clock * 11. + n as f32 * 1.9).sin();
+                        (mix(height, sways, hears), rgb(CLAY))
+                    });
                     div()
                         .flex()
                         .items_center()
@@ -872,11 +998,14 @@ impl Onboarding {
                         .h(px(48.))
                         .px(px(16.))
                         .when(!on, |d| d.opacity(0.35))
-                        .child(bars([6., 11., 14., 8.].map(|height| (height, rgb(CLAY)))))
+                        .child(bars(voice))
                         .child(div().text_size(px(15.)).child(words))
                 });
                 let sheet = self.sheet(290.).py(px(6.)).children(lines);
-                let face = face::voice_to_face(self.opened, FACE);
+                let face = match face::moves(self.opened) {
+                    true => face::voice_to_face(self.opened, FACE).into_any_element(),
+                    false => self.face(now.map_or(0., |(_, hears)| hears), as_said(clock), FACE).into_any_element(),
+                };
                 div().flex().flex_col().items_center().gap(px(28.)).child(face).child(sheet)
             }
             Step::Summaries => {
@@ -961,22 +1090,22 @@ impl Onboarding {
                     .child(div().text_size(px(13.)).text_color(rgb(INK_QUIET)).child(how))
                     .children(rows)
             }
-            Step::Microphone => div()
-                .flex()
-                .flex_col()
-                .items_center()
-                .gap(px(12.))
-                .child(
-                    pill(40.)
-                        .gap(px(8.))
-                        .px(px(15.))
-                        .text_size(px(15.))
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(icon(Icon::Mic, 18., LIGHT))
-                        .child("Using Built-in microphone")
-                        .child(icon(Icon::Down, 15., LIGHT_QUIET)),
-                )
-                .child(pill(40.).px(px(20.)).child(voice(1.3))),
+            Step::Microphone => {
+                // before it may hear, it shows how it will
+                let shows = !self.settled() && !motion::is_reduced();
+                let hears = being_said(self.opened.elapsed() + Duration::from_millis(FACE_MADE), 1);
+                let hears = hears.filter(|_| shows).map_or(0., |(_, hears)| hears);
+                let using = pill(40.)
+                    .gap(px(8.))
+                    .px(px(15.))
+                    .text_size(px(15.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(icon(Icon::Mic, 18., LIGHT))
+                    .child("Using Built-in microphone")
+                    .child(icon(Icon::Down, 15., LIGHT_QUIET));
+                let face = self.face(hears, as_said(motion::beat(self.opened)), FACE);
+                div().flex().flex_col().items_center().gap(px(24.)).child(face).child(using)
+            }
             Step::Pasting => {
                 let row = |ours: bool| {
                     let square = div().flex_none().size(px(30.)).rounded(px(8.));
@@ -1005,11 +1134,14 @@ impl Onboarding {
                     .text_size(px(20.))
                     .line_height(px(24.));
                 let cap = match self.talk {
+                    TalkKey::Own(_) => {
+                        cap.w_auto().min_w(px(104.)).px(px(22.)).items_center().justify_center().child(self.talk.name())
+                    }
                     talk if cfg!(windows) => {
                         let (sign, word) = match talk {
-                            TalkKey::Fn => ("Ctrl", "right"),
                             TalkKey::RightOption => ("Alt", "right"),
                             TalkKey::RightCommand => ("F9", ""),
+                            _ => ("Ctrl", "right"),
                         };
                         cap.child(div().flex().justify_end().child(sign)).child(div().text_size(px(15.)).child(word))
                     }
@@ -1020,13 +1152,27 @@ impl Onboarding {
                     TalkKey::RightCommand => cap
                         .child(div().flex().justify_end().child("⌘"))
                         .child(div().text_size(px(15.)).child("command")),
+                    TalkKey::RightControl => cap
+                        .child(div().flex().justify_end().child("⌃"))
+                        .child(div().text_size(px(15.)).child("control")),
                 };
                 let where_it_is = match self.talk {
+                    _ if self.asking.is_some() => "One key, or a few together",
+                    talk @ TalkKey::Own(_) if TalkKey::SUGGESTED.contains(&talk) => {
+                        "At the bottom left of the keyboard"
+                    }
+                    TalkKey::Own(_) => "The key you chose",
                     TalkKey::RightCommand if cfg!(windows) => "In the top row of the keyboard",
                     TalkKey::Fn if !cfg!(windows) => "Bottom left of the keyboard",
                     _ => "On the right of the space bar",
                 };
-                let said = if self.key_works { "Heard it. This key works" } else { "Press it now to check" };
+                let said = if self.asking.is_some() {
+                    "Listening for your key"
+                } else if self.key_works {
+                    "Heard it. This key works"
+                } else {
+                    "Press it now to check"
+                };
                 div()
                     .flex()
                     .flex_col()
@@ -1088,8 +1234,8 @@ impl Onboarding {
                 };
                 let words = div()
                     .id("tried")
-                    .min_h(px(120.))
-                    .max_h(px(300.))
+                    .min_h(px(96.))
+                    .max_h(px(220.))
                     .overflow_y_scroll()
                     .px(px(16.))
                     .py(px(14.))
@@ -1101,9 +1247,9 @@ impl Onboarding {
                     .flex()
                     .flex_col()
                     .items_center()
-                    .gap(px(16.))
+                    .gap(px(20.))
+                    .child(self.face(self.hears.now(), reply::level(), 120.))
                     .child(self.sheet(300.).child(words))
-                    .child(pill(30.).px(px(15.)).child(voice(1.)))
             }
         };
         div()
@@ -1167,7 +1313,12 @@ fn picked(choice: Stateful<Div>) -> Stateful<Div> {
 
 impl Render for Onboarding {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.step() == Step::Languages && face::moves(self.opened) {
+        let listens = if reply::is_dictating() { 1. } else { 0. };
+        if self.hears.to() != listens {
+            self.hears.go(listens, 260, Ease::InOut);
+        }
+        // not while another window is in front
+        if self.has_face() && !motion::is_reduced() && window.is_window_active() {
             window.request_animation_frame();
         }
         let step = self.step();
@@ -1232,7 +1383,11 @@ impl Render for Onboarding {
             Step::Languages => Some(self.language_choices(cx)),
             Step::Summaries => Some(self.summary_choices(cx)),
             Step::TalkKey => Some(self.key_choices(cx)),
-            Step::TryIt => Some(self.ways_to_talk().children(self.at_login.map(|on| self.login_choice(on, cx)))),
+            Step::TryIt => Some(
+                self.ways_to_talk()
+                    .child(self.another_key(cx))
+                    .children(self.at_login.map(|on| self.login_choice(on, cx))),
+            ),
             Step::MeetingAudio => Some(self.audio_choices(cx)),
             Step::AiApps => Some(self.ai_choices(cx)),
             _ => None,
@@ -1356,5 +1511,22 @@ pub mod fn_key {
 
     pub fn taken() -> Option<String> {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_face_hears_each_language_they_ticked_in_turn() {
+        let at = |ms: u64, lines| being_said(Duration::from_millis(ms), lines);
+        assert_eq!(at(2_000, 3), None, "it isn't a face yet");
+        for (n, line) in [0, 1, 2, 0].into_iter().enumerate() {
+            let begun = FACE_MADE + LINE_EVERY * n as u64;
+            assert_eq!(at(begun + LINE_SAID / 2, 3), Some((line, 1.)));
+            assert_eq!(at(begun + LINE_SAID + 100, 3), None, "it smiles in between");
+        }
+        assert_eq!(at(FACE_MADE + 500, 0), None, "none is ticked");
     }
 }

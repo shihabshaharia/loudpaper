@@ -1,63 +1,13 @@
 //! Holding one key to talk, when that key is also half of other shortcuts (Fn on a Mac). Space with it keeps listening
 //! after the key comes up (hands-free), until it's pressed again.
 
+pub use crate::talk_key::TalkKey;
 use crate::{Millis, session::HOLD_MS};
 
 /// Down alone this long before anything starts, so a quick Fn+Delete never opens the microphone.
 const ALONE_MS: Millis = 100;
 /// Another key this soon means a shortcut, not talking. Later, a brushed key doesn't throw the words away.
 const SHORTCUT_MS: Millis = 1_000;
-
-/// Which key is held to talk. Fn by default; the right-hand ⌥ and ⌘ for anyone whose other apps also use Fn, or who
-/// uses 🌐 for macOS's own things. The left-hand ones stay as they were, for shortcuts.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum TalkKey {
-    #[default]
-    Fn,
-    RightOption,
-    RightCommand,
-}
-
-impl TalkKey {
-    pub const ALL: [TalkKey; 3] = [TalkKey::Fn, TalkKey::RightOption, TalkKey::RightCommand];
-
-    /// As it's shown: "Fn", "Right ⌥", "Right ⌘".
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Fn if cfg!(windows) => "Right Ctrl",
-            Self::RightOption if cfg!(windows) => "Right Alt",
-            Self::RightCommand if cfg!(windows) => "F9",
-            Self::Fn => "Fn",
-            Self::RightOption => "Right ⌥",
-            Self::RightCommand => "Right ⌘",
-        }
-    }
-
-    /// With Space, which keeps listening after it comes up.
-    pub fn hands_free(self) -> &'static str {
-        match self {
-            Self::Fn if cfg!(windows) => "Right Ctrl+Space",
-            Self::RightOption if cfg!(windows) => "Right Alt+Space",
-            Self::RightCommand if cfg!(windows) => "F9+Space",
-            Self::Fn => "Fn+Space",
-            Self::RightOption => "Right ⌥+Space",
-            Self::RightCommand => "Right ⌘+Space",
-        }
-    }
-
-    /// As it's written in the settings file.
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Fn => "fn",
-            Self::RightOption => "right option",
-            Self::RightCommand => "right command",
-        }
-    }
-
-    pub fn from_word(word: &str) -> Option<TalkKey> {
-        Self::ALL.into_iter().find(|key| key.word() == word.trim())
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hold {

@@ -16,6 +16,7 @@ use crate::{
     meetings_window::parts::{SIDE_WIDTH, backdrop, handle, icon_button, over, quiet, raised, title},
     onboarding::{KEYBOARD_SETTINGS, language_name as name, open_settings},
     quitting, settings,
+    shortcut::recording::Asking,
     updates::{self, News},
     word_list,
 };
@@ -544,7 +545,7 @@ impl Preferences {
         let keys = |keys: &'static str| div().flex().flex_none().gap(px(4.)).children(keys.split('+').map(key));
         let talk = self.saved.talk_key;
         let talk_keys = |cx: &mut Cx| {
-            TalkKey::ALL
+            TalkKey::SUGGESTED
                 .into_iter()
                 .enumerate()
                 .map(|(n, choice)| {
@@ -555,10 +556,27 @@ impl Preferences {
                         },
                     ))
                 })
+                .chain(crate::shortcut::hears_all().then(|| {
+                    let own = !TalkKey::SUGGESTED.contains(&talk);
+                    let note = if own { talk.name() } else { "Press the one you want" };
+                    option("talk-key-own", "Your own", note, own).on_click(cx.listener(|this, _, _, cx| {
+                        this.choosing = None;
+                        this.asking = Some(Asking::begin());
+                        cx.notify();
+                    }))
+                }))
                 .collect()
         };
         let choose = self.select("talk-key", talk.name(), Choosing::TalkKey, talk_keys, cx);
         let hold = match talk {
+            _ if let Some(asking) = &self.asking => {
+                let stop = button("stop-asking", "Cancel", false).on_click(cx.listener(|this, _, _, cx| {
+                    Asking::stop(&mut this.asking);
+                    cx.notify();
+                }));
+                let note = asking.why.clone().unwrap_or("One key, or a few together. Esc cancels".into());
+                row("Press the key you want to hold", note, stop)
+            }
             TalkKey::Fn if !self.checks.fn_key_free => {
                 let open =
                     button("keyboard", "Keyboard settings", false).on_click(|_, _, _| open_settings(KEYBOARD_SETTINGS));
@@ -566,9 +584,7 @@ impl Preferences {
                 let note = "Let go, and it types. Emoji opens too? Set this key to “Do Nothing”";
                 row("Hold to talk", note, both)
             }
-            TalkKey::Fn => row("Hold to talk", "Let go, and it types", choose),
-            TalkKey::RightOption => row("Hold to talk", "Let go, and it types", choose),
-            TalkKey::RightCommand => row("Hold to talk", "Let go, and it types", choose),
+            _ => row("Hold to talk", "Let go, and it types", choose),
         };
         let again = format!("Same key, with Space. {} again stops, Return also sends", talk.name());
         let word = &self.saved.wake_word;

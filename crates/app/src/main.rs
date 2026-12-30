@@ -34,6 +34,7 @@ mod pill;
 mod preferences;
 mod quitting;
 mod reader;
+mod reply;
 mod settings;
 mod shortcut;
 mod sounds;
@@ -1373,6 +1374,8 @@ impl VoiceApp {
             onboarding::closed(cx);
             return;
         }
+        let in_front = window.update(cx, |_, window, _| window.is_window_active()).unwrap_or_default();
+        setup.onboarding.update(cx, |onboarding, cx| onboarding.look_at_keys(in_front, cx));
         if setup.looked_at.elapsed() >= SETUP_LOOK {
             setup.looked_at = Instant::now();
             setup.onboarding.update(cx, |onboarding, cx| onboarding.refresh(cx));
@@ -1551,6 +1554,7 @@ impl VoiceApp {
             self.run(effects, cx);
         }
         self.was_free |= self.shortcut.as_ref().is_some_and(Shortcut::is_hands_free);
+        reply::set_dictating(self.session.is_listening());
         shortcut::listens_free(self.session.is_listening() && self.is_free() && self.demo.is_none());
         self.send_typed();
         self.paster.tick();
@@ -2083,6 +2087,10 @@ impl VoiceApp {
             pill.heard(samples, cx);
             pill.set_silent(silent, cx);
         });
+        // the face in the setup window hears it too
+        if self.setup.is_some() {
+            reply::heard(samples);
+        }
         let mut effects = self.session.audio(samples);
         if !self.session.is_listening() {
             // finished or cancelled some other way: the shortcut, Escape
