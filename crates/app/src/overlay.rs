@@ -285,6 +285,32 @@ pub fn dress(window: &Window, dark: bool) -> impl FnOnce() + use<> {
     }
 }
 
+/// Takes away the frame Windows gives every window, whose top edge would show as a line, and leaves what's drawn in it
+/// where it was.
+#[cfg(not(target_os = "macos"))]
+fn unframe(native: windows::Win32::Foundation::HWND) {
+    use windows::Win32::{
+        Foundation::{POINT, RECT},
+        Graphics::Gdi::ClientToScreen,
+        UI::WindowsAndMessaging::{
+            GWL_STYLE, GetClientRect, GetWindowLongPtrW, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOZORDER,
+            SetWindowLongPtrW, SetWindowPos, WS_CAPTION, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
+        },
+    };
+    let (mut inside, mut at) = (RECT::default(), POINT::default());
+    // SAFETY: a window of the app's own, asked and told on the thread that made it, and places of our own to fill in
+    unsafe {
+        if GetClientRect(native, &mut inside).is_err() || !ClientToScreen(native, &mut at).as_bool() {
+            return;
+        }
+        let now = GetWindowLongPtrW(native, GWL_STYLE) as u32;
+        let bare = (now & !(WS_CAPTION | WS_THICKFRAME | WS_SYSMENU).0) | WS_POPUP.0;
+        SetWindowLongPtrW(native, GWL_STYLE, bare as i32 as isize);
+        let flags = SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOZORDER;
+        let _ = SetWindowPos(native, None, at.x, at.y, inside.right, inside.bottom, flags);
+    }
+}
+
 /// Changes how the window behaves: `on` are added, `off` taken away.
 #[cfg(not(target_os = "macos"))]
 fn restyle(native: windows::Win32::Foundation::HWND, on: u32, off: u32) {
@@ -317,6 +343,7 @@ pub fn float(window: &Window) -> impl FnOnce() + use<> {
     // run after GPUI has let go of the window: Windows calls back into it
     move || {
         let Some(native) = native else { return };
+        unframe(native);
         // clicks only go through to another program's window when it's layered too
         restyle(native, (WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TRANSPARENT).0, 0);
         // SAFETY: a window of the app's own, on the thread that made it

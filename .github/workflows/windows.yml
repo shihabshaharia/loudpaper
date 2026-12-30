@@ -59,6 +59,9 @@ jobs:
           key: models-${{ hashFiles('scripts/fetch-models.sh') }}
       - run: scripts/fetch-models.sh
         shell: bash
+      # words typed into another program for real, and a password field left alone
+      - run: cargo test -p voice-app typing_for_real -- --ignored --test-threads=1 --nocapture
+        continue-on-error: true
       # what it looks like: each window, photographed on GitHub's own machine
       - run: ./scripts/look-windows.ps1
         if: success()

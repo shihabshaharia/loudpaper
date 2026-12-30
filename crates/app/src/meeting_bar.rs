@@ -207,7 +207,8 @@ pub fn open(
         is_resizable: false,
         is_minimizable: false,
         // `overlay::float` shows it
-        show: false,
+        // (Windows only puts it in its place when it is shown at once, which leaves the cursor alone)
+        show: cfg!(windows),
         window_background: WindowBackgroundAppearance::Transparent,
         ..Default::default()
     };

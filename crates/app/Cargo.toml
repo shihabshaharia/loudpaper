@@ -53,3 +53,7 @@ windows = { version = "0.62.2", features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+# the icon and the version Windows shows for loudpaper.exe; GPUI uses the same crate
+[build-dependencies]
+embed-resource = "3"

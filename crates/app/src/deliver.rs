@@ -926,3 +926,66 @@ mod tests {
         assert_eq!(places.len(), marks.len());
     }
 }
+
+/// On a Windows screen with nothing else going on, one at a time: `cargo test typing_for_real -- --ignored`.
+#[cfg(all(test, windows))]
+mod typing_for_real {
+    use super::*;
+    use std::{
+        process::{Child, Command},
+        thread::sleep,
+    };
+
+    const POWERSHELL: &str = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe";
+    const WORDS: &str = "Hello Maya, কাল দেখা হবে, कल मिलते हैं 👋";
+
+    /// A window with one field that has the cursor. What's in it goes to `file` as it changes.
+    fn field(password: bool, file: &std::path::Path) -> Child {
+        let script = format!(
+            "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.TopMost = $true; \
+             $t = New-Object Windows.Forms.TextBox; $t.UseSystemPasswordChar = ${password}; $t.Width = 250; \
+             $t.Add_TextChanged({{ [IO.File]::WriteAllText('{}', $t.Text) }}); $f.Controls.Add($t); \
+             $f.Add_Shown({{ $f.Activate(); $t.Focus() }}); [void]$f.ShowDialog()",
+            file.display()
+        );
+        let child = Command::new(POWERSHELL).args(["-NoProfile", "-STA", "-Command", &script]).spawn().unwrap();
+        sleep(Duration::from_secs(8));
+        child
+    }
+
+    #[test]
+    #[ignore = "types into a window of its own"]
+    fn words_arrive_and_the_clipboard_comes_back() {
+        let file = std::env::temp_dir().join("loudpaper-typed.txt");
+        let _ = std::fs::remove_file(&file);
+        assert!(system::put_on_clipboard("copied before").is_some());
+        let mut window = field(false, &file);
+        let mut paster = Paster::default();
+        let delivery = paster.type_into_front_app(WORDS);
+        sleep(Duration::from_secs(1));
+        paster.arrived();
+        sleep(SEEN_ARRIVING + Duration::from_millis(200));
+        paster.tick();
+        let typed = std::fs::read_to_string(&file);
+        let _ = window.kill();
+        let clipboard = Command::new(POWERSHELL).args(["-NoProfile", "-Command", "Get-Clipboard"]).output().unwrap();
+        assert_eq!(delivery, Delivery::Pasted);
+        assert_eq!(typed.unwrap(), WORDS);
+        assert_eq!(String::from_utf8_lossy(&clipboard.stdout).trim(), "copied before");
+    }
+
+    #[test]
+    #[ignore = "opens a window of its own"]
+    fn a_password_field_gets_nothing() {
+        let file = std::env::temp_dir().join("loudpaper-secret.txt");
+        let _ = std::fs::remove_file(&file);
+        let mut window = field(true, &file);
+        let asked = Instant::now();
+        let delivery = Paster::default().type_into_front_app(WORDS);
+        println!("asked in {} ms", asked.elapsed().as_millis());
+        sleep(Duration::from_secs(1));
+        let _ = window.kill();
+        assert_eq!(delivery, Delivery::Secure);
+        assert!(!file.exists(), "something was typed there");
+    }
+}
