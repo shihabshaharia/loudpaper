@@ -3,7 +3,7 @@
     <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/pictures/hero-phone-still.webp">
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/hero-still.webp">
     <source media="(max-width: 600px)" srcset="docs/pictures/hero-phone.webp">
-    <img src="docs/pictures/hero.webp" width="100%" alt="Loudpaper hears a sentence in Bangla, then Hindi, then English, while Fn is held down. Each one is typed into a message when the key is let go.">
+    <img src="docs/pictures/hero.webp" width="100%" alt="Voice typing and meeting notes in Bangla, Hindi and English. A sentence is said while Fn is held down, and typed into a message when the key is let go. Then a made-up call: Loudpaper writes down both sides and who does what, and Claude answers a question about it.">
   </picture>
 </p>
 

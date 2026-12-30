@@ -6,7 +6,7 @@
 //   node scripts/readme-pictures.mjs OUT film NAME PART PARTS  its frames; run the parts side by side
 // Then: python3 scripts/readme-colours.py OUT NAME, which brings each clip down to 255 colours. Saved without loss, that's
 // smaller than a lossy clip and leaves no traces behind moving things:
-//   img2webp -loop 0 -lossless -m 2 -d 33 OUT/NAME-*.png -o docs/pictures/NAME.webp   (40 for the call: 25 frames a second)
+//   img2webp -loop 0 -lossless -m 2 -d 33 OUT/NAME-*.png -o docs/pictures/NAME.webp   (40 for the call: 25 frames a second; 50 for the top: 20)
 import {spawn} from 'node:child_process';
 import {mkdirSync,rmSync,writeFileSync,readFileSync} from 'node:fs';
 import {dirname,join} from 'node:path';
@@ -20,8 +20,8 @@ const MEET=only('#meetings','.card')+'.card{background:var(--plum);color:#fff8ec
 const app=file=>`document.body.innerHTML='<main><div class="show real">'+document.querySelector('${file==='home'?'#apps':file==='meeting'?'.row:last-child':'#free'} .art').outerHTML+'<b><img src="data:image/png;base64,${readFileSync(join(shots,file+'.png')).toString('base64')}"></b></div></main>'`;
 const APP='body>main{display:block}.show.real{padding:44px 52px;background:none}.real b{display:block;position:relative;overflow:hidden;border-radius:15px;aspect-ratio:1541/1028;box-shadow:0 24px 60px #1c0d1a66}.real img{position:absolute;width:103.83%;left:-1.95%;top:-1.95%}';
 const SCENES={
-  hero:{w:1000,css:HERO+'.hero{padding-inline:36px!important}#top>div{padding-inline:16px!important}h1{font-size:69px}.first{padding-top:18px!important}.loud-area{padding-top:108px}',at:2300,fps:30},
-  'hero-phone':{w:390,css:HERO+'.hero{border-radius:24px;padding-bottom:20px}h1{font-size:43px}.loud-area{padding-top:84px}.sound{inset:-6px 0 -80px!important}',at:2300,fps:30},
+  hero:{w:1000,big:1.2,css:HERO+'.hero{padding-inline:36px!important}#top>div{padding-inline:16px!important}h1{font-size:60px}.first{padding-top:18px!important}.loud-area{padding-top:108px}',at:16400,fps:20},
+  'hero-phone':{w:390,css:HERO+'.hero{border-radius:24px;padding-bottom:20px}h1{font-size:37px}.loud-area{padding-top:84px}.sound{inset:-6px 0 -80px!important}',at:16400,fps:20},
   call:{w:1000,css:MEET,at:13000,fps:25,wrap:1,length:29000},
   'call-phone':{w:390,css:MEET+'.card{border-radius:24px;padding:20px 14px 14px}.stage{margin:0!important}.steps4{margin-bottom:18px!important}',at:13000,fps:25,wrap:1,length:29000},
   handsfree:{w:1000,css:row(2,'.show')+'.pause{display:none!important}.free{padding:44px 150px 100px!important}.free .lands{min-height:4.6em!important}',at:4000,fps:30,length:12500},
@@ -36,18 +36,18 @@ const SCENES={
   download:{w:300,scale:3,css:'body{width:max-content}.get{margin:0!important;background:#ff5a2b!important;color:#1c0d1a!important;padding:15px 30px!important}',js:`document.body.innerHTML='<a class="get">Download for Mac</a>'`},
   star:{w:300,scale:3,css:'body{width:max-content}.like{display:block;background:none;padding:0}.like::before{display:none}.get{margin:0!important;background:#ffb71b!important;color:#1c0d1a!important;padding:15px 26px!important}',js:`document.body.innerHTML='<div class="like">'+document.querySelector('#give').outerHTML+'</div>'`},
   // what a link to the page shows in a chat or a post: 1280 by 640
-  social:{w:1280,h:640,scale:1,at:3300,after:`document.querySelectorAll('.sound i').forEach((e,i)=>e.style.setProperty('--h',.2+.75*Math.exp(-(((i-15.5)/8)**2))*(.6+.4*Math.abs(Math.sin(i*1.9)))))`,css:HERO+'.hero{border-radius:0!important;height:640px;box-sizing:border-box;padding-inline:56px}#top>div{padding-inline:6px!important}.saying,.hold{display:none!important}.first{padding-top:20px!important}h1{font-size:78px}.loud-area{padding-top:128px}'},
+  social:{w:1280,h:640,scale:1,at:3300,after:`document.querySelectorAll('.sound i').forEach((e,i)=>e.style.setProperty('--h',.2+.75*Math.exp(-(((i-15.5)/8)**2))*(.6+.4*Math.abs(Math.sin(i*1.9)))))`,css:HERO+'.hero{border-radius:0!important;height:640px;box-sizing:border-box;padding-inline:56px}#top>div{padding-inline:6px!important}.saying,.hold{display:none!important}.first{padding-top:20px!important}h1{font-size:73px}.loud-area{padding-top:128px}'},
 };
 const [out,mode,name,a='',b='1']=process.argv.slice(2),scene=SCENES[name];
 if(!scene){console.error('Pictures: '+Object.keys(SCENES).join(', '));process.exit(1)}
-const film=mode==='film',scale=scene.scale??(scene.w<500?2:film?1.4:1.6);
+const film=mode==='film',scale=scene.scale??(scene.w<500?2:film?scene.big??1.4:1.6);
 
 // time only moves when we say so; and it's a film, not something to press
 const before=`{let now=0,todo=[];performance.now=()=>now;window.requestAnimationFrame=f=>todo.push(f);
 window.step=ms=>{now+=ms;const all=todo;todo=[];for(const f of all)f(now);for(const m of document.getAnimations()){if(m.playState!=='paused')m.pause(),m.at=0;m.at+=ms;const end=m.effect.getComputedTiming().endTime;if(m.at>=end)m.finish();else m.currentTime=m.at}}}`;
 let html=readFileSync(site,'utf8')
   .replaceAll('Try it: hold this key','Hold this key').replace('A demo. This page doesn’t use your microphone.','Or pick the right ⌥ or ⌘ instead.')
-  .replace("const TAKES=[['bn','own'],['bn','latin'],['hi','own'],['hi','latin'],['en','own']]","const TAKES=[['bn','own'],['hi','latin'],['en','own']]")
+  .replace("const TAKES=[['bn','own'],['bn','latin'],['hi','own'],['hi','latin'],['en','own']]","const TAKES=[['bn','own'],['hi','latin']]")
   .replace('Let’s keep the old photos for a week, in case we need them.','Let’s keep the old photos for a week.')
   .replace('from+=900+w*EACH+300+3000}','from+=900+w*EACH+300+1700}from=Math.round(from/100)*100;window.loop=from;');
 html=html.replace('<head>',`<head><base href="file://${join(here,'../site/')}">`+`<script>${before}</script>`)
