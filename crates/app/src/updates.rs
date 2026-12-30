@@ -3,6 +3,7 @@
 //! answer. The new one is then fetched too, unless they'd rather say when, and [`place`] puts it in place the next time
 //! Loudpaper closes. Where it can't, its page opens in the browser, and they do it by hand.
 
+#[cfg_attr(not(target_os = "macos"), path = "updates/place_elsewhere.rs")]
 pub mod place;
 
 use crate::settings;

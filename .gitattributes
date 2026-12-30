@@ -1,0 +1,2 @@
+# the word lists and fixtures are read as they are, so Windows must not change their line endings
+* text=auto eol=lf

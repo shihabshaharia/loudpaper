@@ -4,10 +4,11 @@
 //! `~/Library/Logs/Loudpaper/Loudpaper.log`, and the one before it. Never what was said, who said it, or a folder's name:
 //! [`file_name`] is what's written of a meeting.
 
+#[cfg(target_os = "macos")]
+use std::os::{fd::AsRawFd, unix::fs::MetadataExt};
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, Write},
-    os::{fd::AsRawFd, unix::fs::MetadataExt},
     path::{Path, PathBuf},
     thread,
     time::Duration,
@@ -65,16 +66,29 @@ fn size(file: &Path) -> u64 {
 }
 
 /// Whether stderr is `/dev/null`.
+#[cfg(target_os = "macos")]
 fn is_lost() -> bool {
     let (Ok(null), Ok(stderr)) = (fs::metadata("/dev/null"), fs::metadata("/dev/fd/2")) else { return false };
     null.rdev() == stderr.rdev() && null.ino() == stderr.ino()
 }
 
+/// Not kept there yet.
+#[cfg(not(target_os = "macos"))]
+fn is_lost() -> bool {
+    false
+}
+
 /// Sends stderr to the end of `file`, after putting a long one aside.
+#[cfg(target_os = "macos")]
 fn start(file: &Path) -> io::Result<()> {
     let log = open(file)?;
     // SAFETY: two open descriptors; the file's own is closed after, and the copy at 2 stays
     if unsafe { dup2(log.as_raw_fd(), 2) } < 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn start(file: &Path) -> io::Result<()> {
+    open(file).map(drop)
 }
 
 fn open(file: &Path) -> io::Result<File> {
@@ -97,6 +111,7 @@ fn now() -> String {
     out.map_or_else(|_| "?".into(), |out| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
+#[cfg(target_os = "macos")]
 unsafe extern "C" {
     fn dup2(from: i32, to: i32) -> i32;
 }

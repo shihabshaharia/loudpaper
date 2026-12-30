@@ -1,7 +1,9 @@
 //! Windows that float over other apps with only what's drawn in them: the pill, the meeting bar and its boxes. They
 //! never take the cursor from the app in front, and clicks beside what's drawn go to what's underneath.
 
-use gpui::{Bounds, Div, Pixels, Point, Window, canvas, point, prelude::*, px};
+#[cfg(target_os = "macos")]
+use gpui::point;
+use gpui::{Bounds, Div, Pixels, Point, Window, canvas, prelude::*, px};
 use std::{cell::RefCell, rc::Rc};
 
 /// Just off something drawn still counts as on it, so it sees the mouse leave.

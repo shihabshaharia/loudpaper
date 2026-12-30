@@ -24,9 +24,9 @@ use std::{
 };
 use voice_core::{lang::Language, settings::Settings};
 
-const CURL: &str = "/usr/bin/curl";
-const SHASUM: &str = "/usr/bin/shasum";
-const TAR: &str = "/usr/bin/tar";
+const CURL: &str = if cfg!(windows) { r"C:\Windows\System32\curl.exe" } else { "/usr/bin/curl" };
+const SHASUM: &str = if cfg!(windows) { r"C:\Windows\System32\certutil.exe" } else { "/usr/bin/shasum" };
+const TAR: &str = if cfg!(windows) { r"C:\Windows\System32\tar.exe" } else { "/usr/bin/tar" };
 
 /// The models that are fetched together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -796,13 +796,17 @@ fn download_to(url: &str, to: &Path, progress: impl Fn(u64)) -> Result<(), Strin
 }
 
 fn sha256(file: &Path) -> Result<String, String> {
-    let out = Command::new(SHASUM)
-        .args(["-a", "256"])
-        .arg(file)
-        .output()
-        .map_err(|error| format!("shasum didn't start: {error}"))?;
+    let mut shasum = Command::new(SHASUM);
+    if cfg!(windows) {
+        shasum.arg("-hashfile").arg(file).arg("SHA256");
+    } else {
+        shasum.args(["-a", "256"]).arg(file);
+    }
+    let out = shasum.output().map_err(|error| format!("shasum didn't start: {error}"))?;
     let text = String::from_utf8_lossy(&out.stdout);
-    text.split_whitespace().next().filter(|_| out.status.success()).map(str::to_string).ok_or_else(|| {
+    // certutil says what it's of on the line before, in the system's language
+    let sum = if cfg!(windows) { text.lines().nth(1).map(str::trim) } else { text.split_whitespace().next() };
+    sum.filter(|_| out.status.success()).map(str::to_string).ok_or_else(|| {
         format!("{} couldn't be checked", file.file_name().map_or_else(String::new, |n| n.to_string_lossy().into()))
     })
 }

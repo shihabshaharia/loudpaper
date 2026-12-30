@@ -7,6 +7,9 @@ cd "$(dirname "$0")/.."
 mkdir -p models
 base=https://github.com/k2-fsa/sherpa-onnx/releases/download
 
+# not on Windows, which has the other in Git's shell
+command -v shasum >/dev/null || shasum() { shift 2; sha256sum "$@"; }
+
 # fetch URL SHA256 ("-" where the publisher gives no checksum)
 fetch() {
   file="models/${1##*/}"

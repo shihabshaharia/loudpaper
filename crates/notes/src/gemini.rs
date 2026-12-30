@@ -14,6 +14,8 @@ use crate::library::prompt::ABOUT_ASK;
 
 /// Small, cheap and hardly thinks before it writes.
 pub const MODEL: &str = "gemini-3.5-flash-lite";
+/// The one that comes with the system, here and on Windows.
+const CURL: &str = if cfg!(windows) { r"C:\Windows\System32\curl.exe" } else { "/usr/bin/curl" };
 /// Google's address for programs written for OpenAI's.
 const ADDRESS: &str = "https://generativelanguage.googleapis.com/v1beta/openai";
 /// Far less than it can read, which is a million: so one question can't cost much. A long day's meetings fit.
@@ -103,7 +105,7 @@ impl Gemini {
 
     fn ask(&self, body: &str) -> Result<String, Refusal> {
         // --disable, first: nothing from their own .curlrc. Never on to another address: the key would go with it
-        let mut curl = Command::new("/usr/bin/curl")
+        let mut curl = Command::new(CURL)
             .args(["--disable", "--config", "-"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

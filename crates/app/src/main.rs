@@ -416,7 +416,11 @@ impl VoiceApp {
         if keep.is_some() {
             menu.prepend_items(&[&MenuItem::new("Voice test: saving your recordings", false, None), &line()])?;
         }
-        let tray = TrayIconBuilder::new().with_menu(Box::new(menu.clone())).with_icon_templated(icon()?).build()?;
+        let tray = TrayIconBuilder::new().with_menu(Box::new(menu.clone()));
+        #[cfg(target_os = "macos")]
+        let tray = tray.with_icon_templated(icon()?).build()?;
+        #[cfg(not(target_os = "macos"))]
+        let tray = tray.with_icon(icon()?).build()?;
 
         cx.spawn(async move |this, cx| {
             let mut next = TICK;
