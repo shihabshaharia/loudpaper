@@ -152,6 +152,9 @@ enum Page {
     Settings,
 }
 
+/// What the window opens at.
+const FIRST: Page = if crate::MEETINGS { Page::Home } else { Page::Dictation };
+
 /// A small list of things to do, open over the page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Menu {
@@ -428,7 +431,8 @@ fn open_at(at: At, cx: &mut App) {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, fits, cx))),
         titlebar: Some(TitlebarOptions {
             title: Some("Loudpaper".into()),
-            appears_transparent: true,
+            // Windows draws its own bar, with its own buttons
+            appears_transparent: cfg!(target_os = "macos"),
             traffic_light_position: Some(point(px(18.), px(18.))),
         }),
         focus: true,
@@ -572,10 +576,10 @@ impl MeetingsWindow {
             news: crate::updates::News::Unknown,
             fetching: crate::fetch::Status::default(),
             today: None,
-            page: Page::Home,
-            back: Page::Home,
+            page: FIRST,
+            back: FIRST,
             back_at: Point::default(),
-            before_settings: Page::Home,
+            before_settings: FIRST,
             settings,
             folded: false,
             height: HEIGHT,
@@ -1632,7 +1636,7 @@ impl MeetingsWindow {
 
     fn search_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = event.keystroke.key.as_str();
-        if key == "enter" && event.keystroke.modifiers.platform {
+        if key == "enter" && field::command_held(&event.keystroke.modifiers) {
             self.open_found(true, window, cx);
             return cx.stop_propagation();
         }
@@ -1707,10 +1711,11 @@ impl MeetingsWindow {
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keys = &event.keystroke;
         let held = &keys.modifiers;
-        if held.platform && !held.control && !held.alt {
+        if field::command_held(held) && (held.platform != held.control) && !held.alt {
             match keys.key.as_str() {
                 "w" => window.remove_window(),
                 _ if self.dialog.is_some() => return,
+                "k" | "j" | "f" if !crate::MEETINGS => return,
                 "k" => self.open_search(window, cx),
                 "j" if self.can_ask() => {
                     window.focus(&self.question.read(cx).focus_handle(cx), cx);

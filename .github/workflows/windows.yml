@@ -53,6 +53,12 @@ jobs:
       - run: cargo build -p voice-app
       - run: cargo test -p voice-app --no-fail-fast
         continue-on-error: true
+      - uses: actions/cache@v4
+        with:
+          path: models
+          key: models-${{ hashFiles('scripts/fetch-models.sh') }}
+      - run: scripts/fetch-models.sh
+        shell: bash
       # what it looks like: each window, photographed on GitHub's own machine
       - run: ./scripts/look-windows.ps1
         if: success()
@@ -62,3 +68,33 @@ jobs:
           name: looks
           path: looks
           retention-days: 5
+
+  # a test copy for a few people, from this run's page: not a release
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: windows-release-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: windows-release-
+      - run: cargo build --release -p voice-app
+      - run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe")) { choco install innosetup -y --no-progress }
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          & "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe" "/DVersion=$version" scripts/loudpaper.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      # installed as a person would, opened, photographed, and taken off again
+      - run: ./scripts/try-installer.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installer
+          path: |
+            installer
+            looks
+          retention-days: 14

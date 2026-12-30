@@ -195,6 +195,7 @@ fn letters(language: Language, format: Format) -> &'static str {
 
 fn look_name(look: Look) -> &'static str {
     match look {
+        Look::System if cfg!(windows) => "Same as Windows",
         Look::System => "Same as the Mac",
         Look::Light => "Light",
         Look::Dark => "Dark",
@@ -303,12 +304,16 @@ impl Preferences {
                     .px(px(10.))
                     .child(page("settings-general", Icon::Gear, "General", Page::General, cx))
                     .child(page("settings-dictation", Icon::Mic, "Dictation", Page::Dictation, cx))
-                    .child(page("settings-meetings", Icon::People, "Meetings", Page::Meetings, cx))
+                    .when(crate::MEETINGS, |d| {
+                        d.child(page("settings-meetings", Icon::People, "Meetings", Page::Meetings, cx))
+                    })
                     .child(page("settings-words", Icon::Book, "Words", Page::Words, cx))
-                    .child(
-                        line("settings-ai", Icon::Plug, "AI apps", ai)
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(Went::ToAiApps))),
-                    ),
+                    .when(crate::MEETINGS, |d| {
+                        d.child(
+                            line("settings-ai", Icon::Plug, "AI apps", ai)
+                                .on_click(cx.listener(|_, _, _, cx| cx.emit(Went::ToAiApps))),
+                        )
+                    }),
             )
     }
 
@@ -379,7 +384,7 @@ impl Preferences {
         };
         let mut first = vec![row("Look", "", self.select("look", look_name(now), Choosing::Look, looks, cx))];
         first.extend(self.at_login.map(|state| {
-            let what = "Open when the Mac starts";
+            let what = if cfg!(windows) { "Open when Windows starts" } else { "Open when the Mac starts" };
             if state == State::Blocked {
                 let open = button("login-items", "Open System Settings", false);
                 let open = open.on_click(|_, _, _| open_settings(LOGIN_SETTINGS));
@@ -619,16 +624,29 @@ impl Preferences {
         let plugged_in = chosen.and_then(|name| self.microphones.iter().find(|m| m.name == *name));
         let (what, note) = match (chosen, plugged_in) {
             (Some(_), Some(used)) => (used.label().to_string(), used.note().unwrap_or_default().to_string()),
-            (Some(name), None) => (name.clone(), "Not plugged in, so the Mac’s own choice is used".into()),
+            (Some(name), None) => (
+                name.clone(),
+                if cfg!(windows) {
+                    "Not plugged in, so Windows’ own choice is used"
+                } else {
+                    "Not plugged in, so the Mac’s own choice is used"
+                }
+                .into(),
+            ),
             (None, _) => (
                 self.default_microphone.as_ref().map_or("No microphone", |m| m.label()).to_string(),
-                "The Mac’s own choice".into(),
+                if cfg!(windows) { "Windows’ own choice" } else { "The Mac’s own choice" }.into(),
             ),
         };
         let says = chosen.map_or("Auto".to_string(), |name| plugged_in.map_or(name.clone(), |m| m.label().to_string()));
         let options = |cx: &mut Cx| {
-            let auto = option("mic-auto", "Auto", "The Mac’s own choice", chosen.is_none())
-                .on_click(cx.listener(|this, _, _, cx| this.use_microphone(None, cx)));
+            let auto = option(
+                "mic-auto",
+                "Auto",
+                if cfg!(windows) { "Windows’ own choice" } else { "The Mac’s own choice" },
+                chosen.is_none(),
+            )
+            .on_click(cx.listener(|this, _, _, cx| this.use_microphone(None, cx)));
             let each = self.microphones.iter().enumerate().map(|(n, m)| {
                 let name = m.name.clone();
                 option(("mic", n), m.label().to_string(), m.note().unwrap_or_default(), chosen == Some(&m.name))

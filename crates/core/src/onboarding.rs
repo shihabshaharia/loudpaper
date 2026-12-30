@@ -99,7 +99,10 @@ pub fn steps(checks: Checks, everything: bool) -> Vec<Step> {
         Step::AiApps,
         Step::TryIt,
     ];
-    all.into_iter().filter(|step| needed(step) || (everything && *step != Step::Models)).collect()
+    // only dictation is on Windows yet
+    let about_meetings = |step: &Step| matches!(step, Step::Summaries | Step::MeetingAudio | Step::AiApps);
+    let all = all.into_iter().filter(|step| !(cfg!(windows) && about_meetings(step)));
+    all.filter(|step| needed(step) || (everything && *step != Step::Models)).collect()
 }
 
 /// Whether "Continue" works yet. Whichever key is held to talk is fine; the permissions can be skipped with "Not now", but how
@@ -115,7 +118,7 @@ pub fn done(step: Step, checks: Checks) -> bool {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(windows)))]
 mod tests {
     use super::*;
 

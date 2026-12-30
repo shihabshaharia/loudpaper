@@ -8,7 +8,7 @@ pub mod place;
 
 use crate::{meetings_window::notes::When, settings};
 use std::{
-    process::{Command, Stdio},
+    process::Stdio,
     sync::Mutex,
     thread,
     time::{Duration, SystemTime},
@@ -156,7 +156,7 @@ pub fn not_by_itself() {
 fn ask() -> Option<Version> {
     // a made-up list, to try it: in builds for development only
     let other = std::env::var("LOUDPAPER_RELEASES").ok().filter(|_| cfg!(debug_assertions));
-    let out = Command::new("/usr/bin/curl")
+    let out = crate::helper(crate::fetch::CURL)
         .args(["--fail", "--location", "--silent", "--max-time", "20", "--max-filesize", "5000000"])
         .args(["--proto", if other.is_some() { "=http,https" } else { "=https" }])
         .arg(other.as_deref().unwrap_or(FEED))
@@ -177,7 +177,7 @@ fn count() {
         return;
     }
     let file = format!("{VERSIONS}/download/v{}/daily-count.txt", env!("CARGO_PKG_VERSION"));
-    let fetched = Command::new("/usr/bin/curl")
+    let fetched = crate::helper(crate::fetch::CURL)
         .args(["--fail", "--location", "--silent", "--max-time", "20", "--max-filesize", "10000", "--proto", "=https"])
         .arg(file)
         .stdin(Stdio::null())

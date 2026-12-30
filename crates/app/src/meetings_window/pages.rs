@@ -175,11 +175,12 @@ fn spoken(folder: &str) -> String {
     folder.replace('/', " / ")
 }
 
+const STAYS: &str = if cfg!(windows) { "Everything stays on this PC" } else { "Everything stays on this Mac" };
+
 impl MeetingsWindow {
     fn side(&self, cx: &mut Cx) -> Div {
         // what an AI app or Gemini reads goes to its maker
-        let kept =
-            if self.ai.any() || crate::gemini::chosen() { "Kept on this Mac" } else { "Everything stays on this Mac" };
+        let kept = if self.ai.any() || crate::gemini::chosen() { "Kept on this Mac" } else { STAYS };
         // in a meeting, where it was opened from; the one going on has a line of its own
         let here = match &self.page {
             Page::Meeting(path) => (!self.is_listening(path)).then_some(&self.back),
@@ -263,7 +264,7 @@ impl MeetingsWindow {
             .border_r_1()
             .border_color(rgba(HAIRLINE))
             .child(handle(div()).px(px(12.)).justify_end().child(self.fold_button("fold", cx)))
-            .child(search)
+            .when(crate::MEETINGS, |d| d.child(search))
             .children(self.live_line(cx))
             .child(
                 div()
@@ -274,28 +275,37 @@ impl MeetingsWindow {
                     .px(px(10.))
                     .pt(px(12.))
                     .pb(px(16.))
-                    .child(page("home", Icon::Home, "Home", Page::Home, cx))
-                    .child(page("ask-page", Icon::Chat, "Ask", Page::Ask, cx))
+                    .when(crate::MEETINGS, |d| {
+                        d.child(page("home", Icon::Home, "Home", Page::Home, cx)).child(page(
+                            "ask-page",
+                            Icon::Chat,
+                            "Ask",
+                            Page::Ask,
+                            cx,
+                        ))
+                    })
                     .child(page("dictation", Icon::Mic, "Dictation", Page::Dictation, cx)),
             )
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .justify_between()
-                    .pl(px(18.))
-                    .pr(px(12.))
-                    .pb(px(4.))
-                    .child(quiet("Folders").text_size(px(12.)).font_weight(FontWeight::MEDIUM))
-                    .child(
-                        quiet_button("new-folder", Icon::Plus, 24.)
-                            .when(self.dialog.is_none(), |d| d.tooltip(tip("New folder")))
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.ask_first(Dialog::NewFolder(None), window, cx)),
-                            ),
-                    ),
-            )
+            .when(crate::MEETINGS, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_between()
+                        .pl(px(18.))
+                        .pr(px(12.))
+                        .pb(px(4.))
+                        .child(quiet("Folders").text_size(px(12.)).font_weight(FontWeight::MEDIUM))
+                        .child(
+                            quiet_button("new-folder", Icon::Plus, 24.)
+                                .when(self.dialog.is_none(), |d| d.tooltip(tip("New folder")))
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.ask_first(Dialog::NewFolder(None), window, cx)
+                                })),
+                        ),
+                )
+            })
             .child(
                 div()
                     .id("folders")
@@ -319,7 +329,7 @@ impl MeetingsWindow {
                     .pt(px(8.))
                     .border_t_1()
                     .border_color(rgba(HAIRLINE))
-                    .child(page("trash", Icon::Trash, "Trash", Page::Trash, cx))
+                    .when(crate::MEETINGS, |d| d.child(page("trash", Icon::Trash, "Trash", Page::Trash, cx)))
                     .child(settings),
             )
             .child(

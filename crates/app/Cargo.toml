@@ -22,6 +22,7 @@ enigo = "0.6"
 gpui = { package = "gpui-pre", version = "=0.3.16", default-features = false }
 tray-icon = { version = "0.28", default-features = false }
 unicode-segmentation = "1"
+raw-window-handle = "0.6"
 serde_json = "1.0.157"
 
 # runtime_shaders: builds without Xcode's separate Metal Toolchain download.
@@ -31,7 +32,6 @@ core-foundation = "0.10"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSPasteboard", "NSPasteboardItem", "NSRunningApplication", "NSSound", "NSSpellChecker", "NSWorkspace", "libc"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["NSArray", "NSData", "NSError", "NSFileManager", "NSGeometry", "NSPathUtilities", "NSRange", "NSString", "NSURL"] }
-raw-window-handle = "0.6"
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", default-features = false, features = ["font-kit", "runtime_shaders"] }
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
@@ -39,12 +39,16 @@ gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", default-fe
 # the same as GPUI's own
 windows = { version = "0.62.2", features = [
     "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
     "Win32_Media_Audio",
+    "Win32_Security",
     "Win32_System_Com",
     "Win32_System_Console",
     "Win32_System_DataExchange",
     "Win32_System_Memory",
     "Win32_System_SystemInformation",
+    "Win32_System_Threading",
     "Win32_UI_Accessibility",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",

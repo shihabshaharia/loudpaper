@@ -79,18 +79,15 @@ mod system {
 #[cfg(not(target_os = "macos"))]
 mod system {
     use super::State;
-    use std::{os::windows::process::CommandExt, process::Command};
 
     /// What the person's own programs that start with Windows are listed under.
     const RUN: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
     const NAME: &str = "Loudpaper";
     /// How it's opened then, with no window.
     const QUIETLY: &str = "--at-login";
-    /// No black window for the program that's asked.
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
     fn reg(args: &[&str]) -> bool {
-        let done = Command::new(r"C:\Windows\System32\reg.exe").args(args).creation_flags(CREATE_NO_WINDOW).output();
+        let done = crate::helper(r"C:\Windows\System32\reg.exe").args(args).output();
         done.is_ok_and(|out| out.status.success())
     }
 

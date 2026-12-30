@@ -773,7 +773,7 @@ mod system {
             assert!(!heard(u32::from(VK_RETURN.0), true), "Shift+Return is a new line");
             heard(u32::from(VK_RETURN.0), false);
             heard(u32::from(VK_LSHIFT.0), false);
-            taken();
+            taken().for_each(drop);
             assert!(heard(u32::from(VK_RETURN.0), true));
             assert!(heard(u32::from(VK_RETURN.0), false));
             assert!(taken().eq([(Key::Return, false)]));
@@ -782,7 +782,7 @@ mod system {
             use_key(TalkKey::RightCommand);
             assert!(heard(u32::from(VK_F9.0), true) && heard(u32::from(VK_F9.0), false), "F9 does nothing else");
             use_key(TalkKey::RightOption);
-            taken();
+            taken().for_each(drop);
             // AltGr: the left Control comes with it
             heard(u32::from(VK_LCONTROL.0), true);
             heard(u32::from(VK_RMENU.0), true);
@@ -790,7 +790,7 @@ mod system {
             heard(u32::from(VK_RMENU.0), false);
             heard(u32::from(VK_LCONTROL.0), false);
             use_key(TalkKey::Fn);
-            taken();
+            taken().for_each(drop);
         }
     }
 }

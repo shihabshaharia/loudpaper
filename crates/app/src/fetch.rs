@@ -14,7 +14,7 @@ use std::{
     fs,
     io::{self, Write},
     path::{Path, PathBuf},
-    process::{Child, Command, ExitStatus, Stdio},
+    process::{Child, ExitStatus, Stdio},
     sync::{
         Arc, Mutex, OnceLock,
         atomic::{AtomicBool, Ordering},
@@ -24,7 +24,7 @@ use std::{
 };
 use voice_core::{lang::Language, settings::Settings};
 
-const CURL: &str = if cfg!(windows) { r"C:\Windows\System32\curl.exe" } else { "/usr/bin/curl" };
+pub const CURL: &str = if cfg!(windows) { r"C:\Windows\System32\curl.exe" } else { "/usr/bin/curl" };
 const SHASUM: &str = if cfg!(windows) { r"C:\Windows\System32\certutil.exe" } else { "/usr/bin/shasum" };
 const TAR: &str = if cfg!(windows) { r"C:\Windows\System32\tar.exe" } else { "/usr/bin/tar" };
 
@@ -684,7 +684,7 @@ fn fetch_part_once(root: &Path, part: &Part, progress: &impl Fn(u64)) -> Result<
             let unpacked = room.join(format!("{name}.unpacked"));
             let _ = fs::remove_dir_all(&unpacked);
             fs::create_dir_all(&unpacked).map_err(|error| format!("no folder to unpack into: {error}"))?;
-            let out = Command::new(TAR)
+            let out = crate::helper(TAR)
                 .arg("-xjf")
                 .arg(&download)
                 .arg("-C")
@@ -750,7 +750,7 @@ fn wait_for(child: &Mutex<Child>, to: &Path, progress: impl Fn(u64)) -> Result<E
 
 /// Downloads `url` into `to`, going on from what's there, calling `progress` with how many bytes are in.
 fn download_to(url: &str, to: &Path, progress: impl Fn(u64)) -> Result<(), String> {
-    let mut curl = Command::new(CURL);
+    let mut curl = crate::helper(CURL);
     curl.args(["--fail", "--location", "--silent", "--show-error", "--retry", "3", "--retry-delay", "2"])
         // a connection that's gone quiet ends, rather than holding up every pack behind it
         .args(["--connect-timeout", "30", "--speed-limit", "1000", "--speed-time", "60"])
@@ -797,7 +797,7 @@ fn download_to(url: &str, to: &Path, progress: impl Fn(u64)) -> Result<(), Strin
 }
 
 fn sha256(file: &Path) -> Result<String, String> {
-    let mut shasum = Command::new(SHASUM);
+    let mut shasum = crate::helper(SHASUM);
     if cfg!(windows) {
         shasum.arg("-hashfile").arg(file).arg("SHA256");
     } else {

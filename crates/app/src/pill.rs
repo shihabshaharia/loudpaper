@@ -564,9 +564,20 @@ impl Pill {
             View::Finishing => self.working(),
             // most of the time they arrive, and there's nothing to say
             View::Pasted if self.is_working() => self.working(),
-            View::Pasted => self.with_recent(self.note(Icon::Check, GOOD, "Pasted. Not there? Press ⌘V"), cx),
+            View::Pasted => self.with_recent(
+                self.note(
+                    Icon::Check,
+                    GOOD,
+                    if cfg!(windows) { "Pasted. Not there? Press Ctrl+V" } else { "Pasted. Not there? Press ⌘V" },
+                ),
+                cx,
+            ),
             View::Copied => {
-                let note = self.note(Icon::Copy, GOOD, "Copied. Press ⌘V");
+                let note = self.note(
+                    Icon::Copy,
+                    GOOD,
+                    if cfg!(windows) { "Copied. Press Ctrl+V" } else { "Copied. Press ⌘V" },
+                );
                 // the reason it wasn't pasted, where it's one they can do something about
                 let (label, ask) = match deliver::blocked() {
                     Blocked::No => return vec![self.with_recent(note, cx)],
@@ -635,9 +646,20 @@ impl Pill {
                     (Some(line), _) => (format!("Downloading {line}"), "Try again once it’s in."),
                     (None, Some((pack, _))) => (
                         format!("{} couldn’t be downloaded", pack.name()),
-                        "Choose Set up… in the menu bar to try again.",
+                        if cfg!(windows) {
+                            "Choose Set up… from its icon by the clock to try again."
+                        } else {
+                            "Choose Set up… in the menu bar to try again."
+                        },
                     ),
-                    (None, None) => ("Speech model missing".into(), "Choose Set up… in the menu bar to download it."),
+                    (None, None) => (
+                        "Speech model missing".into(),
+                        if cfg!(windows) {
+                            "Choose Set up… from its icon by the clock to download it."
+                        } else {
+                            "Choose Set up… in the menu bar to download it."
+                        },
+                    ),
                 };
                 self.card(Icon::Warn, title.into(), said, None, cx)
             }

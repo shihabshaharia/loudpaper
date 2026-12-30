@@ -421,6 +421,10 @@ impl VoiceApp {
             &set_up,
             &quit,
         ])?;
+        if !MEETINGS {
+            menu.remove(&meeting_item)?;
+            menu.remove(&offer_notes)?;
+        }
         // for testing: in builds for development only
         if cfg!(debug_assertions)
             && let Some(at) = menu.items().iter().position(|item| item.id() == offer_notes.id())
@@ -535,7 +539,7 @@ impl VoiceApp {
             meeting_item,
             offer_notes,
             keep_audio,
-            call_watch: (demo.is_none() && saved.offer_notes).then(CallWatch::start),
+            call_watch: (MEETINGS && demo.is_none() && saved.offer_notes).then(CallWatch::start),
             calls: Calls::default(),
             card: None,
             starting: None,
@@ -731,7 +735,7 @@ impl VoiceApp {
         shortcut::use_key(now.talk_key);
 
         self.offer_notes.set_checked(now.offer_notes);
-        if now.offer_notes && self.call_watch.is_none() {
+        if MEETINGS && now.offer_notes && self.call_watch.is_none() {
             self.call_watch = Some(CallWatch::start());
         }
         if !now.stop_with_call
@@ -1855,6 +1859,13 @@ impl VoiceApp {
             meetings_window::open_meeting(file, cx);
         }
         self.tend_notes_problem(cx);
+        if WINDOW_WANTED.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            if settings::load().setup_done && !onboarding::is_open() {
+                meetings_window::open(cx);
+            } else {
+                SETUP_WANTED.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
         if SETUP_WANTED.swap(false, std::sync::atomic::Ordering::Relaxed) {
             self.open_setup(false, cx);
         }
@@ -2484,12 +2495,66 @@ pub const MODELS_FOLDER: &str = "Models";
 
 /// The face, 36 by 36, how dark each point is: made by scripts/make-icon.py. macOS colours it for the menu bar.
 fn icon() -> Result<Icon, tray_icon::BadIcon> {
+    // a face with its own colours: the taskbar may be light or dark
+    #[cfg(windows)]
+    return Icon::from_rgba(include_bytes!("../icon/tray.rgba").to_vec(), 32, 32);
+    #[cfg(not(windows))]
     const SIZE: u32 = 36;
+    #[cfg(not(windows))]
     let drawn = include_bytes!("../icon/menubar.alpha");
+    #[cfg(not(windows))]
     Icon::from_rgba(drawn.iter().flat_map(|&dark| [0, 0, 0, dark]).collect(), SIZE, SIZE)
 }
 
 gpui::actions!(loudpaper, [QuitLoudpaper, QuitCompletely, OpenSettings]);
+
+/// Whether this version takes notes of meetings: on Windows only dictation is there yet.
+const MEETINGS: bool = cfg!(target_os = "macos");
+
+/// A program that comes with the system, to run unseen: Windows would open a black window for it.
+fn helper(path: &str) -> std::process::Command {
+    #[allow(unused_mut)]
+    let mut command = std::process::Command::new(path);
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::os::windows::process::CommandExt::creation_flags(&mut command, CREATE_NO_WINDOW);
+    }
+    command
+}
+
+/// Loudpaper was opened again while it runs, on Windows: its window is to come forward.
+static WINDOW_WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether this is the only copy running. If not, the other is told to show its window. The Mac sees to that itself.
+#[cfg(windows)]
+fn is_only_copy() -> bool {
+    use windows::{
+        Win32::{
+            Foundation::{ERROR_ALREADY_EXISTS, GetLastError, WAIT_OBJECT_0},
+            System::Threading::{CreateEventW, INFINITE, SetEvent, WaitForSingleObject},
+        },
+        core::w,
+    };
+    // SAFETY: an event with a constant name; its handle is kept for as long as the app runs
+    unsafe {
+        let Ok(event) = CreateEventW(None, false, false, w!("Local\\app.loudpaper.open")) else { return true };
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            if !login_item::opened_at_login() {
+                let _ = SetEvent(event);
+            }
+            return false;
+        }
+        let event = event.0 as usize;
+        std::thread::spawn(move || {
+            let event = windows::Win32::Foundation::HANDLE(event as *mut _);
+            while WaitForSingleObject(event, INFINITE) == WAIT_OBJECT_0 {
+                WINDOW_WANTED.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+        });
+        true
+    }
+}
 
 /// Loudpaper was opened, by hand or from the Dock, before its setup was finished: the setup window is to come forward.
 static SETUP_WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -2546,6 +2611,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         _ => None,
     };
+    #[cfg(windows)]
+    if by_hand && !is_only_copy() {
+        return Ok(());
+    }
     app_log::keep();
     if let Some(what) = carried {
         eprintln!("{what}");

@@ -151,7 +151,8 @@ pub fn open(onboarding: Entity<Onboarding>, cx: &mut App) -> Task<gpui::Result<W
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(WIDTH), px(HEIGHT)), cx))),
         titlebar: Some(TitlebarOptions {
             title: Some("Set up Loudpaper".into()),
-            appears_transparent: true,
+            // Windows draws its own bar, with its own buttons
+            appears_transparent: cfg!(target_os = "macos"),
             traffic_light_position: Some(point(px(26.), px(26.))),
         }),
         focus: true,
@@ -289,6 +290,12 @@ impl Onboarding {
         if self.step() == Step::Languages {
             let mut saved = settings::load();
             saved.set_languages(&self.speaks);
+            if !crate::MEETINGS {
+                // nothing is summarized there: with this they've had their say on what's fetched
+                saved.summaries = Some(false);
+                saved.meeting_audio_days = saved.meeting_audio_days.or(Some(0));
+                saved.ai_asked = true;
+            }
             if let Err(error) = settings::save(&saved) {
                 eprintln!("settings: {error}");
             }
@@ -393,7 +400,7 @@ impl Onboarding {
             let size = fetch::megabytes(Pack::adds(language, &self.speaks));
             let size = if fetch::can_read(&[language]) && !(language == Language::Hindi && !fetch::here(Pack::Hinglish))
             {
-                "On this Mac".to_string()
+                if cfg!(windows) { "On this PC" } else { "On this Mac" }.to_string()
             } else if language == Language::English && !on {
                 // the wake word and telling voices apart are in it
                 format!("{size}, always included")
@@ -535,7 +542,7 @@ impl Onboarding {
                 .when(talk == self.talk, picked)
                 .on_click(cx.listener(move |this, _, _, cx| this.talk_with(talk, cx)))
         });
-        let emoji = (self.talk == TalkKey::Fn && !self.checks.fn_key_free).then(|| {
+        let emoji = (!cfg!(windows) && self.talk == TalkKey::Fn && !self.checks.fn_key_free).then(|| {
             div()
                 .flex()
                 .items_center()
@@ -583,13 +590,13 @@ impl Onboarding {
             this.at_login = Some(!on);
             cx.notify();
         });
-        div()
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .pt(px(8.))
-            .child(switch("at-login", on).on_click(change))
-            .child(div().text_size(px(14.)).child("Open Loudpaper when the Mac starts"))
+        div().flex().items_center().gap(px(10.)).pt(px(8.)).child(switch("at-login", on).on_click(change)).child(
+            div().text_size(px(14.)).child(if cfg!(windows) {
+                "Open Loudpaper when Windows starts"
+            } else {
+                "Open Loudpaper when the Mac starts"
+            }),
+        )
     }
 
     /// How the models are coming, at the foot of the picture: they download while the steps go on.
@@ -998,6 +1005,14 @@ impl Onboarding {
                     .text_size(px(20.))
                     .line_height(px(24.));
                 let cap = match self.talk {
+                    talk if cfg!(windows) => {
+                        let (sign, word) = match talk {
+                            TalkKey::Fn => ("Ctrl", "right"),
+                            TalkKey::RightOption => ("Alt", "right"),
+                            TalkKey::RightCommand => ("F9", ""),
+                        };
+                        cap.child(div().flex().justify_end().child(sign)).child(div().text_size(px(15.)).child(word))
+                    }
                     TalkKey::Fn => cap.child(div().flex().justify_end().child("fn")).child(icon(Icon::Globe, 24., INK)),
                     TalkKey::RightOption => {
                         cap.child(div().flex().justify_end().child("⌥")).child(div().text_size(px(15.)).child("option"))
@@ -1007,7 +1022,8 @@ impl Onboarding {
                         .child(div().text_size(px(15.)).child("command")),
                 };
                 let where_it_is = match self.talk {
-                    TalkKey::Fn => "Bottom left of the keyboard",
+                    TalkKey::RightCommand if cfg!(windows) => "In the top row of the keyboard",
+                    TalkKey::Fn if !cfg!(windows) => "Bottom left of the keyboard",
                     _ => "On the right of the space bar",
                 };
                 let said = if self.key_works { "Heard it. This key works" } else { "Press it now to check" };

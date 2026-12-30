@@ -229,24 +229,100 @@ pub fn others() -> Vec<(u32, Bounds<Pixels>)> {
     Vec::new()
 }
 
-// TODO(windows): where the mouse is, and WS_EX_TRANSPARENT
+/// The window as Windows knows it.
 #[cfg(not(target_os = "macos"))]
-fn mouse(_window: &Window) -> Option<(Point<Pixels>, bool)> {
-    None
+fn native(window: &Window) -> Option<windows::Win32::Foundation::HWND> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    match HasWindowHandle::window_handle(window).ok()?.as_raw() {
+        RawWindowHandle::Win32(handle) => Some(windows::Win32::Foundation::HWND(handle.hwnd.get() as *mut _)),
+        _ => None,
+    }
 }
 
-// TODO(windows): DWMWA_USE_IMMERSIVE_DARK_MODE
 #[cfg(not(target_os = "macos"))]
-pub fn dress(_window: &Window, _dark: bool) -> impl FnOnce() + use<> {
-    || {}
+fn mouse(window: &Window) -> Option<(Point<Pixels>, bool)> {
+    use windows::Win32::{
+        Foundation::POINT,
+        Graphics::Gdi::ScreenToClient,
+        UI::{
+            Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON},
+            WindowsAndMessaging::GetCursorPos,
+        },
+    };
+    let native = native(window)?;
+    let mut at = POINT::default();
+    // SAFETY: a point of our own to fill in, and a window that's alive while `window` is
+    let pressed = unsafe {
+        GetCursorPos(&mut at).ok()?;
+        ScreenToClient(native, &mut at).ok().ok()?;
+        [VK_LBUTTON, VK_RBUTTON].iter().any(|button| GetAsyncKeyState(i32::from(button.0)) < 0)
+    };
+    let scale = window.scale_factor();
+    Some((gpui::point(px(at.x as f32 / scale), px(at.y as f32 / scale)), pressed))
+}
+
+/// What Windows draws of an ordinary window, its bar and its edge, dark when the rest of it is.
+#[cfg(not(target_os = "macos"))]
+pub fn dress(window: &Window, dark: bool) -> impl FnOnce() + use<> {
+    use windows::{
+        Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute},
+        core::BOOL,
+    };
+    let native = native(window);
+    move || {
+        let Some(native) = native else { return };
+        let dark = BOOL::from(dark);
+        // SAFETY: a window of the app's own, and a value of the size that's said
+        let _ = unsafe {
+            DwmSetWindowAttribute(
+                native,
+                DWMWA_USE_IMMERSIVE_DARK_MODE,
+                (&raw const dark).cast(),
+                size_of::<BOOL>() as u32,
+            )
+        };
+    }
+}
+
+/// Changes how the window behaves: `on` are added, `off` taken away.
+#[cfg(not(target_os = "macos"))]
+fn restyle(native: windows::Win32::Foundation::HWND, on: u32, off: u32) {
+    use windows::Win32::UI::WindowsAndMessaging::{GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW};
+    // SAFETY: a window of the app's own, asked and told on the thread that made it
+    unsafe {
+        let now = GetWindowLongPtrW(native, GWL_EXSTYLE) as u32;
+        SetWindowLongPtrW(native, GWL_EXSTYLE, ((now | on) & !off) as isize);
+    }
 }
 
 #[cfg(not(target_os = "macos"))]
-fn take_clicks(_window: &Window, _takes: bool) {}
+fn take_clicks(window: &Window, takes: bool) {
+    use windows::Win32::UI::WindowsAndMessaging::WS_EX_TRANSPARENT;
+    if let Some(native) = native(window) {
+        let through = WS_EX_TRANSPARENT.0;
+        if takes { restyle(native, 0, through) } else { restyle(native, through, 0) }
+    }
+}
 
+/// Puts it on screen above everything, without taking the cursor from the app in front: a click on it doesn't either.
+/// Clicks go through to what's underneath until [`Drawn::mouse`] says otherwise.
 #[cfg(not(target_os = "macos"))]
 pub fn float(window: &Window) -> impl FnOnce() + use<> {
-    // TODO(windows): look at what Windows draws around it
-    window.activate_window();
-    || {}
+    use windows::Win32::UI::WindowsAndMessaging::{
+        HWND_TOPMOST, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, ShowWindow,
+        WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
+    };
+    let native = native(window);
+    // run after GPUI has let go of the window: Windows calls back into it
+    move || {
+        let Some(native) = native else { return };
+        // clicks only go through to another program's window when it's layered too
+        restyle(native, (WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TRANSPARENT).0, 0);
+        // SAFETY: a window of the app's own, on the thread that made it
+        unsafe {
+            let _ = ShowWindow(native, SW_SHOWNOACTIVATE);
+            let _ = SetWindowPos(native, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+    }
 }

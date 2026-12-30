@@ -12,8 +12,8 @@ pub fn folder() -> Option<PathBuf> {
     let data = if cfg!(target_os = "macos") {
         std::env::home_dir()?.join("Library/Application Support")
     } else {
-        // TODO(windows): check this is the right folder
-        PathBuf::from(std::env::var_os("APPDATA")?)
+        // not the one that follows them from computer to computer: the models are a gigabyte
+        PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
     };
     Some(data.join("Loudpaper"))
 }

@@ -137,7 +137,8 @@ impl TextField {
                 return;
             }
         }
-        let Some(command) = edit::command(&keys.key, held.shift, held.alt, held.platform, held.control) else { return };
+        let control = held.control && !cfg!(windows);
+        let Some(command) = edit::command(&keys.key, held.shift, held.alt, command_held(held), control) else { return };
         cx.stop_propagation();
         match command {
             Command::Move { step, forward, select } => {
@@ -530,4 +531,9 @@ impl Element for Line {
             field.scroll = scroll;
         });
     }
+}
+
+/// ⌘ on a Mac, Control on Windows.
+pub fn command_held(held: &gpui::Modifiers) -> bool {
+    if cfg!(windows) { held.control } else { held.platform }
 }
