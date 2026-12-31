@@ -12,7 +12,7 @@ use super::{
 };
 use crate::{
     chats::Chat,
-    look::{CLAY, INK, INK_BODY, INK_QUIET, Icon, LINE, LINE_POINTED, SOFT, icon, rgb, rgba},
+    look::{CLAY, INK, INK_BODY, INK_QUIET, Icon, LINE, LINE_POINTED, Press, SOFT, icon, rgb, rgba},
     own_ai, settings,
 };
 use gpui::{AnyElement, Context, Div, FontWeight, div, prelude::*, px};
@@ -56,7 +56,7 @@ impl MeetingsWindow {
             .text_size(px(13.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(rgb(INK))
-            .cursor_pointer()
+            .press()
             .hover(|style| style.bg(rgba(SOFT)))
             .on_click(cx.listener(|this, _, window, cx| {
                 this.toggle(Menu::Who, cx);
@@ -100,7 +100,7 @@ impl MeetingsWindow {
                 .text_size(px(12.))
                 .line_height(px(17.))
                 .text_color(rgb(if on { INK } else { INK_BODY }))
-                .cursor_pointer()
+                .press()
                 .hover(|style| style.bg(rgba(SOFT)))
                 .child(model.name)
                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -160,7 +160,7 @@ impl MeetingsWindow {
             .py(px(6.))
             .rounded(px(8.))
             .text_size(px(14.))
-            .cursor_pointer()
+            .press()
             .hover(|style| style.bg(rgba(SOFT)))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.menu = None;

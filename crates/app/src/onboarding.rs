@@ -15,7 +15,7 @@ use crate::{
     login_item,
     look::{
         self, CARD, CLAY, FONT, HAIRLINE, INK, INK_BODY, INK_QUIET, Icon, LIGHT, LIGHT_QUIET, LINE, LINE_POINTED, PAGE,
-        RED, SIDE, SWITCH_OFF, VOICE, YOURS, app_icon, bars, button, dark, icon, rgb, rgba, switch,
+        Press, RED, SIDE, SWITCH_OFF, VOICE, YOURS, app_icon, bars, button, dark, icon, rgb, rgba, switch,
     },
     meetings_window::parts::{handle, title},
     mic,
@@ -402,8 +402,10 @@ impl Onboarding {
     }
 
     /// Return is the main button.
-    fn key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if event.keystroke.key == "enter" && !event.keystroke.modifiers.modified() && !event.is_held {
+    fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // on what Tab came to, Return presses that
+        let here = self.focus.is_focused(window) || window.focused(cx).is_none();
+        if here && event.keystroke.key == "enter" && !event.keystroke.modifiers.modified() && !event.is_held {
             cx.stop_propagation();
             self.act(cx);
         }
@@ -493,7 +495,7 @@ impl Onboarding {
                 .border_1()
                 .border_color(rgba(LINE))
                 .when(on, |d| d.bg(rgba(YOURS)).border_color(rgb(CLAY)))
-                .cursor_pointer()
+                .press()
                 // a box to tick, as more than one can be
                 .child(
                     div()
@@ -580,7 +582,7 @@ impl Onboarding {
                 .border_1()
                 .border_color(if on { rgb(CLAY) } else { rgba(LINE) })
                 .when(on, |d| d.bg(rgba(YOURS)))
-                .cursor_pointer()
+                .press()
                 .child(
                     div()
                         .flex()
@@ -680,7 +682,7 @@ impl Onboarding {
                 .rounded(px(12.))
                 .border_1()
                 .border_color(rgba(LINE))
-                .cursor_pointer()
+                .press()
         };
         let choices = TalkKey::SUGGESTED.into_iter().enumerate().map(|(n, talk)| {
             choice(n)
@@ -929,7 +931,7 @@ impl Onboarding {
                 .border_color(rgba(LINE))
                 .when(done, picked)
                 .font_weight(FontWeight::MEDIUM)
-                .cursor_pointer()
+                .press()
                 .child(crate::meetings_window::app_sign(app, 16.))
                 .child(label)
                 .on_click(cx.listener(move |this, _, _, cx| this.connect(app, cx)))
@@ -955,7 +957,7 @@ impl Onboarding {
                 .border_color(rgba(LINE))
                 .when(on, picked)
                 .font_weight(FontWeight::MEDIUM)
-                .cursor_pointer()
+                .press()
                 .child(kept_audio::days_name(days))
                 .on_click(cx.listener(move |this, _, _, cx| this.keep_audio(days, cx)))
         });
@@ -1514,6 +1516,8 @@ impl Render for Onboarding {
         div()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
+            .on_action(|_: &crate::menus::NextField, window, cx| window.focus_next(cx))
+            .on_action(|_: &crate::menus::PreviousField, window, cx| window.focus_prev(cx))
             .size_full()
             .relative()
             .flex()

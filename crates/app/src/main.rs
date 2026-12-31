@@ -11,6 +11,7 @@ mod call_names;
 mod call_watch;
 mod card;
 mod chats;
+mod context_menu;
 mod deliver;
 mod dictations;
 mod face;
@@ -25,6 +26,7 @@ mod look;
 mod meeting;
 mod meeting_bar;
 mod meetings_window;
+mod menus;
 mod mic;
 mod mic_list;
 mod motion;
@@ -37,6 +39,7 @@ mod preferences;
 mod quitting;
 mod reader;
 mod reply;
+mod scroll_bar;
 mod settings;
 mod shortcut;
 mod sounds;
@@ -291,6 +294,8 @@ struct VoiceApp {
     reads: bool,
     /// What the notes are called while they only have the date: "Slack call".
     notes_call: Option<&'static str>,
+    /// The calendar's link for the notes being taken goes to Google Meet.
+    notes_in_meet: bool,
     /// What's wrong with the microphone for the notes, to say on the pill; and that the pill says so now: choosing
     /// another there is for the notes, not for a dictation.
     notes_problem: Option<Problem>,
@@ -567,6 +572,7 @@ impl VoiceApp {
             was_free: false,
             reads: false,
             notes_call: None,
+            notes_in_meet: false,
             notes_problem: None,
             pill_for_notes: false,
             notes_of: None,
@@ -679,11 +685,14 @@ impl VoiceApp {
                 let now = calendar::now();
                 let chosen = self.notes_for.take().filter(|event| event.is_near(now));
                 let going_on = || calendar::taking_notes_in(&self.events, now, self.calls.going_on());
+                self.notes_in_meet = false;
                 if go_on.is_some() {
                     eprintln!("meeting: gone on with, {} s in", meeting.length(self.now()) / 1_000);
                 } else if let Some(event) = chosen.as_ref().or_else(going_on) {
                     eprintln!("meeting: named after its calendar event");
                     self.reminded.push((event.title.clone(), event.start));
+                    let link = event.link.as_deref();
+                    self.notes_in_meet = link.is_some_and(|link| link.contains("//meet.google.com/"));
                     meeting.name(&event.title);
                     meeting.invite(&event.people);
                 }
@@ -863,6 +872,7 @@ impl VoiceApp {
             // or started long before it, once it's surely a call
             let surely = self.calls.surely_going_on() == Some(app);
             if self.notes_of.is_none() && (meeting.elapsed(now) < within || surely) {
+                meeting.is_in(app, self.notes_in_meet);
                 self.notes_of = Some(app);
                 self.notes_call = Some(app.call());
             }
@@ -986,7 +996,8 @@ impl VoiceApp {
             && self.meeting.is_none()
         {
             self.toggle_meeting();
-            if self.meeting.is_some() {
+            if let Some(meeting) = &mut self.meeting {
+                meeting.is_in(app, self.notes_in_meet);
                 self.notes_of = Some(app);
                 self.notes_call = Some(app.call());
             }
@@ -996,7 +1007,10 @@ impl VoiceApp {
             && self.meeting.is_none()
         {
             self.start_notes(Some(&file));
-            if self.meeting.is_some() {
+            if let Some(meeting) = &mut self.meeting {
+                if let Some(app) = app {
+                    meeting.is_in(app, self.notes_in_meet);
+                }
                 self.notes_of = app;
                 self.notes_call = app.map(CallApp::call);
             } else {
@@ -2619,8 +2633,6 @@ fn icon() -> Result<Icon, tray_icon::BadIcon> {
     Icon::from_rgba(drawn.iter().flat_map(|&dark| [0, 0, 0, dark]).collect(), SIZE, SIZE)
 }
 
-gpui::actions!(loudpaper, [QuitLoudpaper, QuitCompletely, OpenSettings]);
-
 /// Loudpaper was opened, by hand or from the Dock, before its setup was finished: the setup window is to come forward.
 static SETUP_WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -2730,21 +2742,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         // as Granola: quitting closes the window and the app goes on in the menu bar, or dictation would end, and a
         // meeting's notes half way. Quit Completely ends it
         quitting::watch();
-        cx.on_action(|_: &QuitLoudpaper, cx| {
-            meetings_window::close(cx);
-            onboarding::close();
-        });
-        cx.on_action(|_: &QuitCompletely, _| quitting::completely());
-        cx.bind_keys([gpui::KeyBinding::new("cmd-q", QuitLoudpaper, None)]);
-        cx.on_action(|_: &OpenSettings, cx| meetings_window::open_settings(preferences::Page::General, cx));
         // beside the Apple menu, while it's in the Dock
-        cx.set_menus(vec![gpui::Menu::new("Loudpaper").items([
-            gpui::MenuItem::action("Settings…", OpenSettings),
-            gpui::MenuItem::separator(),
-            gpui::MenuItem::action("Quit Completely", QuitCompletely),
-            gpui::MenuItem::separator(),
-            gpui::MenuItem::action("Quit Loudpaper", QuitLoudpaper),
-        ])]);
+        menus::set_up(cx);
         // kept for as long as the app runs
         cx.on_app_quit(move |_| {
             let _app = &app;

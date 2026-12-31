@@ -6,6 +6,19 @@ Every version, newest first. The [download page](https://github.com/shihabshahar
 "- **Name**: what it does for people". Under each version, "elsewhere" says which of it the landing page and README show
 too, and what still has to be put there. A release stops while that line is missing or says "to do". -->
 
+## Next
+
+<!-- elsewhere: to do -->
+
+- **Ticking off feels like something**: the circle pops, a line runs through the words, and the day's tally gets a dot. Finish everything and the face is happy for you. With two soft sounds, which the Sounds switch in Settings turns off
+- **A week to look back on**: the Action items page shows what you finished day by day, with a bar for each of the last seven days
+- **Find a call quickly**: each one shows the app it was in and how long it took, and a call with one person goes by their name. Buttons on Home show only WhatsApp, Google Meet or Slack calls, and search knows the app too
+- **Who was this?** A call whose other person isn't known asks once, right in the list
+- **More like a Mac app**: undo and redo in every box, the Mac's usual editing keys, a full menu bar with shortcuts, and right-click menus on meetings, folders and text
+- **Works without the mouse**: Tab goes from button to button, Return or Space presses, and arrows and Page Down scroll. Buttons, lists and boxes have names for VoiceOver to read
+- **Small things**: scrollbars you can drag, switches that slide, a window that opens where you left it, and an Ask page ready to type in
+- **Fixed**: the box that offers to join a meeting moved down for other apps' messages and stayed there. Now it goes back up once they've gone
+
 ## 0.1.2 (30 December 2026)
 
 <!-- elsewhere: README and landing page say that your own Claude or Codex can write summaries and answer, that action items have a page, that Ask can be spoken to, and that more AI apps connect and can tick one off; what leaves your Mac, in both and on the privacy page, says what goes to Google, Anthropic and OpenAI, and when; the README's pictures of the app are still of 0.1.0 -->

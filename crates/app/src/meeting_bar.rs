@@ -561,7 +561,6 @@ impl MeetingBar {
             div()
                 .id("bar")
                 .size_full()
-                .cursor_pointer()
                 .on_mouse_down(MouseButton::Left, pressed)
                 .on_click(cx.listener(|this, _, _, cx| {
                     if !this.dragged {
@@ -728,7 +727,6 @@ impl MeetingBar {
                     .h(px(28.))
                     .px(px(8.))
                     .rounded_full()
-                    .cursor_pointer()
                     .text_color(rgb(INK_BODY))
                     .hover(|style| style.bg(rgba(SOFT)))
                     .on_click(cx.listener(|this, _, _, cx| this.choose_microphone(cx)))

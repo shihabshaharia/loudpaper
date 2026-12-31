@@ -44,6 +44,8 @@ impl InCall {
 }
 
 const CALL: &str = "<!-- the call: ";
+/// How the line of the notes starts that says which app the call was in: `<!-- call in: WhatsApp -->`.
+pub const CALL_IN: &str = "<!-- call in: ";
 const NOBODY_CAME: &str = "<!-- the call: nobody came -->";
 
 /// The line of the notes that says when the call was: `<!-- the call: 3:12 to 47:05 -->`, "-" for an end not known.
@@ -134,6 +136,9 @@ impl Meeting {
                 && turn.is_none()
             {
                 invited = people.split(';').map(|name| name.trim().to_string()).filter(|n| !n.is_empty()).collect();
+                continue;
+            }
+            if turn.is_none() && line.starts_with(CALL_IN) {
                 continue;
             }
             if let (Some(seen), None) = (read_call(line), &turn) {

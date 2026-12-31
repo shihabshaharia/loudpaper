@@ -21,6 +21,7 @@ pub(crate) mod parts;
 mod say;
 mod series;
 mod suggested;
+mod tick;
 mod to_do;
 mod trash;
 mod update_card;
@@ -30,7 +31,7 @@ mod who_answers;
 use crate::calendar::Event;
 use crate::{
     dictations::{self, Dictation},
-    look, meeting, meeting_bar,
+    look, meeting, meeting_bar, menus,
     mic::Microphone,
     motion::{self, Ease, Glide},
     overlay,
@@ -235,10 +236,6 @@ enum Awaiting {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum From {
     Nowhere,
-    /// Further in.
-    Right,
-    /// Back out.
-    Left,
     Below,
 }
 
@@ -251,6 +248,8 @@ pub struct MeetingsWindow {
     dictations: Vec<Dictation>,
     coming_up: ComingUp,
     to_do: to_do::ToDo,
+    /// Only the calls in this app are shown on Home.
+    only: Option<voice_core::calls::CallPlace>,
     filing: series::Filing,
     /// The last line of the to dos, to type another.
     new_to_do: Entity<TextField>,
@@ -459,7 +458,8 @@ fn open_at(at: At, cx: &mut App) {
             traffic_light_position: Some(point(px(18.), px(18.))),
         }),
         focus: true,
-        show: true,
+        // once it's where they left it
+        show: false,
         kind: WindowKind::Normal,
         is_resizable: true,
         is_minimizable: true,
@@ -484,7 +484,17 @@ fn open_at(at: At, cx: &mut App) {
             let open = cx.global_mut::<Open>();
             open.opening = false;
             match opened {
-                Ok(window) => open.window = Some(window),
+                Ok(window) => {
+                    open.window = Some(window);
+                    // where and as big as they left it
+                    let keep = window.update(cx, |_, window, _| overlay::keep_place(window));
+                    cx.defer(move |cx| {
+                        if let Ok(keep) = keep {
+                            keep();
+                        }
+                        let _ = window.update(cx, |_, window, _| window.activate_window());
+                    });
+                }
                 Err(error) => {
                     eprintln!("meetings window: {error}");
                     leave_the_dock(cx);
@@ -520,9 +530,11 @@ pub fn close(cx: &mut App) {
 }
 
 /// The keys an input method has, or that are somebody else's.
-fn is_plain(field: &Entity<TextField>, event: &KeyDownEvent, cx: &App) -> bool {
+fn is_plain(field: &Entity<TextField>, event: &KeyDownEvent, window: &Window, cx: &App) -> bool {
     let held = &event.keystroke.modifiers;
-    !field.read(cx).is_composing() && !held.platform && !held.control && !held.alt
+    // on a button beside it, Return presses the button
+    let in_it = field.read(cx).focus_handle(cx).is_focused(window);
+    in_it && !field.read(cx).is_composing() && !held.platform && !held.control && !held.alt
 }
 
 impl MeetingsWindow {
@@ -553,6 +565,8 @@ impl MeetingsWindow {
                 cx.notify();
             }),
             cx.observe(&find, |_, _, cx| cx.notify()),
+            // what had the keys is gone, as when a menu closes: the window has them again
+            cx.on_focus_lost(window, |this, window, cx| window.focus(&this.focus, cx)),
             cx.observe(&question, |this, question, cx| {
                 if question.read(cx).at_end() {
                     this.answers.question_scroll.scroll_to_bottom();
@@ -599,6 +613,7 @@ impl MeetingsWindow {
             dictations: Vec::new(),
             coming_up: ComingUp::new(),
             to_do: to_do::ToDo::new(),
+            only: None,
             filing: series::Filing::read(),
             new_to_do,
             reply: None,
@@ -1133,12 +1148,7 @@ impl MeetingsWindow {
             self.problem = None;
             self.drop_reply();
             self.drop_mic();
-            self.come_from(match (&page, &self.page) {
-                (Page::Meeting(_), Page::Settings | Page::AiApps) => From::Nowhere,
-                (Page::Meeting(_), _) => From::Right,
-                (_, Page::Meeting(_)) => From::Left,
-                _ => From::Nowhere,
-            });
+            self.come_from(From::Nowhere);
             match (&page, &self.page) {
                 (Page::Settings | Page::AiApps, Page::Settings | Page::AiApps) => {}
                 (Page::Settings | Page::AiApps, before) => {
@@ -1175,6 +1185,9 @@ impl MeetingsWindow {
         if self.is_live() {
             self.open_pad(window, cx);
             self.said_scroll.scroll_to_bottom();
+        } else if self.page == Page::Ask && self.can_ask() {
+            // it's what the page is for
+            window.focus(&self.question.read(cx).focus_handle(cx), cx);
         } else {
             window.focus(&self.focus, cx);
         }
@@ -1330,6 +1343,16 @@ impl MeetingsWindow {
         cx.notify();
     }
 
+    /// Opens a call whose one other person has no name yet, to type it where they first speak.
+    fn who_was_it(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        self.show(path, window, cx);
+        if let Some(turn) = self.shown().filter(|meeting| meeting.path == path).and_then(|m| m.notes.unknown()) {
+            self.set_tab(Tab::Said, window, cx);
+            self.start_naming(turn, window, cx);
+            self.speaker.update(cx, |field, _| field.set_placeholder("Their name"));
+        }
+    }
+
     /// Stops typing a speaker's name; kept, it goes on all their turns. Nothing typed changes nothing.
     fn end_naming(&mut self, keep: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some((path, _, from)) = self.naming.take() else { return };
@@ -1460,8 +1483,11 @@ impl MeetingsWindow {
             if live {
                 wish(Wish::Stop);
             }
-            let back = self.back.clone();
-            self.go(back, window, cx);
+            // from a list, they stay there
+            if self.page == Page::Meeting(path.to_path_buf()) {
+                let back = self.back.clone();
+                self.go(back, window, cx);
+            }
         }
         self.rescan(cx);
         deleted
@@ -1655,7 +1681,7 @@ impl MeetingsWindow {
             self.open_found(true, window, cx);
             return cx.stop_propagation();
         }
-        if !is_plain(&self.search, event, cx) {
+        if !is_plain(&self.search, event, window, cx) {
             return;
         }
         let Some(chosen) = self.searching else { return };
@@ -1681,7 +1707,7 @@ impl MeetingsWindow {
 
     /// The keys the question field leaves to the window.
     fn question_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if !is_plain(&self.question, event, cx) {
+        if !is_plain(&self.question, event, window, cx) {
             return;
         }
         if self.mic_key(&event.keystroke.key, cx) {
@@ -1706,7 +1732,7 @@ impl MeetingsWindow {
         if self.mic_key(&event.keystroke.key, cx) {
             return cx.stop_propagation();
         }
-        if !is_plain(&self.new_to_do, event, cx) {
+        if !is_plain(&self.new_to_do, event, window, cx) {
             return;
         }
         match event.keystroke.key.as_str() {
@@ -1722,7 +1748,7 @@ impl MeetingsWindow {
 
     /// Return keeps what's typed for a title or a speaker's name, Escape doesn't.
     fn name_key(&mut self, title: bool, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if !is_plain(if title { &self.title } else { &self.speaker }, event, cx) {
+        if !is_plain(if title { &self.title } else { &self.speaker }, event, window, cx) {
             return;
         }
         let keep = match event.keystroke.key.as_str() {
@@ -1739,24 +1765,117 @@ impl MeetingsWindow {
     }
 
     /// The keys that work anywhere in the window, once whatever has the cursor has left them.
+    /// What the menus and their keys do here: only what can be done now, so the rest is grey.
+    fn with_actions<E: InteractiveElement + FluentBuilder>(&self, on: E, cx: &mut Context<Self>) -> E {
+        let free = self.dialog.is_none();
+        let live = meeting::recording_now().is_some();
+        let on = on
+            .on_action(|_: &menus::CloseWindow, window, _| window.remove_window())
+            .on_action(|_: &menus::Minimize, window, _| window.minimize_window())
+            .on_action(|_: &menus::Zoom, window, _| window.zoom_window())
+            .on_action(|_: &menus::ShowWindow, window, _| window.activate_window())
+            .on_action(cx.listener(|this, _: &menus::NextField, window, cx| this.tab_to(true, window, cx)))
+            .on_action(cx.listener(|this, _: &menus::PreviousField, window, cx| this.tab_to(false, window, cx)));
+        if !free {
+            return on;
+        }
+        macro_rules! goes {
+            ($to:expr, $action:ty, $page:expr) => {
+                $to.on_action(cx.listener(|this, _: &$action, window, cx| this.go($page, window, cx)))
+            };
+        }
+        let on = goes!(on, menus::GoHome, Page::Home);
+        let on = goes!(on, menus::GoAsk, Page::Ask);
+        let on = goes!(on, menus::GoActionItems, Page::ActionItems);
+        let on = goes!(on, menus::GoDictation, Page::Dictation);
+        on.on_action(cx.listener(|this, _: &menus::FindMeetings, window, cx| this.open_search(window, cx)))
+            .on_action(cx.listener(|this, _: &menus::NewFolder, window, cx| {
+                this.ask_first(Dialog::NewFolder(None), window, cx);
+            }))
+            .when(!live, |on| on.on_action(cx.listener(|this, _: &menus::StartNotes, _, cx| this.start_notes(cx))))
+            .when(live, |on| on.on_action(|_: &menus::StopNotes, _, _| wish(Wish::Stop)))
+            .when(self.can_ask(), |on| {
+                on.on_action(cx.listener(|this, _: &menus::AskHere, window, cx| {
+                    window.focus(&this.question.read(cx).focus_handle(cx), cx);
+                    this.show_answers(cx);
+                }))
+            })
+            .when(self.can_go_back(), |on| {
+                on.on_action(cx.listener(|this, _: &menus::GoBack, window, cx| this.go_back(window, cx)))
+            })
+            .when(self.shown().is_some() && !self.is_live(), |on| {
+                on.on_action(cx.listener(|this, _: &menus::FindHere, window, cx| this.open_find(window, cx)))
+            })
+            .when(!matches!(self.page, Page::Settings | Page::AiApps), |on| {
+                on.on_action(cx.listener(|this, _: &menus::ToggleSide, _, cx| this.fold(cx)))
+            })
+    }
+
+    /// To the next thing that can be pressed or typed in, or the one before; not to a field under what's open.
+    fn tab_to(&self, next: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let over = |(field, _): &(&Entity<TextField>, bool)| match (&self.dialog, self.searching) {
+            (Some(_), _) => **field == self.folder_name,
+            (None, Some(_)) => **field == self.search,
+            (None, None) => self.menu.is_none(),
+        };
+        let under = self.fields().into_iter().filter(|field| !over(field));
+        let under: Vec<_> = under.map(|(field, _)| field.read(cx).focus_handle(cx)).collect();
+        // each field once at most
+        for _ in 0..=under.len() {
+            if next {
+                window.focus_next(cx)
+            } else {
+                window.focus_prev(cx)
+            }
+            if !under.iter().any(|field| field.is_focused(window)) {
+                break;
+            }
+        }
+    }
+
+    /// Tab or the arrows have come to something that can be pressed.
+    fn on_a_button(&self, window: &Window, cx: &App) -> bool {
+        let typing = self.fields().iter().any(|(field, _)| field.read(cx).focus_handle(cx).is_focused(window));
+        !typing && !self.focus.is_focused(window) && window.focused(cx).is_some()
+    }
+
+    /// What the arrows and the page keys do with nothing else to do: scroll the page.
+    fn scroll_by(&mut self, key: &str, back: bool, cx: &mut Context<Self>) {
+        let page = if self.is_live() { &self.said_scroll } else { &self.scroll };
+        let (at, most) = (page.offset(), page.max_offset().y);
+        // the last line stays in view, to go on reading from
+        let screen = (page.bounds().size.height - px(40.)).max(px(40.));
+        let to = match key {
+            "up" => at.y + px(40.),
+            "down" => at.y - px(40.),
+            "pageup" => at.y + screen,
+            "space" if back => at.y + screen,
+            "home" => px(0.),
+            "end" => -most,
+            _ => at.y - screen,
+        };
+        page.set_offset(point(at.x, to.clamp(-most, px(0.))));
+        cx.notify();
+    }
+
+    fn can_go_back(&self) -> bool {
+        match self.page {
+            Page::Ask => self.answers.chat.is_some(),
+            Page::Meeting(_) | Page::Settings | Page::AiApps => true,
+            _ => false,
+        }
+    }
+
+    /// Folds the side away, or out again.
+    fn fold(&mut self, cx: &mut Context<Self>) {
+        self.folded = !self.folded;
+        menus::show(!self.folded, cx);
+        cx.notify();
+    }
+
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keys = &event.keystroke;
         let held = &keys.modifiers;
-        if held.platform && !held.control && !held.alt {
-            match keys.key.as_str() {
-                "w" => window.remove_window(),
-                _ if self.dialog.is_some() => return,
-                "k" => self.open_search(window, cx),
-                "j" if self.can_ask() => {
-                    window.focus(&self.question.read(cx).focus_handle(cx), cx);
-                    self.show_answers(cx);
-                }
-                "[" => self.go_back(window, cx),
-                "f" if self.shown().is_some() && !self.is_live() => self.open_find(window, cx),
-                _ => return,
-            }
-            return cx.stop_propagation();
-        }
         let composing = self.fields().iter().any(|(field, _)| field.read(cx).is_composing());
         if composing || held.control || held.alt || held.platform {
             return;
@@ -1765,7 +1884,17 @@ impl MeetingsWindow {
             return cx.stop_propagation();
         }
         match keys.key.as_str() {
+            // what Tab came to is pressed instead
+            "enter" | "space" if self.on_a_button(window, cx) => return,
+            // what can't be taken back is clicked, or come to with Tab
+            "enter" if matches!(self.dialog, Some(Dialog::ClearDictations | Dialog::Join { .. })) => {}
             "enter" if self.dialog.is_some() => self.confirm(window, cx),
+            "up" | "down" if self.menu.is_some() || self.on_a_button(window, cx) => {
+                self.tab_to(keys.key == "down", window, cx);
+            }
+            "up" | "down" | "pageup" | "pagedown" | "home" | "end" | "space" if self.dialog.is_none() => {
+                self.scroll_by(&keys.key, held.shift, cx);
+            }
             "escape" => self.close_top(window, cx),
             _ => return,
         }

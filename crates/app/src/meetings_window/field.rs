@@ -9,19 +9,40 @@
 
 mod edit;
 mod pad;
+mod past;
 
-use crate::look::{CARD, INK, INK_QUIET, LINE, SELECTION, TYPING, VOICE, rgb, rgba};
+use crate::{
+    context_menu::{self, Choice, choice},
+    look::{CARD, CHOSEN, INK, INK_QUIET, LINE, SELECTION, TYPING, VOICE, rgb, rgba},
+    menus, motion,
+};
 use edit::{Command, Edit, Step};
 use gpui::{
     App, Bounds, ClipboardItem, ContentMask, Context, CursorStyle, Element, ElementId, ElementInputHandler, Entity,
     EntityInputHandler, FocusHandle, Focusable, GlobalElementId, KeyDownEvent, LayoutId, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ShapedLine, SharedString, Style, TextAlign, TextRun,
-    UTF16Selection, UnderlineStyle, Window, div, fill, point, prelude::*, px, relative, size,
+    MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, Rgba, Role, ShapedLine, SharedString, Style, TextAlign,
+    TextRun, UTF16Selection, UnderlineStyle, Window, div, fill, point, prelude::*, px, relative, size,
 };
 use pad::Pad;
-use std::ops::Range;
+use past::{By, Past};
+use std::{
+    ops::Range,
+    time::{Duration, Instant},
+};
 
 const CARET_WIDTH: f32 = 1.5;
+/// The caret is there this long, and gone as long.
+const BLINK: Duration = Duration::from_millis(530);
+/// Left alone this long it stays, so an open window nobody types in isn't drawn over and over.
+const BLINKS_FOR: Duration = Duration::from_secs(30);
+
+/// What dragging selects by, as the first click chose.
+#[derive(Clone)]
+struct Drag {
+    by: Step,
+    /// What was selected as it began: that stays selected whichever way it goes.
+    from: Range<usize>,
+}
 
 pub struct TextField {
     focus: FocusHandle,
@@ -37,14 +58,20 @@ pub struct TextField {
     bare: bool,
     bounds: Option<Bounds<Pixels>>,
     /// The mouse button is down and dragging selects.
-    selecting: bool,
+    selecting: Option<Drag>,
+    past: Past,
+    /// When something was last typed or moved in it: the caret shows from then, and blinks after.
+    touched: Instant,
+    blinking: bool,
+    /// The keys went to it when last drawn.
+    had_keys: bool,
 }
 
 impl TextField {
     /// An empty field that holds up to `limit` characters.
     pub fn new(limit: usize, cx: &mut Context<Self>) -> Self {
         Self {
-            focus: cx.focus_handle(),
+            focus: cx.focus_handle().tab_stop(true),
             edit: Edit::new(limit),
             placeholder: SharedString::default(),
             scroll: px(0.),
@@ -52,7 +79,11 @@ impl TextField {
             pad: Pad::default(),
             bare: false,
             bounds: None,
-            selecting: false,
+            selecting: None,
+            past: Past::default(),
+            touched: Instant::now(),
+            blinking: false,
+            had_keys: false,
         }
     }
 
@@ -89,6 +120,7 @@ impl TextField {
 
     pub fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.edit.clear();
+        self.past.forget();
         self.scroll = px(0.);
         self.changed(window, cx);
     }
@@ -97,6 +129,7 @@ impl TextField {
     /// at the end, to go on from there.
     pub fn set_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.edit.load(text);
+        self.past.forget();
         if !self.edit.lines {
             self.edit.select_all();
             // the caret at the start, so that's the part of a long line in view
@@ -109,7 +142,19 @@ impl TextField {
     /// Puts `text` in the field with nothing selected, to be read more than changed.
     pub fn fill(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.edit.load(text);
+        self.past.forget();
         self.scroll = px(0.);
+        self.changed(window, cx);
+    }
+
+    /// The same, for words they said or chose: Undo takes them back out.
+    pub fn put(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.past.change(&mut self.edit, By::Other, Instant::now(), |edit| edit.load(text));
+        self.changed(window, cx);
+    }
+
+    fn change(&mut self, by: By, how: impl FnOnce(&mut Edit), window: &mut Window, cx: &mut Context<Self>) {
+        self.past.change(&mut self.edit, by, Instant::now(), how);
         self.changed(window, cx);
     }
 
@@ -119,8 +164,7 @@ impl TextField {
         if self.edit.lines && !self.is_composing() && !held.platform && !held.control {
             let forward = match keys.key.as_str() {
                 "enter" => {
-                    self.edit.insert("\n");
-                    self.changed(window, cx);
+                    self.change(By::Typing, |edit| edit.insert("\n"), window, cx);
                     cx.stop_propagation();
                     return;
                 }
@@ -135,6 +179,7 @@ impl TextField {
                 } else {
                     self.edit.move_to(to)
                 }
+                self.past.moved();
                 self.moved(window, cx);
                 cx.stop_propagation();
                 return;
@@ -142,37 +187,52 @@ impl TextField {
         }
         let Some(command) = edit::command(&keys.key, held.shift, held.alt, held.platform, held.control) else { return };
         cx.stop_propagation();
+        self.run(command, window, cx);
+    }
+
+    fn run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         match command {
             Command::Move { step, forward, select } => {
                 self.edit.go(step, forward, select);
+                self.past.moved();
                 self.moved(window, cx);
             }
             Command::Delete { step, forward } => {
-                if self.edit.delete(step, forward) {
-                    self.changed(window, cx);
-                }
+                self.change(By::Deleting, |edit| _ = edit.delete(step, forward), window, cx);
             }
             Command::SelectAll => {
                 self.edit.select_all();
+                self.past.moved();
                 self.moved(window, cx);
             }
             Command::Copy => self.copy(cx),
             Command::Cut => {
                 if !self.edit.selected.is_empty() {
                     self.copy(cx);
-                    self.edit.insert("");
-                    self.changed(window, cx);
+                    self.change(By::Other, |edit| edit.insert(""), window, cx);
                 }
             }
             Command::Paste => {
                 let pasted = cx.read_from_clipboard().and_then(|item| item.text()).unwrap_or_default();
-                if self.edit.lines {
-                    self.edit.insert(&pasted.replace('\t', " "));
+                let pasted = if self.edit.lines {
+                    pasted.replace('\t', " ")
                 } else {
                     // line breaks and runs of spaces become one space
-                    self.edit.insert(&pasted.split_whitespace().collect::<Vec<_>>().join(" "));
+                    pasted.split_whitespace().collect::<Vec<_>>().join(" ")
+                };
+                self.change(By::Other, |edit| edit.insert(&pasted), window, cx);
+            }
+            // partway through a letter, that's the input method's
+            Command::Undo | Command::Redo if self.is_composing() => {}
+            Command::Undo => {
+                if self.past.undo(&mut self.edit) {
+                    self.changed(window, cx);
                 }
-                self.changed(window, cx);
+            }
+            Command::Redo => {
+                if self.past.redo(&mut self.edit) {
+                    self.changed(window, cx);
+                }
             }
         }
     }
@@ -184,11 +244,13 @@ impl TextField {
     }
 
     fn moved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.touched = Instant::now();
         window.notify_text_selection_changed(&self.focus);
         cx.notify();
     }
 
     fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.touched = Instant::now();
         window.notify_text_input_changed(&self.focus);
         cx.notify();
     }
@@ -196,34 +258,132 @@ impl TextField {
     fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
         let at = self.index_at(event.position);
-        if event.click_count == 2 {
-            // a double click selects the word under it
-            let end = edit::next_word(&self.edit.text, at);
-            let start = edit::prev_word(&self.edit.text, end);
-            self.edit.move_to(start.min(at));
-            self.edit.select_to(end);
-        } else if event.click_count >= 3 {
-            self.edit.move_to(at);
-            self.edit.go(Step::Line, false, false);
-            self.edit.go(Step::Line, true, true);
-        } else if event.modifiers.shift {
+        self.past.moved();
+        let by = match event.click_count {
+            1 => Step::Letter,
+            2 => Step::Word,
+            _ => Step::Line,
+        };
+        if event.click_count == 1 && event.modifiers.shift {
             self.edit.select_to(at);
+            let anchor = if self.edit.reversed { self.edit.selected.end } else { self.edit.selected.start };
+            self.selecting = Some(Drag { by, from: anchor..anchor });
         } else {
-            self.edit.move_to(at);
+            self.edit.selected = self.edit.around(at, by);
+            self.edit.reversed = false;
+            self.selecting = Some(Drag { by, from: self.edit.selected.clone() });
         }
-        self.selecting = event.click_count == 1;
         self.moved(window, cx);
     }
 
-    fn mouse_move(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if self.selecting && event.pressed_button == Some(MouseButton::Left) {
-            self.edit.select_to(self.index_at(event.position));
-            self.moved(window, cx);
+    /// Wherever the pointer is by now: a drag goes on outside the field.
+    fn drag_to(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(drag) = self.selecting.clone() else { return };
+        if event.pressed_button != Some(MouseButton::Left) {
+            self.selecting = None;
+            return;
         }
+        let to = self.edit.around(self.index_at(event.position), drag.by);
+        self.edit.reversed = to.start < drag.from.start;
+        self.edit.selected = to.start.min(drag.from.start)..to.end.max(drag.from.end);
+        self.moved(window, cx);
     }
 
     fn mouse_up(&mut self, _: &MouseUpEvent, _: &mut Window, _: &mut Context<Self>) {
-        self.selecting = false;
+        self.selecting = None;
+    }
+
+    /// Follows a drag over the whole window: called as the field is drawn.
+    fn follow_drag(field: &Entity<Self>, window: &mut Window, cx: &App) {
+        if field.read(cx).selecting.is_none() {
+            return;
+        }
+        let field = field.clone();
+        window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+            if phase.capture() {
+                field.update(cx, |field, cx| field.drag_to(event, window, cx));
+            }
+        });
+    }
+
+    /// The keys go to it, in the window in front.
+    fn has_keys(&self, window: &Window) -> bool {
+        window.is_window_active() && self.focus.is_focused(window)
+    }
+
+    /// The caret is drawn now.
+    fn shows_caret(&self, window: &Window) -> bool {
+        let still = self.touched.elapsed();
+        let there =
+            motion::is_reduced() || still >= BLINKS_FOR || (still.as_millis() / BLINK.as_millis()).is_multiple_of(2);
+        there && self.edit.selected.is_empty() && self.has_keys(window)
+    }
+
+    /// Behind what's selected: greyer once the keys go elsewhere.
+    fn selection(&self, window: &Window) -> Rgba {
+        if self.has_keys(window) { rgb(SELECTION) } else { rgba(CHOSEN) }
+    }
+
+    fn blink(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // the keys just came to it
+        let has_keys = self.has_keys(window);
+        if std::mem::replace(&mut self.had_keys, has_keys) != has_keys {
+            self.touched = Instant::now();
+        }
+        if self.blinking || motion::is_reduced() || !self.has_keys(window) || self.touched.elapsed() >= BLINKS_FOR {
+            return;
+        }
+        self.blinking = true;
+        cx.spawn(async move |this, cx| {
+            loop {
+                let wait = this.update(cx, |field, _| {
+                    let into = field.touched.elapsed().as_millis() % BLINK.as_millis();
+                    BLINK - Duration::from_millis(into as u64)
+                });
+                let Ok(wait) = wait else { return };
+                cx.background_executor().timer(wait).await;
+                // drawn again, it says whether it goes on
+                let on = this.update(cx, |field, cx| {
+                    cx.notify();
+                    field.blinking = field.touched.elapsed() < BLINKS_FOR;
+                    field.blinking
+                });
+                if !on.unwrap_or(false) {
+                    return;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// A right click takes the word under it, unless it's on what's selected, and says what can be done.
+    fn offer(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        cx.stop_propagation();
+        window.prevent_default();
+        window.focus(&self.focus, cx);
+        let at = self.index_at(event.position);
+        if !(self.edit.selected.start..=self.edit.selected.end).contains(&at) || self.edit.selected.is_empty() {
+            self.edit.selected = self.edit.around(at, Step::Word);
+            self.edit.reversed = false;
+            self.past.moved();
+            self.moved(window, cx);
+        }
+        let one = |name: &str, command, can: bool| match can {
+            true => choice(name, move |field: &mut Self, window, cx| field.run(command, window, cx)),
+            false => Choice::Grey(name.into()),
+        };
+        let chosen = !self.edit.selected.is_empty();
+        let choices = vec![
+            one("Undo", Command::Undo, self.past.can_undo()),
+            one("Redo", Command::Redo, self.past.can_redo()),
+            Choice::Rule,
+            one("Cut", Command::Cut, chosen),
+            one("Copy", Command::Copy, chosen),
+            one("Paste", Command::Paste, true),
+            Choice::Rule,
+            one("Select All", Command::SelectAll, !self.edit.text.is_empty()),
+        ];
+        context_menu::open(choices, window, cx);
     }
 
     /// The place between letters nearest a point on the screen.
@@ -285,8 +445,9 @@ impl EntityInputHandler for TextField {
         cx: &mut Context<Self>,
     ) {
         let range = range.map(|range| self.edit.byte_range(&range));
-        self.edit.replace(range, text);
-        self.changed(window, cx);
+        // more than a letter at once is an input method's, or put there by another app
+        let by = if text.chars().count() > 3 && !self.is_composing() { By::Other } else { By::Typing };
+        self.change(by, |edit| edit.replace(range, text), window, cx);
     }
 
     fn replace_and_mark_text_in_range(
@@ -298,8 +459,7 @@ impl EntityInputHandler for TextField {
         cx: &mut Context<Self>,
     ) {
         let range = range.map(|range| self.edit.byte_range(&range));
-        self.edit.replace_and_mark(range, text, selected);
-        self.changed(window, cx);
+        self.change(By::Typing, |edit| edit.replace_and_mark(range, text, selected), window, cx);
     }
 
     fn bounds_for_range(
@@ -357,15 +517,36 @@ impl Focusable for TextField {
 impl Render for TextField {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let focused = self.focus.is_focused(window);
-        div()
+        self.blink(window, cx);
+        let (some, chosen) = (!self.edit.text.is_empty(), !self.edit.selected.is_empty());
+        // only what can be done now: the rest is grey in the Edit menu
+        macro_rules! does {
+            ($to:expr, $action:ty, $command:expr, $can:expr) => {
+                $to.when($can, |d| {
+                    d.on_action(cx.listener(|field, _: &$action, window, cx| field.run($command, window, cx)))
+                })
+            };
+        }
+        let field = div();
+        let field = does!(field, menus::Undo, Command::Undo, self.past.can_undo());
+        let field = does!(field, menus::Redo, Command::Redo, self.past.can_redo());
+        let field = does!(field, menus::Cut, Command::Cut, chosen);
+        let field = does!(field, menus::Copy, Command::Copy, chosen);
+        let field = does!(field, menus::Paste, Command::Paste, true);
+        let field = does!(field, menus::SelectAll, Command::SelectAll, some);
+        field
+            .id("field")
+            .role(if self.edit.lines { Role::MultilineTextInput } else { Role::TextInput })
+            .aria_label(self.placeholder.clone())
+            .aria_value(self.edit.text.clone())
             .key_context("TextField")
             .track_focus(&self.focus)
             .cursor(CursorStyle::IBeam)
             .on_key_down(cx.listener(Self::key))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::offer))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::mouse_up))
-            .on_mouse_move(cx.listener(Self::mouse_move))
             .flex_1()
             .min_w(px(0.))
             .when(!self.bare, |d| {
@@ -485,10 +666,10 @@ impl Element for Line {
                     point(origin.x + line.x_for_index(range.start), bounds.top()),
                     point(origin.x + line.x_for_index(range.end), bounds.bottom()),
                 ),
-                rgb(SELECTION),
+                field.selection(window),
             )
         });
-        let caret = (edit.selected.is_empty() && field.focus.is_focused(window)).then(|| {
+        let caret = field.shows_caret(window).then(|| {
             fill(
                 Bounds::new(point(origin.x + caret_x, bounds.top()), size(px(CARET_WIDTH), bounds.size.height)),
                 rgb(VOICE),
@@ -509,6 +690,7 @@ impl Element for Line {
     ) {
         let focus = self.field.read(cx).focus.clone();
         window.handle_input(&focus, ElementInputHandler::new(bounds, self.field.clone()), cx);
+        TextField::follow_drag(&self.field, window, cx);
         // clipped at the sides, with room above and below for marks that stand tall
         let mask = Bounds::from_corners(
             point(bounds.left(), bounds.top() - px(6.)),

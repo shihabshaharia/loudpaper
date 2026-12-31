@@ -21,7 +21,7 @@ use super::{
     wish,
 };
 use crate::{
-    look::{INK, INK_BODY, Icon, SOFT, VOICE, icon, rgb, rgba},
+    look::{INK, INK_BODY, Icon, Press, SOFT, VOICE, icon, rgb, rgba},
     meeting, motion, reply,
 };
 use gpui::{Context, Div, Entity, Focusable, FontWeight, MouseButton, Stateful, Window, div, prelude::*, px};
@@ -109,7 +109,7 @@ impl MeetingsWindow {
         let field = self.field_of(which).clone();
         if !said.trim().is_empty() {
             let text = joined(field.read(cx).text(), &said);
-            field.update(cx, |field, cx| field.fill(&text, window, cx));
+            field.update(cx, |field, cx| field.put(&text, window, cx));
         }
         window.focus(&field.read(cx).focus_handle(cx), cx);
         match which {
@@ -147,7 +147,7 @@ impl MeetingsWindow {
             .when(stops, |d| d.bg(rgb(VOICE)))
             .when(why.is_none() && !stops, |d| d.hover(|style| style.bg(rgba(SOFT))))
             .when(why.is_none(), |d| {
-                d.cursor_pointer().on_click(cx.listener(move |this, _, window, cx| {
+                d.press().on_click(cx.listener(move |this, _, window, cx| {
                     if stops { this.stop_mic(false, cx) } else { this.start_mic(which, window, cx) }
                 }))
             })

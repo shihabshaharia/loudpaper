@@ -11,7 +11,7 @@ use super::{
     to_do::{Item, stem},
 };
 use crate::{
-    look::{CLAY, INK, INK_BODY, INK_QUIET, LINE, SOFTER, app_icon, button, rgb, rgba},
+    look::{CLAY, INK, INK_BODY, INK_QUIET, LINE, Press, SOFTER, app_icon, button, rgb, rgba},
     motion,
     own_ai::{self, Found, Promised},
     settings,
@@ -32,6 +32,9 @@ fn link(id: impl Into<gpui::ElementId>, says: &'static str) -> Stateful<Div> {
         .flex_none()
         .text_size(px(13.))
         .text_color(rgb(INK_QUIET))
+        .press()
+        .role(gpui::Role::Link)
+        .aria_label(says)
         .cursor_pointer()
         .hover(|style| style.text_color(rgb(CLAY)))
         .child(says)
@@ -64,7 +67,7 @@ impl MeetingsWindow {
                 .border_color(if chosen { rgb(CLAY) } else { rgba(LINE) })
                 .text_size(px(13.))
                 .text_color(rgb(if chosen { INK } else { INK_BODY }))
-                .cursor_pointer()
+                .press()
                 .hover(|style| style.bg(rgba(SOFTER)))
                 .child(sign)
                 .child(says)

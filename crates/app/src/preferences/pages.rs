@@ -7,6 +7,7 @@ use super::{
     Choosing, Page, Preferences, Went,
     licences::{Licence, Piece},
 };
+use crate::scroll_bar::scroll_bar;
 use crate::{
     ai_apps,
     fetch::{self, Pack},
@@ -15,7 +16,7 @@ use crate::{
     local_notes::{self, Writer},
     login_item::State,
     look::{
-        CARD, CHOSEN, CLAY, HAIRLINE, INK, INK_BODY, INK_QUIET, Icon, LINE, Logo, PAGE, RED, SIDE, SOFT, SOFTER,
+        CARD, CHOSEN, CLAY, HAIRLINE, INK, INK_BODY, INK_QUIET, Icon, LINE, Logo, PAGE, Press, RED, SIDE, SOFT, SOFTER,
         TYPING, app_icon, button, icon, key, logo, rgb, rgba, switch,
     },
     meetings_window::parts::{SIDE_WIDTH, backdrop, focus_on, handle, icon_button, over, quiet, raised, title},
@@ -41,13 +42,13 @@ use voice_core::{
 
 const LOGIN_SETTINGS: &str = "x-apple.systempreferences:com.apple.LoginItems-Settings.extension";
 /// Opened in the browser when its button is clicked.
-const REPORT: &str = concat!(
+pub const REPORT: &str = concat!(
     "https://github.com/shihabshaharia/loudpaper/issues/new?body=",
     "What%20I%20did%3A%0A%0AWhat%20happened%3A%0A%0ALoudpaper%20",
     env!("CARGO_PKG_VERSION")
 );
 /// Every version and what changed in it, newest first.
-const WHATS_NEW: &str = "https://loudpaper.oclasp.com/new";
+pub const WHATS_NEW: &str = "https://loudpaper.oclasp.com/new";
 /// The widest the rows get.
 const ROWS: f32 = 640.;
 
@@ -102,6 +103,7 @@ impl Render for Preferences {
                 .pt(px(12.))
                 .px(sides)
                 .child(body)
+                .child(scroll_bar("settings-bar", &self.scroll))
                 .into_any_element(),
         };
         div()
@@ -187,7 +189,7 @@ fn option(
         .px(px(10.))
         .py(px(5.))
         .rounded(px(8.))
-        .cursor_pointer()
+        .press()
         .hover(|style| style.bg(rgba(SOFT)))
         .child(div().flex_1().min_w_0().flex().flex_col().child(div().truncate().child(what.into())).children(note))
         .child(icon(Icon::Check, 14., CLAY).opacity(if chosen { 1. } else { 0. }))
@@ -239,7 +241,7 @@ impl Preferences {
                 .h(px(32.))
                 .px(px(8.))
                 .rounded(px(8.))
-                .cursor_pointer()
+                .press()
                 .when(on, |d| d.bg(rgba(CHOSEN)).font_weight(FontWeight::SEMIBOLD))
                 .when(!on, |d| d.hover(|style| style.bg(rgba(SOFTER))))
                 .child(icon(shape, 16., if on { CLAY } else { INK_QUIET }))
@@ -270,7 +272,7 @@ impl Preferences {
             .bg(rgb(CARD))
             .border_1()
             .border_color(rgba(crate::look::LINE_POINTED))
-            .cursor_pointer()
+            .press()
             .hover(|style| style.border_color(rgb(INK_QUIET)))
             .on_click(cx.listener(|_, _, _, cx| cx.emit(Went::Back)))
             .child(icon(Icon::Left, 14., INK))
@@ -347,7 +349,7 @@ impl Preferences {
             .border_color(rgba(LINE))
             .text_size(px(13.))
             .font_weight(FontWeight::MEDIUM)
-            .cursor_pointer()
+            .press()
             .hover(|style| style.border_color(rgba(crate::look::LINE_POINTED)))
             .on_click(cx.listener(move |this, _, _, cx| this.choose(what.clone(), cx)))
             .child(div().min_w_0().truncate().child(chosen.into()))
@@ -1072,7 +1074,7 @@ impl Preferences {
                 .border_color(if on { rgb(CLAY) } else { rgba(LINE) })
                 .text_size(px(13.))
                 .text_color(rgb(if on { INK } else { INK_BODY }))
-                .cursor_pointer()
+                .press()
                 .hover(|style| style.bg(rgba(SOFTER)))
                 .child(sign)
                 .child(name)
@@ -1213,7 +1215,7 @@ fn cross(id: String) -> Stateful<Div> {
         .justify_center()
         .size(px(24.))
         .rounded_full()
-        .cursor_pointer()
+        .press()
         .hover(|style| style.bg(rgba(SOFT)))
         .child(icon(Icon::Close, 14., INK))
 }

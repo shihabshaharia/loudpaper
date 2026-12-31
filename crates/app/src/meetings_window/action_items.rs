@@ -12,19 +12,20 @@ use super::{
     pages::column,
     parts::{focus_on, quiet, still, tip, title},
     say::{MicBox, joined, voice_bars},
+    tick::{self, struck, ticked},
     to_do::{Item, Show, asked, boxed, came_up, stem, whose},
 };
 use crate::{
     hear,
     look::{
-        CLAY, EDGE, FAINT, FIELD, INK, INK_BODY, INK_QUIET, Icon, LINE, PAGE, SOFTER, TITLE_FONT, VOICE, button, icon,
-        rgb, rgba,
+        CLAY, EDGE, FAINT, FIELD, INK, INK_BODY, INK_QUIET, Icon, LINE, PAGE, Press, SOFTER, TITLE_FONT, VOICE, button,
+        icon, rgb, rgba,
     },
     reply,
 };
 use gpui::{
-    AnyElement, ClipboardItem, Context, Div, Focusable, FontWeight, HighlightStyle, KeyDownEvent, MouseButton,
-    SharedString, StrikethroughStyle, StyledText, Window, div, prelude::*, px,
+    AnyElement, ClipboardItem, Context, Div, Focusable, FontWeight, KeyDownEvent, MouseButton, SharedString, Window,
+    div, prelude::*, px,
 };
 use std::time::{Duration, Instant};
 use voice_core::{Millis, calendar::Event, transcript::Track};
@@ -44,6 +45,8 @@ const NARROW: f32 = 640.;
 const ON_VOICE: u32 = 0x141413;
 /// The room before a promise's words, which its circle is in.
 const CIRCLE: f32 = 40.;
+/// How high the line of a done one is.
+const DONE_HIGH: f32 = 38.;
 /// How high the voice's bars are.
 const BARS_HIGH: f32 = 26.;
 
@@ -135,13 +138,6 @@ fn meets<'a>(events: &'a [Event], who: &str) -> Option<&'a Event> {
     events.iter().find(|event| event.people.iter().any(|name| same_person(name, who)))
 }
 
-/// In its place a line through it, in the colour of the voice.
-fn struck(text: &str) -> StyledText {
-    let line = StrikethroughStyle { thickness: px(1.5), color: Some(rgb(VOICE).into()) };
-    let struck = HighlightStyle { strikethrough: Some(line), ..Default::default() };
-    StyledText::new(text.to_string()).with_highlights([(0..text.len(), struck)])
-}
-
 fn said_words(said: &str) -> Div {
     div()
         .font_family(TITLE_FONT)
@@ -172,30 +168,28 @@ impl MeetingsWindow {
             .filter(|group| !group.items.is_empty())
             .map(|group| self.group(group, next.as_ref().map(|(events, _)| events.as_slice()), wide, cx))
             .collect();
-        let nothing = items.is_empty().then(|| {
-            quiet("What you say you’ll do in a meeting, what you’re asked to do, and what others say they’ll do for you is asked about once the summary is ready. What you keep is here.")
-                .px(px(8.))
-                .line_height(px(21.))
-        });
+        let clear = self.nothing_left(wide).filter(|_| show != Show::Waiting);
         // together at the top, closer to each other than to the lists
         let top: Vec<Div> = [self.add_box(cx)]
             .into_iter()
             .chain(self.next_person(next.as_ref()))
             .chain(self.is_it_done(wide, cx))
-            .chain(nothing)
+            .chain(clear)
             .collect();
         let pick = self.pick(cx);
         let undo = self.to_do.undo.is_some().then(|| {
             still(quiet("Undo").id("undo-kept"))
                 .text_size(px(13.))
-                .cursor_pointer()
+                .press()
                 .hover(|style| style.text_color(rgb(CLAY)))
                 .on_click(cx.listener(|this, _, _, cx| {
                     let kept = this.to_do.put_back();
                     this.list_kept(kept, cx);
                 }))
         });
-        let head = div().px(px(8.)).flex().items_baseline().justify_between().child(title("Action items", 30.));
+        let words = div().flex().flex_wrap().items_center().gap_x(px(18.)).child(title("Action items", 30.));
+        let words = words.children(self.tally());
+        let head = div().px(px(8.)).flex().items_center().justify_between().child(words);
         let body = column()
             .gap(px(28.))
             .child(head.children(undo))
@@ -260,7 +254,7 @@ impl MeetingsWindow {
         let says = says.map(|says| {
             let undo = still(quiet("Undo").id("undo-added"))
                 .flex_none()
-                .cursor_pointer()
+                .press()
                 .text_color(rgb(INK_BODY))
                 .hover(|style| style.text_color(rgb(CLAY)))
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -286,6 +280,7 @@ impl MeetingsWindow {
         let one = |id: &'static str, label: &str, many: usize, to: Show| {
             let on = show == to;
             still(div().id(id))
+                .press()
                 .flex_none()
                 .px(px(12.))
                 .py(px(5.))
@@ -378,10 +373,8 @@ impl MeetingsWindow {
         };
         let (step, said, n) =
             self.to_do.list.maybe.iter().find_map(|(step, said)| there(step).map(|n| (step.clone(), said, n)))?;
-        let yes = button("is-done", "Yes, done", true).on_click(cx.listener(move |this, _, _, cx| {
-            let kept = this.to_do.tick(n);
-            this.list_kept(kept, cx);
-        }));
+        let yes =
+            button("is-done", "Yes, done", true).on_click(cx.listener(move |this, _, _, cx| this.tick_off(n, cx)));
         let what = step.1.clone();
         let no = button("not-yet", "Not yet", false).h(px(32.)).on_click(cx.listener(move |this, _, _, cx| {
             let kept = this.to_do.change(|list| list.not_yet(&step.0, &step.1));
@@ -447,12 +440,12 @@ impl MeetingsWindow {
     /// One of them: a circle to tick, what it is, how it came up and was said, and a box to reply in.
     fn promise(&self, n: usize, wide: f32, cx: &mut Context<Self>) -> AnyElement {
         let item = &self.to_do.items[n];
-        let (done, there) = (item.done.is_some(), item.there());
+        let done = item.done.is_some();
         let narrow = wide < NARROW;
         let circle = div().flex().flex_none().items_center().justify_center().size(px(20.)).rounded_full();
-        let circle = match done {
-            true => circle.bg(rgb(VOICE)).child(icon(Icon::Check, 12., ON_VOICE)),
-            false => circle
+        let circle = match item.done {
+            Some(at) => circle.child(ticked(at, 20.)),
+            None => circle
                 .border_1()
                 .when(item.waits(), |d| d.border_dashed())
                 .border_color(rgb(INK_QUIET))
@@ -466,17 +459,14 @@ impl MeetingsWindow {
             .pl(px(8.))
             .pt(px(3.))
             .pb(px(12.))
-            .cursor_pointer()
-            .tooltip(tip("Done"))
+            .press()
+            .when(!done, |d| d.tooltip(tip("Done")))
             .child(circle)
-            .on_click(cx.listener(move |this, _, _, cx| {
-                let kept = this.to_do.tick(n);
-                this.list_kept(kept, cx);
-            }));
+            .on_click(cx.listener(move |this, _, _, cx| this.tick_off(n, cx)));
         let what = div().text_size(px(16.)).line_height(px(23.)).font_weight(FontWeight::MEDIUM);
-        let what = match done {
-            true => what.text_color(rgb(INK_QUIET)).child(struck(&item.text)),
-            false => what.child(SharedString::from(item.text.clone())),
+        let what = match item.done {
+            Some(at) => what.child(struck(&item.text, at)),
+            None => what.child(SharedString::from(item.text.clone())),
         };
         let from = item.meeting.as_ref().and_then(|of| self.meetings.iter().find(|meeting| stem(meeting) == *of));
         let said = item.said.as_ref().map(|(at, said)| {
@@ -503,7 +493,7 @@ impl MeetingsWindow {
                 .pt(px(5.))
                 .truncate()
                 .text_size(px(13.))
-                .cursor_pointer()
+                .press()
                 .hover(|style| style.text_color(rgb(CLAY)))
                 .on_click(cx.listener(move |this, _, window, cx| this.show(&path, window, cx)))
         });
@@ -516,32 +506,26 @@ impl MeetingsWindow {
                 .justify_center()
                 .size(px(28.))
                 .rounded(px(8.))
-                .cursor_pointer()
+                .press()
                 .opacity(0.55)
                 .hover(|style| style.bg(rgba(SOFTER)).opacity(1.))
                 .tooltip(tip(app))
                 .child(sign)
                 .on_click(cx.listener(move |this, _, _, cx| this.ask_about_to_do(n, cx)))
         });
-        // there's nobody to tell about one that's only their own
+        // there's nobody to tell about one that's only their own; a ticked one keeps its height until it folds
         let has_somebody = item.meeting.is_some() || item.to.is_some();
-        let reply = (has_somebody && !done).then(|| match answering {
+        let reply = has_somebody.then(|| match answering {
             Some(reply) => self.reply_box(reply, cx),
             None => self.reply_line(n, item, cx),
         });
         let what = what.flex_1().min_w_0().pt(px(2.));
         let head = div().flex().items_start().gap(px(8.)).child(what).children(ask);
         let body = div().flex_1().min_w_0().flex().flex_col().child(head).children(came);
-        let body = body.children(said).children(from).children(self.slack_line(n, item, cx)).children(reply);
-        div()
-            .flex()
-            .flex_none()
-            .py(px(15. * there))
-            .border_b_1()
-            .border_color(rgba(LINE))
-            .when(there < 1., |d| d.max_h(px(230. * there)).overflow_hidden().opacity(there))
-            .child(tick)
-            .child(body)
+        let rest = div().flex().flex_col().children(said).children(from).children(self.slack_line(n, item, cx));
+        let rest = rest.children(reply).when(done, |d| d.opacity(0.45));
+        let row = div().flex().flex_none().py(px(15.)).border_b_1().border_color(rgba(LINE));
+        item.folds(div().flex().flex_col().flex_none().child(row.child(tick).child(body.child(rest))))
             .into_any_element()
     }
 
@@ -575,7 +559,7 @@ impl MeetingsWindow {
             .rounded_full()
             .border_1()
             .border_color(rgba(LINE))
-            .cursor_pointer()
+            .press()
             .hover(|style| style.bg(rgba(SOFTER)))
             .tooltip(tip(if far.is_some() { "Stop" } else { "Hear it said" }))
             .child(icon(if far.is_some() { Icon::Stop } else { Icon::Play }, 12., CLAY))
@@ -633,7 +617,7 @@ impl MeetingsWindow {
         let there = self.message.read(cx).text().trim().to_string();
         let Some(answer) = &mut self.reply else { return };
         if !there.is_empty() {
-            self.message.update(cx, |field, cx| field.set_text(&joined(&there, &said), window, cx));
+            self.message.update(cx, |field, cx| field.put(&joined(&there, &said), window, cx));
             return cx.notify();
         }
         answer.writing = Some(Instant::now());
@@ -677,6 +661,7 @@ impl MeetingsWindow {
             .h_full()
             .pl(px(14.))
             .text_size(px(14.))
+            .press()
             .cursor_text()
             .on_click(cx.listener(move |this, _, window, cx| this.open_reply(n, false, window, cx)));
         // a meeting going on would hear it
@@ -690,7 +675,9 @@ impl MeetingsWindow {
             .rounded_full()
             .when(!can, |d| d.opacity(0.35).tooltip(tip("Not while a meeting is recording")))
             .when(can, |d| {
-                d.hover(|style| style.bg(rgba(SOFTER)))
+                d.press()
+                    .aria_label("Say it")
+                    .hover(|style| style.bg(rgba(SOFTER)))
                     .tooltip(tip("Say it"))
                     .on_click(cx.listener(move |this, _, window, cx| this.open_reply(n, true, window, cx)))
             })
@@ -782,7 +769,7 @@ impl MeetingsWindow {
                     .px(px(8.))
                     .py(px(11.))
                     .rounded(px(10.))
-                    .cursor_pointer()
+                    .press()
                     .hover(|style| style.bg(rgba(SOFTER)))
                     .child(icon(Icon::Doc, 15., INK_QUIET))
                     .child(div().flex_1().min_w_0().truncate().child(meeting.title()))
@@ -808,12 +795,48 @@ impl MeetingsWindow {
         whose(meeting, what, origin(meeting.summary_read(), what).as_ref())
     }
 
+    /// How much of a done one is under "Done this week": the rest of it is still folding away above.
+    fn has_come_down(&self, done: &Step) -> f32 {
+        let above = self.to_do.items.iter().find(|item| item.done.is_some() && step(item) == *done);
+        1. - above.map_or(0., Item::there)
+    }
+
+    /// The face once nothing is theirs to do, with the last days' bars; and what comes here, before there's anything.
+    fn nothing_left(&self, wide: f32) -> Option<Div> {
+        if !self.to_do.is_clear() {
+            return None;
+        }
+        let done: Vec<day::Day> = self.done_this_week().map(|(_, day)| day).collect();
+        let (Some(today), false) = (self.today, done.is_empty()) else {
+            if !self.to_do.items.is_empty() {
+                return None;
+            }
+            let says = "After a meeting, Loudpaper asks which of its action items to keep. They come here.";
+            return Some(tick::all_done("Nothing to do yet", says.into(), None, false, None));
+        };
+        let today = today.minutes().div_euclid(24 * 60);
+        let days: Vec<(&str, usize, usize)> = (today - WEEK + 1..=today)
+            .map(|day| {
+                let on = day::Day(day);
+                const LETTERS: [&str; 7] = ["S", "M", "T", "W", "T", "F", "S"];
+                (LETTERS[on.weekday()], on.weekday(), done.iter().filter(|done| **done == on).count())
+            })
+            .collect();
+        let says = match self.done_today() {
+            0 => tick::finished(done.len(), "this week"),
+            many => tick::finished(many, "today"),
+        };
+        let week = (wide >= NARROW).then(|| tick::week(&days));
+        Some(tick::all_done("All done", says, self.to_do.cleared, false, week))
+    }
+
     fn kept_this_week(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let done: Vec<_> = self
-            .done_this_week()
-            .enumerate()
-            .map(|(n, (step, _))| {
-                let (of, what) = step.clone();
+        let mut days: Vec<(day::Day, f32, Vec<Div>)> = Vec::new();
+        // one just ticked comes here as it folds away above
+        let done = self.done_this_week().map(|(done, day)| (done, day, self.has_come_down(done)));
+        for (n, (done, day, here)) in done.filter(|(.., here)| *here > 0.).enumerate() {
+            let line = {
+                let (of, what) = done.clone();
                 let whom = self.whose_was(&of, &what).map(|who| {
                     let by = if self.to_do.list.is_waiting(&of, &what) { "from" } else { "for" };
                     quiet(format!("{by} {}", first(&who))).flex_none().max_w(px(140.)).truncate().text_size(px(13.))
@@ -821,7 +844,7 @@ impl MeetingsWindow {
                 let back = still(quiet("Put back").id(("undo-done", n)))
                     .flex_none()
                     .text_size(px(13.))
-                    .cursor_pointer()
+                    .press()
                     .opacity(0.)
                     .group_hover(format!("kept {n}"), |style| style.opacity(1.))
                     .hover(|style| style.text_color(rgb(CLAY)))
@@ -840,16 +863,50 @@ impl MeetingsWindow {
                     .flex()
                     .items_center()
                     .gap(px(12.))
-                    .px(px(8.))
-                    .py(px(8.))
-                    .child(div().flex().flex_none().w(px(20.)).child(icon(Icon::Check, 13., VOICE)))
-                    .child(quiet(what).flex_1().min_w_0().truncate())
+                    .px(px(14.))
+                    .h(px(DONE_HIGH * here))
+                    .rounded(px(10.))
+                    .hover(|style| style.bg(rgba(FAINT)))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(px(20.))
+                            .rounded_full()
+                            .bg(tick::colour(day.weekday()))
+                            .child(icon(Icon::Check, 12., tick::CHECK)),
+                    )
+                    .child(div().flex_1().min_w_0().truncate().text_color(rgb(INK_BODY)).child(what))
                     .children(whom)
                     .child(back)
-            })
-            .collect();
-        let head = || self.group_head("Done this week".into(), None);
-        (!done.is_empty()).then(|| div().flex().flex_col().child(head()).children(done))
+                    .when(here < 1., |d| d.overflow_hidden().opacity(here))
+            };
+            match days.last_mut() {
+                Some((last, most, lines)) if *last == day => {
+                    *most = most.max(here);
+                    lines.push(line);
+                }
+                _ => days.push((day, here, vec![line])),
+            }
+        }
+        // a heading comes in with the first under it
+        let comes = |head: Div, high: f32, here: f32| {
+            head.when(here < 1., |d| d.max_h(px(high * here)).overflow_hidden().opacity(here))
+        };
+        let here = days.iter().map(|(_, here, _)| *here).fold(0., f32::max);
+        if days.is_empty() {
+            return None;
+        }
+        let days = days.into_iter().map(|(day, here, lines)| {
+            let name = When::from_minutes(day.0 * 24 * 60).day_name(self.today);
+            let name =
+                quiet(name).px(px(14.)).pt(px(12.)).pb(px(4.)).text_size(px(13.)).font_weight(FontWeight::MEDIUM);
+            div().flex().flex_col().child(comes(name, 36., here)).children(lines)
+        });
+        let head = comes(self.group_head("Done this week".into(), None).border_b_0().pb(px(4.)), 50., here);
+        Some(div().flex().flex_col().child(head).child(boxed().pt(px(0.)).pb(px(8.)).children(days)))
     }
 }
 
@@ -864,7 +921,15 @@ mod tests {
 
     fn item(text: &str, meeting: Option<&str>, to: Option<&str>) -> Item {
         let some = |text: Option<&str>| text.map(String::from);
-        Item { text: text.into(), meeting: some(meeting), said: None, to: some(to), kind: None, done: None }
+        Item {
+            text: text.into(),
+            meeting: some(meeting),
+            said: None,
+            to: some(to),
+            kind: None,
+            done: None,
+            high: Default::default(),
+        }
     }
 
     #[test]

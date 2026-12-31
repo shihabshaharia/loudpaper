@@ -90,6 +90,12 @@ pub fn part(since: Instant, takes: u64) -> f32 {
     if is_reduced() { 1. } else { (passed(since).as_secs_f32() * 1_000. / takes as f32).min(1.) }
 }
 
+/// The same, slow at both ends: for what goes, and makes room.
+pub fn fold(since: Instant, wait: u64, takes: u64) -> f32 {
+    let after = passed(since).as_secs_f32() - wait as f32 / 1_000.;
+    if is_reduced() { f32::from(after >= 0.) } else { Ease::InOut.at(after / (takes as f32 / 1_000.)) }
+}
+
 /// Whether something begun then isn't over yet, `takes` milliseconds on.
 pub fn is_on(since: Instant, takes: u64) -> bool {
     !is_reduced() && passed(since) < Duration::from_millis(takes)

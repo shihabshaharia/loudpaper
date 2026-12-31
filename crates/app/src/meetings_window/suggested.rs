@@ -10,7 +10,7 @@ use super::{
     parts::{quiet, still},
     weave::{Kind, Line},
 };
-use crate::look::{CARD, CLAY, INK, INK_BODY, INK_QUIET, Icon, SOFTER, button, icon, rgb, rgba};
+use crate::look::{CARD, CLAY, INK, INK_BODY, INK_QUIET, Icon, Press, SOFTER, button, icon, rgb, rgba};
 use gpui::{AnyElement, Context, Div, div, prelude::*, px};
 use voice_notes::to_do::{List, OWN};
 
@@ -115,15 +115,14 @@ impl MeetingsWindow {
             return Some(row.into_any_element());
         }
         let step = (of, found.text.clone());
-        let row =
-            row.cursor_pointer().hover(|style| style.bg(rgba(SOFTER))).on_click(cx.listener(move |this, _, _, cx| {
-                let off = &mut this.to_do.off;
-                match off.iter().position(|other| *other == step) {
-                    Some(at) => drop(off.remove(at)),
-                    None => off.push(step.clone()),
-                }
-                cx.notify();
-            }));
+        let row = row.press().hover(|style| style.bg(rgba(SOFTER))).on_click(cx.listener(move |this, _, _, cx| {
+            let off = &mut this.to_do.off;
+            match off.iter().position(|other| *other == step) {
+                Some(at) => drop(off.remove(at)),
+                None => off.push(step.clone()),
+            }
+            cx.notify();
+        }));
         Some(row.into_any_element())
     }
 
@@ -154,7 +153,7 @@ impl MeetingsWindow {
                 format!("{} are in Action items", there.len())
             };
             let see = still(div().id(("see-suggested", key)))
-                .cursor_pointer()
+                .press()
                 .text_color(rgb(INK_BODY))
                 .hover(|style| style.text_color(rgb(CLAY)))
                 .child("See")

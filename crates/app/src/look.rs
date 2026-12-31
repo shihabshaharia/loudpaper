@@ -4,18 +4,20 @@
 //! How Loudpaper looks: its fonts, colours and small icons, and the parts its windows are made of. Sizes and
 //! colours are the ones in the mock-up.
 
+use crate::motion::{Ease, Glide, mix};
 use gpui::{
-    AnyElement, App, BoxShadow, Div, FontWeight, Hsla, Image, ImageFormat, Rgba, Stateful, Svg, WindowAppearance, div,
-    img, point, prelude::*, px, svg,
+    AnyElement, App, BoxShadow, Div, ElementId, FontWeight, Hsla, Image, ImageFormat, MouseButton, Rgba, Role,
+    SharedString, Stateful, Svg, Toggled, Window, WindowAppearance, div, img, point, prelude::*, px, svg,
 };
 use std::{
     borrow::Cow,
+    cell::Cell,
     sync::{
         Arc, LazyLock,
         atomic::{AtomicBool, Ordering},
     },
 };
-use voice_core::settings::Look;
+use voice_core::{calls::CallPlace, settings::Look};
 
 /// Everything but titles.
 pub const FONT: &str = "Hanken Grotesk";
@@ -293,6 +295,18 @@ pub enum Logo {
     WhatsApp,
 }
 
+impl Logo {
+    /// The app a call was in; none for a browser, where the site isn't known.
+    pub fn of(place: CallPlace) -> Option<Self> {
+        match place {
+            CallPlace::WhatsApp => Some(Self::WhatsApp),
+            CallPlace::Meet => Some(Self::Meet),
+            CallPlace::Slack => Some(Self::Slack),
+            CallPlace::Browser => None,
+        }
+    }
+}
+
 /// Claude's own colour, the same in both looks.
 const CLAUDE: u32 = 0xd97757;
 
@@ -361,7 +375,6 @@ pub fn light_button(id: &'static str, label: &'static str, height: f32) -> State
         .text_color(rgb(DARK))
         .text_size(px(12.))
         .font_weight(FontWeight::MEDIUM)
-        .cursor_pointer()
         .child(label)
 }
 
@@ -377,7 +390,6 @@ pub fn round_button(id: &'static str, shape: Icon, size: f32, light: bool) -> St
         .rounded_full()
         .when(light, |d| d.bg(rgb(BUTTON)).hover(|style| style.bg(rgb(0xffffff))))
         .when(!light, |d| d.hover(|style| style.bg(rgba(0xffffff1f))))
-        .cursor_pointer()
         .child(icon(shape, 14., if light { DARK } else { 0xd5d5d2 }))
 }
 
@@ -407,6 +419,45 @@ pub fn app_icon(size: f32) -> AnyElement {
         Arc::new(Image::from_bytes(ImageFormat::Svg, include_bytes!("../icon/loudpaper/app.svg").to_vec()))
     });
     img(IMAGE.clone()).size(px(size)).flex_none().into_any_element()
+}
+
+thread_local! {
+    /// What's drawn now is under something open over it: Tab passes it by.
+    static BEHIND: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Says whether what's made from now on is under something open over it.
+pub fn behind(is: bool) {
+    BEHIND.set(is);
+}
+
+/// The ring around what Tab has come to.
+fn ring() -> Vec<BoxShadow> {
+    // inside its edge: one outside would be cut off by what scrolls, and shows through what's see-through
+    vec![BoxShadow {
+        color: rgb(CLAY).into(),
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: px(2.),
+        inset: true,
+    }]
+}
+
+/// Something to click in an ordinary window, as the system's own are: Tab goes to it, Space and Return press it, and a
+/// click leaves the caret in the field it was in. The pointer stays an arrow; a hand is for links.
+pub trait Press: Sized {
+    fn press(self) -> Self;
+}
+
+impl<E: StatefulInteractiveElement> Press for E {
+    fn press(self) -> Self {
+        self.role(Role::Button)
+            .tab_index(0)
+            .tab_stop(!BEHIND.get())
+            .focus_visible(|style| style.shadow(ring()))
+            .active(|style| style.opacity(0.75))
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+    }
 }
 
 /// A button on a light window: filled in with ink, or soft.
@@ -444,7 +495,8 @@ fn filled_button(
         .font_weight(FontWeight::MEDIUM)
         // pressed, it answers at once
         .active(|style| style.opacity(0.75))
-        .cursor_pointer()
+        .press()
+        .aria_label(label)
         .child(label)
 }
 
@@ -454,19 +506,55 @@ pub fn red_button(id: &'static str, label: &'static str) -> Stateful<Div> {
 }
 
 /// On or off.
-pub fn switch(id: impl Into<gpui::ElementId>, on: bool) -> Stateful<Div> {
+pub fn switch(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
+    let id = id.into();
+    let name = SharedString::from(id.to_string());
     div()
         .id(id)
-        .flex()
         .flex_none()
-        .w(px(34.))
-        .h(px(20.))
-        .p(px(2.))
         .rounded_full()
-        .bg(rgb(if on { SWITCH_ON } else { SWITCH_OFF }))
-        .when(on, |d| d.justify_end())
-        .cursor_pointer()
-        .child(div().size(px(16.)).rounded_full().bg(rgb(0xffffff)))
+        .press()
+        .role(Role::Switch)
+        .aria_toggled(if on { Toggled::True } else { Toggled::False })
+        .child(Knob { name, on })
+}
+
+/// The knob of a switch, which slides across as it's turned on or off.
+#[derive(IntoElement)]
+struct Knob {
+    name: SharedString,
+    on: bool,
+}
+
+/// How long it takes, in milliseconds.
+const SWITCHES: u64 = 160;
+
+impl RenderOnce for Knob {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let to = f32::from(self.on);
+        let slid = window.use_keyed_state(self.name, cx, |_, _| Glide::at(to));
+        let glide = slid.update(cx, |glide, _| {
+            if glide.to() != to {
+                glide.go(to, SWITCHES, Ease::InOut);
+            }
+            *glide
+        });
+        if glide.moves() {
+            window.request_animation_frame();
+        }
+        let at = glide.now();
+        let knob = |colour: Rgba| div().absolute().inset_0().rounded_full().bg(colour);
+        div()
+            .relative()
+            .w(px(34.))
+            .h(px(20.))
+            .rounded_full()
+            .bg(rgb(SWITCH_OFF))
+            .child(knob(rgb(SWITCH_ON)).opacity(at))
+            .child(
+                div().absolute().top(px(2.)).left(px(mix(2., 16., at))).size(px(16.)).rounded_full().bg(rgb(0xffffff)),
+            )
+    }
 }
 
 /// A key of the keyboard.
@@ -495,7 +583,7 @@ pub fn quiet_button(id: &'static str, shape: Icon, size: f32) -> Stateful<Div> {
         .size(px(size))
         .rounded_full()
         .hover(|style| style.bg(rgba(SOFT)))
-        .cursor_pointer()
+        .press()
         .child(icon(shape, 14., INK_BODY))
 }
 

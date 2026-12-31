@@ -11,19 +11,24 @@ use super::{
     MeetingsWindow, Page,
     notes::{Meeting, When},
     parts::{plain_button, quiet, still, tip},
+    tick::{self, STAYS, struck, ticked},
 };
 use crate::{
-    look::{CARD, CLAY, INK_BODY, INK_QUIET, Icon, LINE, SOFTER, button, icon, rgb, rgba},
-    settings,
+    look::{CARD, CLAY, INK_BODY, INK_QUIET, Icon, LINE, Press, SOFTER, button, icon, rgb, rgba},
+    motion, settings,
+    sounds::{self, Sound},
 };
-use gpui::{AnyElement, Context, Div, Focusable, FontWeight, SharedString, Window, div, prelude::*, px};
+use gpui::{AnyElement, Context, Div, Focusable, FontWeight, SharedString, Window, canvas, div, prelude::*, px};
 use std::{
+    cell::Cell,
     fs, io,
     path::{Path, PathBuf},
+    rc::Rc,
     time::{Duration, Instant, SystemTime},
 };
 use voice_core::Millis;
 use voice_notes::{
+    day::Day,
     to_do::{DAYS, FILE, List, State, Step, items},
     yours::{Kind, Origin, origin},
 };
@@ -32,13 +37,13 @@ use voice_notes::{
 const SHOWN: usize = 3;
 /// How often the file is looked at, for what an AI app ticked.
 const LOOK_EVERY: Duration = Duration::from_secs(1);
-/// A ticked one stays for a moment, so the tick is seen, then folds away.
-const STAYS: Duration = Duration::from_millis(500);
-const FOLDS: Duration = Duration::from_millis(240);
+/// A ticked one stays for a moment, [`STAYS`], then folds away in this many milliseconds.
+const FOLDS: u64 = 320;
 /// How long it can be put back.
 const UNDO_FOR: Duration = Duration::from_secs(6);
-/// The most a line takes, two of text and the space around them.
-const LINE_HIGH: f32 = 58.;
+/// About how high a line is, of one row of text and of two, and how many letters go in one.
+const LINE_HIGH: [f32; 2] = [35., 56.];
+const ONE_ROW: usize = 62;
 pub(super) const LONGEST: usize = 200;
 
 #[derive(Clone, Debug)]
@@ -54,11 +59,13 @@ pub(super) struct Item {
     pub kind: Option<Kind>,
     /// Ticked a moment ago.
     pub done: Option<Instant>,
+    /// How high its line was drawn, for it to fold from there.
+    pub high: Rc<Cell<f32>>,
 }
 
 impl Item {
     fn new(text: String, meeting: Option<String>) -> Self {
-        Self { text, meeting, said: None, to: None, kind: None, done: None }
+        Self { text, meeting, said: None, to: None, kind: None, done: None, high: Rc::default() }
     }
 
     fn is(&self, other: &Item) -> bool {
@@ -72,8 +79,18 @@ impl Item {
 
     /// 1 while it's there, down to 0 as it folds away.
     pub fn there(&self) -> f32 {
-        let folding = self.done.map(|at| at.elapsed().saturating_sub(STAYS));
-        1. - folding.map_or(0., |for_| (for_.as_secs_f32() / FOLDS.as_secs_f32()).min(1.))
+        1. - self.done.map_or(0., |at| motion::fold(at, STAYS.as_millis() as u64, FOLDS))
+    }
+
+    /// Its line, folding with it: as high as it was, times how much is there.
+    pub fn folds(&self, line: Div) -> Div {
+        let there = self.there();
+        if there < 1. {
+            return line.h(px(self.high.get() * there)).overflow_hidden().opacity(there);
+        }
+        let high = self.high.clone();
+        let look = canvas(move |bounds, _, _| high.set(bounds.size.height.into()), |_, _, _, _| {});
+        line.relative().child(look.absolute().inset_0())
     }
 }
 
@@ -109,6 +126,8 @@ pub(super) struct ToDo {
     pub(super) items: Vec<Item>,
     /// The last one ticked, to put back.
     pub(super) undo: Option<(Item, usize, Instant)>,
+    /// When the last of what was theirs to do was done.
+    pub(super) cleared: Option<Instant>,
     /// Of what a meeting's notes ask about, those they don't want, by the meeting; of an answer's, those they changed.
     pub(super) off: Vec<Step>,
     /// How many of a meeting's were put on the list, a moment ago.
@@ -296,6 +315,7 @@ impl ToDo {
             looked: Instant::now(),
             items: Vec::new(),
             undo: None,
+            cleared: None,
             off: Vec::new(),
             added: None,
         }
@@ -415,14 +435,30 @@ impl ToDo {
     /// Lets go of those that have folded away, and of what can't be put back any more. Whether anything did.
     pub fn sweep(&mut self) -> bool {
         let before = self.items.len();
-        self.items.retain(|item| item.there() > 0.);
+        // the last of theirs doesn't fold away: the face takes its place
+        let mut theirs = self.items.iter().filter(|item| !item.waits()).peekable();
+        let last = theirs.peek().is_some() && theirs.all(|item| item.there() < 1.);
+        self.items.retain(|item| if last && !item.waits() { false } else { item.there() > 0. });
+        if last {
+            self.cleared = Some(Instant::now());
+        }
         let late = self.undo.take_if(|(_, _, at)| at.elapsed() >= UNDO_FOR).is_some();
         let said = self.added.take_if(|(_, _, at)| at.elapsed() >= UNDO_FOR).is_some();
         late || said || self.items.len() != before
     }
 
     pub fn moves(&self) -> bool {
-        self.items.iter().any(|item| item.done.is_some_and(|at| at.elapsed() >= STAYS))
+        self.items.iter().any(|item| item.done.is_some()) || self.cleared.is_some_and(tick::cheers)
+    }
+
+    /// Nothing is theirs to do, or still being drawn as ticked.
+    pub fn is_clear(&self) -> bool {
+        self.items.iter().all(Item::waits)
+    }
+
+    /// How many were done on this day.
+    pub fn done_on(&self, today: Day) -> usize {
+        self.list.done.iter().filter(|step| self.list.done_on.get(*step) == Some(&today)).count()
     }
 }
 
@@ -485,13 +521,49 @@ impl MeetingsWindow {
     pub(super) fn said_to_do(&mut self, said: &str, now: bool, window: &mut Window, cx: &mut Context<Self>) {
         let there = self.new_to_do.read(cx).text().trim().to_string();
         let all = super::say::joined(&there, said);
-        self.new_to_do.update(cx, |field, cx| field.fill(&all, window, cx));
+        self.new_to_do.update(cx, |field, cx| field.put(&all, window, cx));
         self.to_do.was_said = true;
         match now {
             true => self.add_to_do(window, cx),
             false => window.focus(&self.new_to_do.read(cx).focus_handle(cx), cx),
         }
         cx.notify();
+    }
+
+    /// Ticks one off, or takes that back with a second click before it has folded away.
+    pub(super) fn tick_off(&mut self, n: usize, cx: &mut Context<Self>) {
+        let Some(item) = self.to_do.items.get(n) else { return };
+        if item.done.is_some() {
+            // only the last can be put back
+            if self.to_do.undo.as_ref().is_some_and(|(last, ..)| last.is(item)) {
+                let kept = self.to_do.put_back();
+                self.list_kept(kept, cx);
+            }
+            return;
+        }
+        let theirs = !item.waits();
+        let kept = self.to_do.tick(n);
+        if kept.is_ok() {
+            let last = theirs && self.to_dos_left() == 0;
+            sounds::play(if last { Sound::AllDone } else { Sound::Done });
+        }
+        self.list_kept(kept, cx);
+    }
+
+    pub(super) fn done_today(&self) -> usize {
+        self.today.map_or(0, |today| self.to_do.done_on(Day(today.minutes().div_euclid(24 * 60))))
+    }
+
+    /// "3 done today", with its dots.
+    pub(super) fn tally(&self) -> Option<Div> {
+        tick::tally(self.done_today(), self.to_do.undo.as_ref().map(|(.., at)| *at))
+    }
+
+    /// On Home, the face, once all that was theirs to do is done and some of it today.
+    fn all_done(&self) -> Option<Div> {
+        let many = self.done_today();
+        (many > 0 && self.to_do.is_clear())
+            .then(|| tick::all_done("All done", tick::finished(many, "today"), self.to_do.cleared, true, None))
     }
 
     /// How many are theirs to do, for the side.
@@ -511,7 +583,7 @@ impl MeetingsWindow {
         };
         let says = says.map(|says| {
             still(div().id("more-to-do"))
-                .cursor_pointer()
+                .press()
                 .text_color(rgb(INK_QUIET))
                 .hover(|style| style.text_color(rgb(CLAY)))
                 .child(says)
@@ -529,15 +601,30 @@ impl MeetingsWindow {
             .px(px(10.))
             .pb(px(6.))
             .text_size(px(13.))
-            .child(div().font_weight(FontWeight::SEMIBOLD).text_color(rgb(INK_BODY)).child("Action items"))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(14.))
+                    .child(div().font_weight(FontWeight::SEMIBOLD).text_color(rgb(INK_BODY)).child("Action items"))
+                    .children(self.tally()),
+            )
             .children(says);
-        let line = |(n, item)| self.to_do_line(n, item, cx);
-        let lines: Vec<AnyElement> =
-            to_do.items.iter().enumerate().filter(|(_, item)| !item.waits()).take(SHOWN).map(line).collect();
+        // as one folds away, the next comes in under the others, into the room it leaves
+        let mut room = SHOWN as f32;
+        let mut lines: Vec<AnyElement> = Vec::new();
+        for (n, item) in to_do.items.iter().enumerate().filter(|(_, item)| !item.waits()) {
+            if room <= 0.01 {
+                break;
+            }
+            lines.push(self.to_do_line(n, item, room.min(1.), cx));
+            room -= item.there();
+        }
         let listed =
             self.ticked_by_ai(cx).into_iter().map(IntoElement::into_any_element).chain(lines).collect::<Vec<_>>();
         let card = (!listed.is_empty()).then(|| boxed().mt(px(8.)).children(listed));
-        div().flex().flex_col().child(head).child(self.add_box(cx)).children(card)
+        let clear = self.all_done().map(|clear| div().mt(px(8.)).child(clear));
+        div().flex().flex_col().child(head).child(self.add_box(cx)).children(card).children(clear)
     }
 
     /// A to-do's words, and the title and file of the meeting it's from.
@@ -568,7 +655,7 @@ impl MeetingsWindow {
             let back = still(quiet("Put back").id(("put-back", n)))
                 .flex_none()
                 .text_size(px(13.))
-                .cursor_pointer()
+                .press()
                 .hover(|style| style.text_color(rgb(CLAY)))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let Some((of, what)) = this.to_do.list.ticked.get(n).cloned() else { return };
@@ -594,7 +681,7 @@ impl MeetingsWindow {
         if let Some((_, many, _)) = self.to_do.added.as_ref().filter(|(added, ..)| *added == of) {
             let says = if *many == 1 { "It’s in Action items." } else { "They’re in Action items." };
             let see = still(div().id("see-to-dos"))
-                .cursor_pointer()
+                .press()
                 .text_color(rgb(INK_BODY))
                 .hover(|style| style.text_color(rgb(CLAY)))
                 .child("See")
@@ -632,7 +719,7 @@ impl MeetingsWindow {
                     .px(px(10.))
                     .py(px(7.))
                     .rounded(px(10.))
-                    .cursor_pointer()
+                    .press()
                     .hover(|style| style.bg(rgba(SOFTER)))
                     .child(tick)
                     .child(
@@ -690,13 +777,16 @@ impl MeetingsWindow {
         )
     }
 
-    fn to_do_line(&self, n: usize, item: &Item, cx: &mut Context<Self>) -> AnyElement {
+    /// `shown`: how much of it has come in, for one that takes another's place.
+    fn to_do_line(&self, n: usize, item: &Item, shown: f32, cx: &mut Context<Self>) -> AnyElement {
         let done = item.done.is_some();
-        let there = item.there();
         let circle = div().flex().flex_none().items_center().justify_center().size(px(18.)).rounded_full();
-        let circle = match done {
-            true => circle.bg(rgb(CLAY)).child(icon(Icon::Check, 11., CARD)),
-            false => circle.border_1().border_color(rgb(INK_QUIET)),
+        let circle = match item.done {
+            Some(at) => circle.child(ticked(at, 18.)),
+            None => circle
+                .border_1()
+                .border_color(rgb(INK_QUIET))
+                .group_hover(format!("to-do {n}"), |s| s.border_color(rgb(CLAY))),
         };
         let from = item.meeting.as_ref().and_then(|of| self.meetings.iter().find(|meeting| stem(meeting) == *of));
         let from = from.map(|meeting| {
@@ -706,7 +796,7 @@ impl MeetingsWindow {
                 .max_w(px(170.))
                 .truncate()
                 .text_size(px(13.))
-                .cursor_pointer()
+                .press()
                 .hover(|style| style.text_color(rgb(CLAY)))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     // else it would be ticked too
@@ -722,7 +812,7 @@ impl MeetingsWindow {
                 .justify_center()
                 .size(px(26.))
                 .rounded(px(8.))
-                .cursor_pointer()
+                .press()
                 .opacity(0.45)
                 .group_hover(format!("to-do {n}"), |style| style.opacity(1.))
                 .hover(|style| style.bg(rgba(LINE)))
@@ -733,8 +823,13 @@ impl MeetingsWindow {
                     this.ask_about_to_do(n, cx);
                 }))
         });
-        let text = div().flex_1().min_w_0().line_clamp(2).child(SharedString::from(item.text.clone()));
-        still(div().id(("to-do", n)))
+        let text = div().flex_1().min_w_0().line_clamp(2);
+        let text = match item.done {
+            Some(at) => text.child(struck(&item.text, at)),
+            None => text.child(SharedString::from(item.text.clone())),
+        };
+        let high = LINE_HIGH[usize::from(item.text.chars().count() > ONE_ROW)];
+        let line = still(div().id(("to-do", n)))
             .group(format!("to-do {n}"))
             .flex()
             .flex_none()
@@ -743,18 +838,15 @@ impl MeetingsWindow {
             .px(px(12.))
             .py(px(8.))
             .rounded(px(11.))
-            .cursor_pointer()
+            .press()
             .hover(|style| style.bg(rgba(SOFTER)))
-            .when(there < 1., |d| d.max_h(px(LINE_HIGH * there)).py(px(8. * there)).overflow_hidden().opacity(there))
             .child(circle)
-            .child(text.when(done, |d| d.text_color(rgb(INK_QUIET)).line_through()))
+            .child(text)
             .children(from)
             .children(ask)
-            .on_click(cx.listener(move |this, _, _, cx| {
-                let kept = this.to_do.tick(n);
-                this.list_kept(kept, cx);
-            }))
-            .into_any_element()
+            .on_click(cx.listener(move |this, _, _, cx| this.tick_off(n, cx)));
+        let line = item.folds(div().flex().flex_col().flex_none().child(line));
+        line.when(shown < 1., |d| d.max_h(px(high * shown)).overflow_hidden().opacity(shown)).into_any_element()
     }
 }
 
@@ -811,6 +903,30 @@ mod tests {
         to_do.put_back().unwrap();
         assert_eq!(to_do.list.own, ["Book the room"], "ticked twice, it's put back once");
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn once_the_last_of_theirs_is_ticked_and_seen_the_list_is_clear() {
+        let dir = folder("clear");
+        let mut to_do = ToDo::of(Some(dir.join(FILE)));
+        to_do.add_all(&["Call Dev".into(), "Book the room".into()], &[]).unwrap();
+        let mut theirs = Item::new("New photos".into(), None);
+        theirs.kind = Some(Kind::Waiting);
+        to_do.items.push(theirs);
+        assert!(!to_do.is_clear() && !to_do.moves());
+        let ago = || Instant::now().checked_sub(STAYS + Duration::from_secs(1));
+        to_do.tick(0).unwrap();
+        assert!(!to_do.sweep() && to_do.items.len() == 3 && to_do.moves(), "still seen");
+        to_do.items[0].done = ago();
+        assert!(to_do.sweep() && to_do.cleared.is_none(), "one is left");
+        to_do.tick(0).unwrap();
+        to_do.items[0].done = ago();
+        assert!(to_do.sweep() && to_do.cleared.is_some() && to_do.is_clear());
+        assert_eq!(texts(&to_do.items), ["New photos"], "what others do isn't theirs");
+        assert_eq!(to_do.list.done_on.values().map(|day| to_do.done_on(*day)).max(), Some(2));
+        to_do.put_back().unwrap();
+        assert!(!to_do.is_clear());
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

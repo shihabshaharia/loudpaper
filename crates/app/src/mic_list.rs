@@ -35,7 +35,6 @@ pub fn draw(
             .px(px(10.))
             .py(px(7.))
             .rounded(px(9.))
-            .cursor_pointer()
             .hover(|style| style.bg(rgba(0xffffff14)))
             .on_click(move |_, _, cx| pick(name.clone(), cx))
             .child(icon(Icon::Check, 14., GOOD).opacity(check))

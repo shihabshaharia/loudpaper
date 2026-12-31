@@ -14,7 +14,7 @@ use crate::{
     overlay::{self, Drawn},
 };
 use gpui::{
-    App, Bounds, ClickEvent, Context, Entity, FontWeight, PathBuilder, Pixels, Rgba, SharedString, Task, Window,
+    App, Bounds, ClickEvent, Context, Entity, FontWeight, PathBuilder, Pixels, Point, Rgba, SharedString, Task, Window,
     WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions, canvas, div, point, prelude::*,
     px, size,
 };
@@ -45,6 +45,10 @@ const TALLEST: f32 = 200.;
 /// How often it looks for those, and how long it takes to get out of the way.
 const LOOK_EVERY: Duration = Duration::from_millis(250);
 const SLIDE: u64 = 260;
+/// It goes back up once there has been room for this long: one message is often followed by the next.
+const SETTLE: Duration = Duration::from_millis(1000);
+/// But not with the mouse this close: it's about to be clicked.
+const REACH: f32 = 120.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
@@ -73,6 +77,8 @@ pub struct Card {
     /// How far down the screen it is, or is going.
     y: Glide,
     looked: Option<Instant>,
+    /// Since when there has been room for it further up.
+    room_since: Option<Instant>,
     /// How tall other apps' messages were when last no taller than `TALLEST`, by their windows' numbers.
     heights: HashMap<u32, f32>,
     motion: Motion,
@@ -87,6 +93,12 @@ fn free(y: f32, taken: &[(f32, f32)], end: f32) -> f32 {
         at = bottom + GAP;
     }
     if at + HEIGHT <= end { at } else { y }
+}
+
+/// Whether a mouse at `at`, from the top left of a window this `wide`, is close to a box `y` down in it.
+fn within_reach(at: Point<Pixels>, wide: f32, y: f32) -> bool {
+    let (x, down) = (f32::from(at.x), f32::from(at.y));
+    (-REACH..=wide + REACH).contains(&x) && (y - REACH..=y + HEIGHT + REACH).contains(&down)
 }
 
 /// How tall a window's message is, when the window is `height` tall.
@@ -181,6 +193,7 @@ impl Card {
             answer: None,
             y: Glide::at(MARGIN),
             looked: None,
+            room_since: None,
             heights: HashMap::new(),
             motion: Motion::default(),
             drawn: Drawn::default(),
@@ -205,10 +218,10 @@ impl Card {
     /// Call at every look while its window is open. What was answered, once: take notes or end
     /// the call, or neither.
     pub fn tend(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<bool> {
-        self.drawn.mouse(window);
+        let mouse = self.drawn.mouse(window);
         if !self.motion.is_going() && self.looked.is_none_or(|at| at.elapsed() >= LOOK_EVERY) {
             self.looked = Some(Instant::now());
-            self.keep_clear(cx);
+            self.keep_clear(mouse.at, cx);
         }
         if !self.motion.has_come() {
             self.motion.come();
@@ -217,8 +230,8 @@ impl Card {
         self.answer.take()
     }
 
-    /// Moves below other apps' messages. It stays there once they've gone: it's about to be clicked.
-    fn keep_clear(&mut self, cx: &mut Context<Self>) {
+    /// Moves below other apps' messages, and back up once they've gone, unless the mouse is close.
+    fn keep_clear(&mut self, mouse: Point<Pixels>, cx: &mut Context<Self>) {
         let Some(screen) = cx.primary_display().map(|display| display.visible_bounds()) else { return };
         let (left, right) = (screen.right() - px(MARGIN + self.width()), screen.right() - px(MARGIN));
         let taken: Vec<(f32, f32)> = overlay::others()
@@ -229,9 +242,17 @@ impl Card {
                 (top, top + seen_height(&mut self.heights, *window, other.size.height.into()))
             })
             .collect();
-        let y = free(self.y.to(), &taken, screen.size.height.into());
-        if y != self.y.to() {
-            eprintln!("card: below another app's message, {y} down");
+        let (now, end) = (self.y.to(), screen.size.height.into());
+        let mut y = free(now, &taken, end);
+        let up = free(MARGIN, &taken, end);
+        if y != now || up >= now || within_reach(mouse, self.width() + MARGIN + AROUND, now) {
+            self.room_since = None;
+        } else if self.room_since.get_or_insert_with(Instant::now).elapsed() >= SETTLE {
+            self.room_since = None;
+            y = up;
+        }
+        if y != now {
+            eprintln!("card: {now} to {y} down, others at {taken:?}");
             if self.motion.has_come() {
                 self.y.go(y, SLIDE, Ease::Out);
             } else {
@@ -405,6 +426,15 @@ mod tests {
         // room between two
         assert_eq!(free(16., &[(0., 50.), (200., 300.)], end), 50. + GAP);
         assert_eq!(free(16., &[(0., 880.)], end), 16., "no room anywhere");
+    }
+
+    #[test]
+    fn stays_put_with_the_mouse_close() {
+        let wide = 472.;
+        assert!(within_reach(point(px(300.), px(180.)), wide, 160.), "on it");
+        assert!(within_reach(point(px(300.), px(320.)), wide, 160.), "on its way to it");
+        assert!(!within_reach(point(px(300.), px(600.)), wide, 160.));
+        assert!(!within_reach(point(px(-700.), px(180.)), wide, 160.));
     }
 
     #[test]

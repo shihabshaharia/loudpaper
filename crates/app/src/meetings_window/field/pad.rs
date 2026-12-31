@@ -4,7 +4,7 @@
 //! A field of several lines as drawn: wrapped to the width it has, and as tall as that makes it.
 
 use super::{CARET_WIDTH, TextField, edit};
-use crate::look::{INK_QUIET, SELECTION, VOICE, rgb};
+use crate::look::{INK_QUIET, VOICE, rgb};
 use gpui::{
     App, AvailableSpace, Bounds, Element, ElementId, ElementInputHandler, Entity, GlobalElementId, LayoutId, PaintQuad,
     Pixels, Point, SharedString, Style, TextAlign, TextRun, TextStyle, UnderlineStyle, Window, WrappedLine, fill,
@@ -189,12 +189,13 @@ impl Element for Lines {
         let field = self.field.read(cx);
         let edit = &field.edit;
         let moved = |piece: Bounds<Pixels>| Bounds::new(piece.origin + bounds.origin, piece.size);
+        let behind = field.selection(window);
         let behind = if edit.selected.is_empty() {
             Vec::new()
         } else {
-            pad.behind(&edit.selected).into_iter().map(|piece| fill(moved(piece), rgb(SELECTION))).collect()
+            pad.behind(&edit.selected).into_iter().map(|piece| fill(moved(piece), behind)).collect()
         };
-        let caret = (edit.selected.is_empty() && field.focus.is_focused(window)).then(|| {
+        let caret = field.shows_caret(window).then(|| {
             let at = if edit.text.is_empty() { Point::default() } else { pad.place_of(edit.caret()) };
             fill(moved(Bounds::new(at, size(px(CARET_WIDTH), pad.line_height))), rgb(VOICE))
         });
@@ -213,6 +214,7 @@ impl Element for Lines {
     ) {
         let focus = self.field.read(cx).focus.clone();
         window.handle_input(&focus, ElementInputHandler::new(bounds, self.field.clone()), cx);
+        TextField::follow_drag(&self.field, window, cx);
         for piece in drawn.behind.drain(..) {
             window.paint_quad(piece);
         }

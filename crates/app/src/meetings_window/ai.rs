@@ -10,7 +10,7 @@ use super::{
 };
 use crate::{
     ai_apps::{self, APPS, App, Home},
-    look::{CARD, CLAY, INK, INK_BODY, INK_QUIET, Icon, LINE, Logo, RED, SOFTER, button, icon, logo, rgb, rgba},
+    look::{CARD, CLAY, INK, INK_BODY, INK_QUIET, Icon, LINE, Logo, Press, RED, SOFTER, button, icon, logo, rgb, rgba},
     settings,
 };
 use gpui::{AnyElement, Context, Div, FontWeight, SharedString, div, prelude::*, px};
@@ -352,7 +352,7 @@ impl MeetingsWindow {
                     .py(px(7.))
                     .rounded(px(10.))
                     .bg(rgba(SOFTER))
-                    .cursor_pointer()
+                    .press()
                     .hover(|style| style.bg(rgba(LINE)))
                     .text_size(px(14.))
                     .child(shown(question))
@@ -608,7 +608,7 @@ impl MeetingsWindow {
                 .rounded(px(8.))
                 .text_size(px(14.))
                 .text_color(rgb(INK))
-                .cursor_pointer()
+                .press()
                 .hover(|style| style.bg(rgba(SOFTER)))
                 .child(shape)
                 .child(div().min_w_0().truncate().child(label))

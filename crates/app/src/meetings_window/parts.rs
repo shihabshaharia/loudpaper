@@ -8,8 +8,8 @@ use super::{
     weave::{Kind, Line},
 };
 use crate::look::{
-    CARD, CLAY, DIMMED, HAIRLINE, INK, INK_BODY, INK_QUIET, Icon, LINE, RED, SOFT, SOFTER, Shade, TITLE_FONT, WARNING,
-    WARNING_INK, YOURS, bars, button, icon, lifted, lit, quiet_button, rgb, rgba,
+    CARD, CLAY, DIMMED, HAIRLINE, INK, INK_BODY, INK_QUIET, Icon, LINE, Press, RED, SOFT, SOFTER, Shade, TITLE_FONT,
+    WARNING, WARNING_INK, YOURS, bars, button, icon, lifted, lit, quiet_button, rgb, rgba,
 };
 use crate::motion;
 use gpui::{
@@ -216,6 +216,7 @@ pub fn plain_button(id: &'static str, shape: Icon, label: &'static str) -> State
 
 /// The same, with a sign of its own.
 pub fn button_with(id: &'static str, sign: AnyElement, label: impl Into<SharedString>) -> Stateful<Div> {
+    let label = label.into();
     div()
         .id(id)
         .flex()
@@ -228,10 +229,11 @@ pub fn button_with(id: &'static str, sign: AnyElement, label: impl Into<SharedSt
         .text_size(px(13.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(rgb(INK_BODY))
-        .cursor_pointer()
+        .press()
+        .aria_label(label.clone())
         .hover(|style| style.bg(rgba(SOFT)))
         .child(sign)
-        .child(div().min_w_0().truncate().child(label.into()))
+        .child(div().min_w_0().truncate().child(label))
 }
 
 /// What an icon is for, said when it's pointed at.
@@ -258,7 +260,7 @@ pub fn tip(text: &'static str) -> impl Fn(&mut Window, &mut App) -> AnyView + 's
 
 /// A round button with only an icon, which says what it's for when pointed at.
 pub fn sign(id: &'static str, shape: Icon, size: f32, what: &'static str) -> Stateful<Div> {
-    quiet_button(id, shape, size).tooltip(tip(what))
+    quiet_button(id, shape, size).aria_label(what).tooltip(tip(what))
 }
 
 /// A fact about a meeting, under its title: nothing to click.
@@ -315,6 +317,7 @@ pub fn raised(radius: f32) -> Div {
 }
 
 pub fn menu_line(id: impl Into<ElementId>, shape: Icon, label: impl Into<SharedString>, red: bool) -> Stateful<Div> {
+    let label = label.into();
     div()
         .id(id)
         .flex()
@@ -325,10 +328,14 @@ pub fn menu_line(id: impl Into<ElementId>, shape: Icon, label: impl Into<SharedS
         .rounded(px(8.))
         .text_size(px(14.))
         .text_color(rgb(if red { RED } else { INK }))
-        .cursor_pointer()
+        .press()
+        // it's over the page, which Tab passes by meanwhile
+        .tab_stop(true)
+        .role(gpui::Role::MenuItem)
+        .aria_label(label.clone())
         .hover(|style| style.bg(rgba(SOFT)))
         .child(icon(shape, 15., if red { RED } else { INK_QUIET }))
-        .child(div().min_w_0().truncate().child(label.into()))
+        .child(div().min_w_0().truncate().child(label))
 }
 
 pub fn rule() -> Div {

@@ -7,6 +7,8 @@
 mod licences;
 mod pages;
 
+pub use pages::{REPORT, WHATS_NEW};
+
 use crate::{
     calendar,
     gemini::Adding,
