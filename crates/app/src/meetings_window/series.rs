@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Meetings that come again go to their folder by themselves, once they've said so for one of that name. Each is a line
 //! of a small text file beside the settings. Taking one out of the folder, or to another, ends it.
 

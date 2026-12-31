@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Whether someone really said they'd do a next step: the model copies the line where they did, and it has to be in the
 //! transcript, be theirs, and sound like a promise, or like a yes to a request. A small model asked for next steps finds
 //! some whether there were any or not: of 23 it gave for a real call in Hindi and English, none could be shown.
@@ -197,7 +200,7 @@ const YES: [&str; 33] = [
     "জি",
 ];
 
-fn words(text: &str) -> Vec<String> {
+pub fn words(text: &str) -> Vec<String> {
     text.to_lowercase()
         .replace('’', "'")
         .split_whitespace()
@@ -211,19 +214,19 @@ fn has(words: &[String], phrases: &[&str]) -> bool {
     phrases.iter().any(|phrase| text.contains(&format!(" {phrase} ")))
 }
 
-fn promises(text: &str) -> bool {
+pub fn promises(text: &str) -> bool {
     let words = words(text);
     words.iter().any(|w| PROMISES.contains(&w.as_str()) || PROMISE_ENDINGS.iter().any(|e| w.ends_with(e) && w != e))
         || has(&words, &PROMISE_PAIRS)
         || words.windows(2).any(|w| NOW_FOR_LATER.contains(&w[0].as_str()) && AM.contains(&w[1].as_str()))
 }
 
-fn asks(text: &str) -> bool {
+pub fn asks(text: &str) -> bool {
     let words = words(text);
     has(&words, &ASKS) || words.iter().any(|w| ASK_ENDINGS.iter().any(|e| w.ends_with(e)))
 }
 
-fn agrees(text: &str) -> bool {
+pub fn agrees(text: &str) -> bool {
     words(text).iter().take(3).any(|w| YES.contains(&w.as_str())) || promises(text)
 }
 

@@ -5779,7 +5779,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "voice-app"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "arboard",
  "block2 0.6.2",
@@ -5804,11 +5804,11 @@ dependencies = [
 
 [[package]]
 name = "voice-core"
-version = "0.1.1"
+version = "0.1.2"
 
 [[package]]
 name = "voice-mcp"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde_json",
  "voice-core",
@@ -5817,7 +5817,7 @@ dependencies = [
 
 [[package]]
 name = "voice-notes"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "regex",
  "serde_json",
@@ -5826,7 +5826,7 @@ dependencies = [
 
 [[package]]
 name = "voice-speech"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "nalgebra",
  "sherpa-onnx",

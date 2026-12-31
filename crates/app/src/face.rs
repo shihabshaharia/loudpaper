@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The bars of a dictation become the face, the app's sign: the voice goes quiet, two bars stay standing and are the
 //! eyes, the others sink and run together into the smile. scripts/voice-to-face.py draws the same for the web page.
 //! After that it's alive, as on the web page: its mouth is a wave while it hears somebody, a smile when they stop.
@@ -64,7 +67,7 @@ fn soft(part: f32) -> f32 {
 }
 
 /// Let go at 0, it goes to 1, a little past it, and settles.
-fn spring(t: f32, speed: f32, damping: f32) -> f32 {
+pub fn spring(t: f32, speed: f32, damping: f32) -> f32 {
     if t <= 0. {
         return 0.;
     }

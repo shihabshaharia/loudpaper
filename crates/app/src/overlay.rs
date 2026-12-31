@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Windows that float over other apps with only what's drawn in them: the pill, the meeting bar and its boxes. They
 //! never take the cursor from the app in front, and clicks beside what's drawn go to what's underneath.
 
@@ -124,6 +127,22 @@ pub fn dress(window: &Window, dark: bool) -> impl FnOnce() + use<> {
     }
 }
 
+/// Puts an ordinary window where it was when it was last open, and has the Mac remember where it goes from now on.
+#[cfg(target_os = "macos")]
+pub fn keep_place(window: &Window) -> impl FnOnce() + use<> {
+    use objc2::msg_send;
+    use objc2_foundation::NSString;
+
+    let native = native(window);
+    // run after GPUI has let go of the window: macOS calls back into it
+    move || {
+        // a copy being tried out has no place of its own to keep
+        let Some(native) = native.filter(|_| crate::onboarding::bundle().is_some()) else { return };
+        // SAFETY: an NSWindow method that takes a name, on the main thread
+        let _: bool = unsafe { msg_send![&*native, setFrameAutosaveName: &*NSString::from_str("Loudpaper")] };
+    }
+}
+
 /// Where the mouse is in the window, from its top left, and whether a button is down.
 #[cfg(target_os = "macos")]
 fn mouse(window: &Window) -> Option<(Point<Pixels>, bool)> {
@@ -240,6 +259,12 @@ fn native(window: &Window) -> Option<windows::Win32::Foundation::HWND> {
     }
 }
 
+/// It opened there already: see `window_place`.
+#[cfg(not(target_os = "macos"))]
+pub fn keep_place(_window: &Window) -> impl FnOnce() + use<> {
+    || {}
+}
+
 #[cfg(not(target_os = "macos"))]
 fn mouse(window: &Window) -> Option<(Point<Pixels>, bool)> {
     use windows::Win32::{
@@ -262,26 +287,28 @@ fn mouse(window: &Window) -> Option<(Point<Pixels>, bool)> {
     Some((gpui::point(px(at.x as f32 / scale), px(at.y as f32 / scale)), pressed))
 }
 
-/// What Windows draws of an ordinary window, its bar and its edge, dark when the rest of it is.
+/// What Windows draws of an ordinary window, its bar and its edge, dark when the rest of it is, and its bar the colour of
+/// the page under it: Windows 10 leaves that one as it is.
 #[cfg(not(target_os = "macos"))]
 pub fn dress(window: &Window, dark: bool) -> impl FnOnce() + use<> {
     use windows::{
-        Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute},
+        Win32::Graphics::Dwm::{DWMWA_CAPTION_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute},
         core::BOOL,
     };
     let native = native(window);
     move || {
         let Some(native) = native else { return };
+        // blue first, as Windows has it
+        let crate::look::Shade(light_page, dark_page) = crate::look::PAGE;
+        let page = if dark { dark_page } else { light_page }.swap_bytes() >> 8;
         let dark = BOOL::from(dark);
-        // SAFETY: a window of the app's own, and a value of the size that's said
-        let _ = unsafe {
-            DwmSetWindowAttribute(
-                native,
-                DWMWA_USE_IMMERSIVE_DARK_MODE,
-                (&raw const dark).cast(),
-                size_of::<BOOL>() as u32,
-            )
-        };
+        // SAFETY: a window of the app's own, and values of the size that's said
+        unsafe {
+            let size = size_of::<BOOL>() as u32;
+            let _ = DwmSetWindowAttribute(native, DWMWA_USE_IMMERSIVE_DARK_MODE, (&raw const dark).cast(), size);
+            let _ =
+                DwmSetWindowAttribute(native, DWMWA_CAPTION_COLOR, (&raw const page).cast(), size_of::<u32>() as u32);
+        }
     }
 }
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The voices Loudpaper remembers, in "Voices" beside the Meetings folder: `known.txt` with each person's print, and for
 //! each meeting the print of every voice on its other side under what the notes call it, so naming "Speaker 2" later
 //! teaches Loudpaper that voice too. Numbers worked out from the sound only, never the sound, and never logged with a name.

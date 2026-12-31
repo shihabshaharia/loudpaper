@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Speech to text, one sentence at a time.
 
 use crate::{Error, Models, Parakeet, SAMPLE_RATE};

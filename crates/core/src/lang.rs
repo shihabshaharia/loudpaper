@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The languages the app understands, and the text helpers that have to work in all of them.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

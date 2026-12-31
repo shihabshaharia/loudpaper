@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Holding one key to talk, when that key is also half of other shortcuts (Fn on a Mac). Space with it keeps listening
 //! after the key comes up (hands-free), until it's pressed again.
 

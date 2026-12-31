@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The real model on the fixture meetings. Run with `cargo test -p voice-notes --test real -- --ignored --nocapture`
 //! once scripts/fetch-notes-model.sh has fetched it. One model at a time: each test holds LOCK while its server runs.
 
@@ -62,7 +65,7 @@ fn a_summary_keeps_the_decisions_numbers_and_owners() {
     let _one = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut notes = start();
     let t = Instant::now();
-    let md = notes.summarize(&fixture("Team/Meeting 2026-12-01 10.00.md")).unwrap();
+    let md = notes.summarize(&fixture("Team/Meeting 2026-12-01 10.00.md"), None).unwrap();
     speed(&mut notes, "summary of the pricing review", t);
     eprintln!("{md}");
     let lower = md.to_lowercase();
@@ -73,7 +76,7 @@ fn a_summary_keeps_the_decisions_numbers_and_owners() {
     assert!(lower.contains("december 18") || lower.contains("december eighteenth"), "the pricing page's date");
 
     let t = Instant::now();
-    let md = notes.summarize(&fixture("Clients/Meeting 2026-12-02 14.00.md")).unwrap();
+    let md = notes.summarize(&fixture("Clients/Meeting 2026-12-02 14.00.md"), None).unwrap();
     speed(&mut notes, "summary of the Acme renewal", t);
     eprintln!("{md}");
     let lower = md.to_lowercase();

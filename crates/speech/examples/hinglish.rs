@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Reads recordings with the Hinglish Qwen3-ASR fine-tune (Srota-Conv, int8), for timing and its text.
 //!
 //!     cargo run --release -p voice-speech --example hinglish -- [--long] [--threads N] FILE.wav...

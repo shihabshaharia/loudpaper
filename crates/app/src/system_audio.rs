@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-FileCopyrightText: 2026 Frigade
+// SPDX-License-Identifier: AGPL-3.0-only AND MIT
+
 //! The Mac's own sound, everything but this app's: what the other side of a call says. 16 kHz mono, like the
 //! microphone.
 //!
@@ -22,7 +26,9 @@ mod system {
         msg_send,
         rc::{Allocated, Retained},
         runtime::{AnyClass, AnyObject},
+        sel,
     };
+    use objc2_foundation::{NSArray, NSString};
     use std::{
         ffi::{CStr, c_void},
         ptr,
@@ -77,6 +83,25 @@ mod system {
         count: u32,
         buffers: [Buffer; 1],
     }
+
+    /// Apps that play music and films and never hold a call: what they play isn't the meeting. No browser is here, nor
+    /// anything people talk in.
+    const PLAYERS: [&str; 13] = [
+        // this app too, as the list may take the place of the processes left out
+        "app.loudpaper.mac",
+        "com.apple.Music",
+        "com.apple.TV",
+        "com.apple.podcasts",
+        "com.apple.QuickTimePlayerX",
+        "com.apple.iBooksX",
+        "com.spotify.client",
+        "com.spotify.client.helper",
+        "org.videolan.vlc",
+        "com.colliderli.iina",
+        "io.mpv",
+        "com.tidal.desktop",
+        "com.amazon.music",
+    ];
 
     const fn code(name: &[u8; 4]) -> u32 {
         u32::from_be_bytes(*name)
@@ -226,6 +251,13 @@ mod system {
                 let description: Retained<AnyObject> =
                     msg_send![description, initStereoGlobalTapButExcludeProcesses: &*left_out];
                 let uuid: Retained<AnyObject> = msg_send![AnyClass::get(c"NSUUID").ok_or("NSUUID")?, UUID];
+                let bundle_ids = sel!(setBundleIDs:);
+                // from macOS 26: by name, so one opened during the call is left out too
+                if class.instance_method(bundle_ids).is_some() {
+                    let players: Vec<_> = PLAYERS.iter().map(|id| NSString::from_str(id)).collect();
+                    let players = NSArray::from_retained_slice(&players);
+                    let () = msg_send![&*description, setBundleIDs: &*players];
+                }
                 let () = msg_send![&*description, setUUID: &*uuid];
                 let () = msg_send![&*description, setPrivate: true];
                 // 0: the sound still plays as usual

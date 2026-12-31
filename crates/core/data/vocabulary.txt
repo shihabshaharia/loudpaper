@@ -551,6 +551,7 @@ AppCleaner: app cleaner
 CleanMyMac: clean my mac
 Setapp: set app
 Little Snitch
+Tarnwick Folio
 Parallels
 VMware Fusion
 UTM

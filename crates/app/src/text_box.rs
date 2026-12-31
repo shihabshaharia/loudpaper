@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Watches the text box a dictation was pasted into, for a minute, to learn from words the person corrects there.
 //!
 //! What's in the box is compared in memory and dropped. Only a corrected word is kept, on their own list. Password fields

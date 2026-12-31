@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Which language a recording is in, for people who dictate in more than one.
 //!
 //! OpenAI's Whisper tiny, only for its first guess: which language it would write. Asked to choose between English and

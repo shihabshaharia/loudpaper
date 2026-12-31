@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! How alike one person's voice is from one part of a meeting to another, and from one meeting to the next, against
 //! other people's: for picking when a voice is someone remembered (voice_core::known_voices). Each meeting's notes say
 //! who said which of the other side's lines; only numbers are printed, each voice as a letter and its meeting's number.

@@ -1,8 +1,13 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The Settings pages, in the main window. Each choice is saved as it's made; the app picks it up from there, and what
 //! the menu or the pill changes shows here.
 
 mod licences;
 mod pages;
+
+pub use pages::{REPORT, WHATS_NEW};
 
 use crate::{
     calendar,
@@ -68,6 +73,8 @@ enum Choosing {
     Languages,
     /// The key held to talk.
     TalkKey,
+    /// Who tidies a dictation.
+    Tidy,
     Letters(Language, App),
     /// An app to give its own letters, of those open now.
     NewApp(Vec<String>),
@@ -108,6 +115,8 @@ pub struct Preferences {
     new_word: Entity<TextField>,
     /// Giving their own Gemini key.
     adding: Adding,
+    /// Their own Claude or Codex, being tried for the summaries.
+    trying: Option<crate::own_ai::Trying>,
     /// Why something asked for didn't happen.
     problem: Option<String>,
     focus: FocusHandle,
@@ -156,6 +165,7 @@ impl Preferences {
             wake_word,
             new_word,
             adding: Adding::No,
+            trying: None,
             problem: None,
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),

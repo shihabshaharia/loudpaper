@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # Installs Loudpaper on GitHub's Windows as a person would, opens it, photographs it, and takes it off again.
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 New-Item -ItemType Directory -Force looks | Out-Null

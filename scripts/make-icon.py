@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Makes the app's icon files from the drawings in crates/app/icon/loudpaper: Loudpaper.icns, and menubar.alpha for the
 menu bar. Needs Pillow, Google Chrome to draw the SVGs, and iconutil from macOS. Run it only when a drawing changes: what
 it makes is kept in the repo."""

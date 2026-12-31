@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Gets a new Loudpaper from GitHub, makes sure it's really ours, and puts it in place of this one once this one has
 //! closed. A copy that's still open when its files change may lose the right to paste.
 //!

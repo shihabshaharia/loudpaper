@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! How common the words of a text are in a language, to tell a short dictation's language from what each language's
 //! model wrote: the right one writes everyday words ("Send it.", "ধন্যবাদ", "शुक्रिया"), the others sounds spelled out
 //! (সন্দ, आन्डू) or rare words. The lists are the 30,000 most common words of each, from wordfreq (CC BY-SA 4.0), made by

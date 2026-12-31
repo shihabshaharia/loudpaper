@@ -4,10 +4,12 @@ members = ["crates/app", "crates/core", "crates/mcp", "crates/notes", "crates/sp
 default-members = ["crates/app"]
 
 [workspace.package]
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 rust-version = "1.92"
 license = "AGPL-3.0-only"
+authors = ["Shihab Shaharia"]
+repository = "https://github.com/shihabshaharia/loudpaper"
 publish = false
 
 # Dependencies without debug info: much smaller target folder, faster links.

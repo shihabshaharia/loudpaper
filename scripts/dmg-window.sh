@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # Packs an app into a disk image that opens as a drag-and-drop window.   scripts/dmg-window.sh App.app out.dmg [volume icon.icns]
 # How the window looks is in scripts/installer: its picture, and layout.py for its size and where the icons are.
 set -eu

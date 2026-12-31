@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Where a new Loudpaper can't put itself in place yet: its page opens instead, and they do it by hand.
 // TODO(windows): an installer that's signed, and checked before it's run
 

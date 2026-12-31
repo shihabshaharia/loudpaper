@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The copy from the Microsoft Store. Windows keeps what it writes apart, opens it at login in a way of its own, and the
 //! Store brings its new versions.
 

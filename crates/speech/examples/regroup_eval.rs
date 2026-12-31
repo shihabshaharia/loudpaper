@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! How a kept meeting's other side is told apart into voices, as the app does once a meeting ends: from its
 //! `lines.tsv` and `them.wav`. Only numbers are printed. For each voice: its lines, its time, how alike its lines are
 //! to their average (one person's sit at 0.6 to 0.75, a mix lower) and its two halves to each other.

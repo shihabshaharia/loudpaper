@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Gemini, Google's model, with the person's own key: the same questions as the model on this computer, but what's
 //! asked goes to Google. Only used once they've chosen it.
 
@@ -64,12 +67,21 @@ pub struct Gemini {
     model: String,
     address: String,
     patient: bool,
+    longest: Duration,
+    once: bool,
 }
 
 impl Gemini {
     /// `model` for another than [`MODEL`].
     pub fn new(key: Key, model: Option<String>) -> Self {
-        Self { key, model: model.unwrap_or_else(|| MODEL.into()), address: ADDRESS.into(), patient: false }
+        Self {
+            key,
+            model: model.unwrap_or_else(|| MODEL.into()),
+            address: ADDRESS.into(),
+            patient: false,
+            longest: LONGEST,
+            once: false,
+        }
     }
 
     /// One that asks another address, to try it without Google.
@@ -80,6 +92,11 @@ impl Gemini {
     /// Whether to wait a minute and try again when the key asks too fast: not while a person waits for the answer.
     pub fn patient(self, patient: bool) -> Self {
         Self { patient, ..self }
+    }
+
+    /// One that gives up after this long and never tries again: for what's only worth having at once.
+    pub fn within(self, longest: Duration) -> Self {
+        Self { longest, once: true, ..self }
     }
 
     /// Whether the key works, by a question of a few words: a list of models would come for some that can't ask.
@@ -96,7 +113,7 @@ impl Gemini {
              header = \"Authorization: Bearer {}\"\nheader = \"Content-Type: application/json\"\n\
              write-out = \"\\n%{{http_code}}\"\ndata-raw = \"{}\"\n",
             self.address,
-            LONGEST.as_secs(),
+            self.longest.as_secs_f32(),
             self.key.0,
             // JSON has its line ends written as \n already
             body.replace('\\', "\\\\").replace('"', "\\\""),
@@ -209,11 +226,11 @@ impl Engine for Gemini {
         // nothing about chance or repeats: these models leave it out, and later ones may refuse it
         let body = json!({"model": self.model, "messages": messages, "max_tokens": max_tokens + THINKING}).to_string();
         let answer = match self.ask(&body) {
-            Err(Refusal { again: Again::Soon, .. }) => {
+            Err(Refusal { again: Again::Soon, .. }) if !self.once => {
                 std::thread::sleep(BUSY);
                 self.ask(&body)
             }
-            Err(Refusal { again: Again::InAMinute, .. }) if self.patient => {
+            Err(Refusal { again: Again::InAMinute, .. }) if self.patient && !self.once => {
                 std::thread::sleep(TOO_FAST);
                 self.ask(&body)
             }
@@ -323,6 +340,21 @@ mod tests {
         let content = body["messages"][0]["content"].as_str().unwrap();
         assert_eq!(content, said.replace(ABOUT_ASK, &about_ask()));
         assert!(content.contains("sent to Google") && !content.contains("entirely on this computer"));
+    }
+
+    #[test]
+    fn in_a_hurry_it_gives_up_and_doesnt_try_again() {
+        let hurried =
+            |address| Gemini::new(Key::new(KEY).unwrap(), None).at(address).within(Duration::from_millis(400));
+        let began = std::time::Instant::now();
+        let (address, asked) = stand_in("503 Busy", "{}");
+        assert!(hurried(address).chat(&[Message::user("hi")], 10).is_err());
+        asked.join().unwrap();
+        // one that never answers
+        let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", silent.local_addr().unwrap());
+        assert!(hurried(address).chat(&[Message::user("hi")], 10).is_err());
+        assert!(began.elapsed() < BUSY, "{:?}", began.elapsed());
     }
 
     #[test]

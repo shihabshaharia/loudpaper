@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! How well a wake word is heard, and how often ordinary speech sets it off, at several eagerness settings.
 //!
 //!     cargo run --release -p voice-speech --example wake_eval -- Benji POSITIVES/ NEGATIVES/ [MORE.wav ...]

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The floating status pill at the bottom of the screen, and what opens above it: which microphone it hears, the list
 //! to choose another, the latest dictations, and what went wrong.
 
@@ -451,7 +454,6 @@ impl Pill {
                 .items_center()
                 .gap(px(6.))
                 .h_full()
-                .cursor_pointer()
                 .on_click(cx.listener(|this, _, _, cx| this.choose_microphone(cx)))
                 .child(meter)
                 .children(prompt),
@@ -483,7 +485,6 @@ impl Pill {
                 .max_w(px(260.))
                 .pl(px(10.))
                 .pr(px(9.))
-                .cursor_pointer()
                 .on_click(cx.listener(|this, _, _, cx| this.choose_microphone(cx)))
                 .child(icon(Icon::Mic, 14., crate::look::LIGHT))
                 .child(div().min_w_0().truncate().child(format!("Using {}", microphone.label())))
@@ -516,7 +517,6 @@ impl Pill {
                     .h(px(30.))
                     .px(px(10.))
                     .rounded(px(9.))
-                    .cursor_pointer()
                     .hover(|style| style.bg(rgba(0xffffff14)))
                     .on_click(cx.listener(move |this, _, _, cx| this.ask(Ask::Copy(copied.clone()), cx)))
                     .child(div().flex_1().min_w_0().truncate().child(text.replace('\n', " ")))
@@ -542,7 +542,6 @@ impl Pill {
                 .h(px(28.))
                 .px(px(8.))
                 .rounded(px(9.))
-                .cursor_pointer()
                 .hover(|style| style.bg(rgba(0xffffff14)))
                 .on_click(cx.listener(move |this, _, _, cx| this.ask(Ask::Report(wrong), cx)))
                 .child(wrong.label())
@@ -628,7 +627,13 @@ impl Pill {
                 let button = light_button("allow", "Open settings", 26.)
                     .on_click(cx.listener(|this, _, _, cx| this.ask(Ask::AllowMicrophone, cx)));
                 let title = "Loudpaper can’t use the mic".into();
-                self.card(Icon::Warn, title, "Allow it in System Settings.", Some(button), cx)
+                self.card(
+                    Icon::Warn,
+                    title,
+                    if cfg!(windows) { "Allow it in Windows Settings." } else { "Allow it in System Settings." },
+                    Some(button),
+                    cx,
+                )
             }
             View::Error(Problem::MicrophoneDevice) => {
                 let (title, button) = ("No microphone found".into(), self.choose_button(cx));

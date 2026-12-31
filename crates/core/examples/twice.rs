@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Which of the microphone's lines in a saved meeting are copies of the other side, by the words alone.
 //!
 //!     cargo run -p voice-core --example twice -- MEETING.md [--show]

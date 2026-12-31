@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Hands-free mode: off, waiting for the wake word, or awake just after it.
 
 use crate::{

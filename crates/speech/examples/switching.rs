@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Tries reading recordings in pieces cut at pauses, each in the language it sounds like, with the rule the app uses for
 //! a whole dictation: English if the English model writes a word a second (or a word, where VoxLingua agrees), else
 //! VoxLingua between Bangla and Hindi. Pieces too short to tell take a neighbour's language; neighbours in the same

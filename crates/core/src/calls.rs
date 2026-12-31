@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Whether a call is on, from which apps are using the microphone and playing sound: when to offer to take notes, and
 //! when the call is over.
 
@@ -30,7 +33,7 @@ impl CallApp {
         .map(|(_, app)| app)
     }
 
-    fn is_browser(self) -> bool {
+    pub fn is_browser(self) -> bool {
         matches!(self, Self::Chrome | Self::Arc | Self::Safari)
     }
 
@@ -43,6 +46,52 @@ impl CallApp {
             Self::Arc => "Call in Arc",
             Self::Safari => "Call in Safari",
         }
+    }
+}
+
+/// Where a call was, as its notes keep it. A browser's is known to be in Google Meet once Meet's page has been seen, or
+/// the calendar's link goes there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CallPlace {
+    WhatsApp,
+    Meet,
+    Slack,
+    Browser,
+}
+
+impl CallPlace {
+    pub const ALL: [Self; 4] = [Self::WhatsApp, Self::Meet, Self::Slack, Self::Browser];
+
+    pub fn of(app: CallApp, meet: bool) -> Self {
+        match app {
+            CallApp::Slack => Self::Slack,
+            CallApp::WhatsApp => Self::WhatsApp,
+            _ if meet => Self::Meet,
+            _ => Self::Browser,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::WhatsApp => "WhatsApp",
+            Self::Meet => "Google Meet",
+            Self::Slack => "Slack",
+            Self::Browser => "Browser",
+        }
+    }
+
+    /// What a call there is called while nobody knows whom it was with.
+    pub fn call(self) -> &'static str {
+        match self {
+            Self::WhatsApp => "WhatsApp call",
+            Self::Meet => "Google Meet call",
+            Self::Slack => "Slack call",
+            Self::Browser => "Call in the browser",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|place| place.name() == name)
     }
 }
 

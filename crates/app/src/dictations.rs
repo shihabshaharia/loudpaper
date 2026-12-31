@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The latest dictations, kept between runs so they can be copied again: one on each line of a small text file beside
 //! the settings. Only on this Mac, and never what was said into a password field.
 

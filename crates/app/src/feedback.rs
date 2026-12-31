@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Asking how a dictation or a summary was. A thumb up stays on this Mac; one down leads to GitHub, where they write
 //! what went wrong themselves.
 

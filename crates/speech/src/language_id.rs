@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Which of 107 languages a recording sounds like: SpeechBrain's ECAPA model trained on VoxLingua107 (Apache-2.0),
 //! exported to ONNX by krut42. It tells Bangla from Hindi far better than Whisper does: 21 of 21 recordings here, against
 //! Whisper tiny's 14. On English with a Bangla accent it can hear Bangla, so English is decided another way (see the

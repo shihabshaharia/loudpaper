@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # Turns a Hugging Face fine-tune of Whisper large-v3-turbo into the ONNX files sherpa-onnx reads, with sherpa-onnx's own
 # export script. Run by export-whisper-bn.sh, which sets up its Python packages.
 #     python export.py HF_FOLDER SHERPA_EXPORT_ONNX_PY

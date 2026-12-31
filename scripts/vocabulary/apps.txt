@@ -611,6 +611,7 @@ AppCleaner | system | app cleaner
 CleanMyMac | system | clean my mac
 Setapp | system | set app
 Little Snitch | system |
+Tarnwick Folio | productivity |
 Parallels | system |
 VMware Fusion | system |
 UTM | system |

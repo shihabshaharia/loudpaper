@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Whether the microphone in use sends nothing at all: muted, or shut off with the laptop's lid. A quiet room is never
 //! that quiet.
 

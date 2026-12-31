@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Splits a wake word into the word pieces the keyword model knows ("HEY SIRI" → "▁HE Y ▁S I RI").
 //!
 //! The model's `bpe.model` is, despite its name, a SentencePiece unigram model: every piece has a score, and the right

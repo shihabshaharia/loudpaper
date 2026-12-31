@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Their own Gemini key: kept in a file only they can read, beside the settings and never in them, and tried before
 //! it's kept. Choosing the model on this Mac instead throws the key away, so there's one or there isn't.
 // TODO: in the Keychain, once releases are signed: until then macOS would ask for the Mac's password after each update
@@ -10,16 +13,17 @@ use std::{
     sync::Mutex,
     time::SystemTime,
 };
+use voice_core::settings::Tidy;
 use voice_notes::gemini::{Gemini, Key};
 
 /// Where Google hands out keys.
 pub const GET_A_KEY: &str = "https://aistudio.google.com/apikey";
 
 /// Said before they give a key: what goes where, and who may read it.
-pub const WHAT_GOES: &str = "Google gets the words of your meetings, their titles, who was invited and the notes you \
-                             type. Never the sound. With a free key, Google may use them and people there may read them. Use a \
+pub const WHAT_GOES: &str = "Google gets the words of your meetings, their titles, who was invited, the notes you \
+                             type and, when a meeting comes again, the last one's summary. Never the sound. With a free key, Google may use them and people there may read them. Use a \
                              paid key for private meetings, and in the UK, EU and Switzerland, where Google asks for \
-                             one.";
+                             one. What you dictate isn’t sent, unless you choose Gemini to tidy it, under Dictation.";
 
 /// Adding a key, as setup and Settings show it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -88,10 +92,21 @@ pub fn add(pasted: &str) -> Result<(), String> {
     with(key.clone()).check().map_err(|error| error.to_string())?;
     keep(&key).map_err(|error| format!("Couldn’t save the key: {error}"))?;
     let mut saved = settings::load();
-    (saved.summaries, saved.by_gemini) = (Some(true), true);
+    (saved.summaries, saved.by_gemini, saved.summaries_by) = (Some(true), true, None);
     settings::save(&saved).map_err(|error| format!("Couldn’t save it: {error}"))?;
     eprintln!("gemini: a key was added");
     Ok(())
+}
+
+/// Has Gemini write the summaries again, with the key that's here. What was said until now isn't sent by itself.
+pub fn choose() -> Result<(), String> {
+    let couldnt = |error: io::Error| format!("Couldn’t save it: {error}");
+    let key = key().ok_or("There’s no Gemini key here")?;
+    // the file's time is since when
+    keep(&key).map_err(couldnt)?;
+    let mut saved = settings::load();
+    (saved.summaries, saved.by_gemini, saved.summaries_by) = (Some(true), true, None);
+    settings::save(&saved).map_err(couldnt)
 }
 
 fn keep(key: &Key) -> io::Result<()> {
@@ -115,6 +130,9 @@ pub fn remove() -> Result<(), String> {
     // the key last: if the settings can't be saved, nothing has changed
     let mut saved = settings::load();
     saved.by_gemini = false;
+    if saved.tidy == Tidy::Gemini {
+        saved.tidy = Tidy::Off;
+    }
     settings::save(&saved).map_err(|error| format!("Couldn’t save it: {error}"))?;
     match path().map(fs::remove_file) {
         Some(Err(error)) if error.kind() != io::ErrorKind::NotFound => Err(format!("Couldn’t delete the key: {error}")),

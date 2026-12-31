@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! A meeting's notes file read back: its title, its date when the title has one, and who said what when.
 //!
 //! The file is what `Transcript::to_markdown` writes: a "# " title, then each turn as `**You** · 0:03` with what was
@@ -22,6 +25,50 @@ pub struct Said {
     pub text: String,
 }
 
+/// When the call with others in it began and ended, in the meeting's time: None for an end nobody plainly saw.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct InCall {
+    pub from: Option<u64>,
+    pub to: Option<u64>,
+    /// Nobody else joined it: its summary is written only when asked for.
+    pub nobody_came: bool,
+}
+
+impl InCall {
+    /// Whether a turn that starts at `at`, the next one at `next`, was wholly before the others came or after they left.
+    pub fn is_outside(self, at: u64, next: Option<u64>) -> bool {
+        // the notes have whole seconds
+        self.from.is_some_and(|from| next.is_some_and(|next| next <= from / 1_000 * 1_000))
+            || self.to.is_some_and(|to| at >= to.div_ceil(1_000) * 1_000)
+    }
+}
+
+const CALL: &str = "<!-- the call: ";
+/// How the line of the notes starts that says which app the call was in: `<!-- call in: WhatsApp -->`.
+pub const CALL_IN: &str = "<!-- call in: ";
+const NOBODY_CAME: &str = "<!-- the call: nobody came -->";
+
+/// The line of the notes that says when the call was: `<!-- the call: 3:12 to 47:05 -->`, "-" for an end not known.
+pub fn call_line(call: InCall) -> String {
+    if call.nobody_came {
+        return NOBODY_CAME.into();
+    }
+    let clock = |ms: Option<u64>| ms.map_or("-".into(), |ms| format!("{}:{:02}", ms / 60_000, ms / 1_000 % 60));
+    format!("{CALL}{} to {} -->", clock(call.from), clock(call.to))
+}
+
+pub fn read_call(line: &str) -> Option<InCall> {
+    if line.trim() == NOBODY_CAME {
+        return Some(InCall { nobody_came: true, ..Default::default() });
+    }
+    let (from, to) = line.trim().strip_prefix(CALL)?.strip_suffix(" -->")?.split_once(" to ")?;
+    let read = |text: &str| {
+        let (minutes, seconds) = text.split_once(':')?;
+        Some((minutes.parse::<u64>().ok()? * 60 + seconds.parse::<u64>().ok()?) * 1_000)
+    };
+    Some(InCall { from: read(from), to: read(to), nobody_came: false })
+}
+
 /// The section of the notes that says the call's other side wasn't recorded, and why.
 pub const ONLY_YOURS: &str = "Only your side";
 
@@ -42,6 +89,8 @@ pub struct Meeting {
     pub one_side: bool,
     /// The others invited, as the calendar had them, from the line under the title.
     pub invited: Vec<String>,
+    /// When the call was, from the line that says so.
+    pub call: InCall,
 }
 
 impl Meeting {
@@ -58,6 +107,7 @@ impl Meeting {
     pub fn parse(path: &Path, text: &str, stem: &str) -> Self {
         let mut title = String::new();
         let (mut lines, mut typed, mut invited) = (Vec::new(), Vec::new(), Vec::new());
+        let mut call = InCall::default();
         let mut one_side = false;
         // the section it's in, once past what was said
         let mut section: Option<&str> = None;
@@ -88,6 +138,13 @@ impl Meeting {
                 invited = people.split(';').map(|name| name.trim().to_string()).filter(|n| !n.is_empty()).collect();
                 continue;
             }
+            if turn.is_none() && line.starts_with(CALL_IN) {
+                continue;
+            }
+            if let (Some(seen), None) = (read_call(line), &turn) {
+                call = seen;
+                continue;
+            }
             if let Some(head) = turn_head(line) {
                 turn = Some(head);
                 continue;
@@ -101,7 +158,21 @@ impl Meeting {
         }
         // the file's name first: a title someone gave it may name another day ("Prep for the 2027-01-15 launch")
         let (day, minute) = when(stem).or_else(|| when(&title)).map_or((None, None), |(d, m)| (Some(d), m));
-        Self { path: path.to_path_buf(), title, day, minute, lines, typed, summary: None, one_side, invited }
+        Self { path: path.to_path_buf(), title, day, minute, lines, typed, summary: None, one_side, invited, call }
+    }
+
+    /// Without what was said before the others came to the call or after they left: a video, or talk in the room. All
+    /// of it when that would leave nothing.
+    pub fn only_the_call(mut self) -> Self {
+        let mut starts: Vec<u64> = self.lines.iter().map(|line| line.at_ms).collect();
+        starts.dedup();
+        let next = |at: u64| starts.iter().copied().find(|start| *start > at);
+        let inside: Vec<Said> =
+            self.lines.iter().filter(|line| !self.call.is_outside(line.at_ms, next(line.at_ms))).cloned().collect();
+        if !inside.is_empty() {
+            self.lines = inside;
+        }
+        self
     }
 
     /// Minutes from the first turn to the last.

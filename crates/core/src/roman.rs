@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Hindi and Bangla in English letters, as people type them in chats: "lekin kal subah thoda late aaunga", "ami ekhon
 //! banglay kotha bolchi". Not a scholarly transliteration (no ā, ś): there's no standard, so the commonest words are
 //! spelled as most people spell them, and the rest by rules.

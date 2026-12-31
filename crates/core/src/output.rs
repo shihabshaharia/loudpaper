@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Which letters Bangla and Hindi are typed in, everywhere and app by app.
 //!
 //! Unicode is what nearly every app reads today. Some older ones, and a lot of print and design work in Bangladesh and

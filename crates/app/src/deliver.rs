@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Puts text into the app in front: onto the clipboard, then the paste keys, then the clipboard back as it was.
 
 use enigo::{Direction, Enigo, Key, Keyboard, Settings};

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! AI apps, such as Claude, reading the meetings: a page of their own to connect each in one click, an offer on Home
 //! until one is, and on a meeting, asking about it in one of them.
 
@@ -7,7 +10,7 @@ use super::{
 };
 use crate::{
     ai_apps::{self, APPS, App, Home},
-    look::{CARD, CLAY, INK, INK_BODY, INK_QUIET, Icon, LINE, Logo, RED, SOFTER, button, icon, logo, rgb, rgba},
+    look::{CARD, CLAY, INK, INK_BODY, INK_QUIET, Icon, LINE, Logo, Press, RED, SOFTER, button, icon, logo, rgb, rgba},
     settings,
 };
 use gpui::{AnyElement, Context, Div, FontWeight, SharedString, div, prelude::*, px};
@@ -22,7 +25,8 @@ use voice_notes::meeting::link;
 const LOOK_EVERY: Duration = Duration::from_secs(3);
 
 /// Questions to try once an app is connected.
-const TRIES: [&str; 3] = [
+const TRIES: [&str; 4] = [
+    "Using Loudpaper, what do I still have to do?",
     "Using Loudpaper, what did I agree to do in my meetings this week?",
     "Using Loudpaper, sum up my last meeting.",
     "Using Loudpaper, write a follow-up email for my last meeting.",
@@ -34,8 +38,10 @@ pub(super) struct Ai {
     home: Option<Home>,
     server: Option<PathBuf>,
     /// For each of `APPS`: on this Mac, and told to start Loudpaper's server.
-    has: [bool; 4],
-    connected: [bool; 4],
+    has: [bool; APPS.len()],
+    connected: [bool; APPS.len()],
+    /// They set up one that isn't among them by hand.
+    other: bool,
     looked: Option<Instant>,
     /// Being connected or disconnected.
     busy: Option<App>,
@@ -55,8 +61,9 @@ impl Ai {
         let mut ai = Self {
             home: Home::find(),
             server: ai_apps::server(),
-            has: [false; 4],
-            connected: [false; 4],
+            has: [false; APPS.len()],
+            connected: [false; APPS.len()],
+            other: settings::load().ai_other,
             looked: None,
             busy: None,
             restart: false,
@@ -79,13 +86,42 @@ impl Ai {
         changed
     }
 
+    /// It's on this Mac.
+    pub fn has(&self, app: App) -> bool {
+        self.has[index(app)]
+    }
+
     pub fn any(&self) -> bool {
         self.connected.contains(&true)
     }
 
     /// The connected ones, in the order they're listed.
-    fn connected(&self) -> impl Iterator<Item = App> + '_ {
+    pub fn connected(&self) -> impl Iterator<Item = App> + '_ {
         APPS.into_iter().filter(|&app| self.connected[index(app)])
+    }
+
+    /// The first connected one that can be opened with a question written in.
+    fn asks(&self) -> Option<App> {
+        self.connected().find(|app| app.can_be_asked())
+    }
+}
+
+/// An app's logo, or the first letter of its name where Loudpaper has none.
+pub fn app_sign(app: App, size: f32) -> AnyElement {
+    match app.logo() {
+        Some(shape) => logo(shape, size),
+        None => div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(px(size))
+            .text_size(px(size * 0.8))
+            .line_height(px(size))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(rgb(INK_BODY))
+            .child(&app.name()[..1])
+            .into_any_element(),
     }
 }
 
@@ -109,10 +145,14 @@ fn claude_is_open() -> bool {
 impl MeetingsWindow {
     /// Called often: reads the apps' settings again now and then, while a page that shows them is open.
     pub(super) fn look_at_ai(&mut self, cx: &mut Cx) {
-        let shown = matches!(self.page, Page::AiApps | Page::Home | Page::Meeting(_));
+        let shown = matches!(self.page, Page::AiApps | Page::Home | Page::Ask | Page::ActionItems | Page::Meeting(_));
         if shown && self.ai.looked.is_none_or(|at| at.elapsed() >= LOOK_EVERY) && self.ai.read() {
             cx.notify();
         }
+    }
+
+    pub(super) fn is_connected(&self, app: App) -> bool {
+        self.ai.connected[index(app)]
     }
 
     pub(super) fn read_ai_now(&mut self) {
@@ -175,7 +215,7 @@ impl MeetingsWindow {
                     this.ai.restart = false;
                 }
                 // with none left, none may read them
-                if !this.ai.any() {
+                if !this.ai.any() && !this.ai.other {
                     let mut saved = settings::load();
                     saved.ai_apps = false;
                     let _ = settings::save(&saved);
@@ -185,6 +225,26 @@ impl MeetingsWindow {
             });
         })
         .detach();
+        cx.notify();
+    }
+
+    /// Copies what to paste into an AI app that isn't among those listed, and lets it read the meetings.
+    fn set_up_other(&mut self, cx: &mut Cx) {
+        let Some(server) = &self.ai.server else { return };
+        let setup = ai_apps::setup(server);
+        self.let_other(true, cx);
+        self.copy("ai setup", setup, cx);
+    }
+
+    fn let_other(&mut self, on: bool, cx: &mut Cx) {
+        let mut saved = settings::load();
+        saved.ai_other = on;
+        saved.ai_apps = on || self.ai.any();
+        saved.ai_asked |= on;
+        match settings::save(&saved) {
+            Ok(()) => self.ai.other = on,
+            Err(error) => self.problem = Some(format!("Couldn’t save it: {error}")),
+        }
         cx.notify();
     }
 
@@ -231,15 +291,42 @@ impl MeetingsWindow {
         self.menu = None;
         let Some(meeting) = self.shown() else { return };
         let prompt = ai_apps::prompt(&meeting.title(), &link(&self.root, &meeting.path));
-        self.problem = open(&app.ask(&prompt)).err();
+        self.ask_with(app, &prompt, cx);
+    }
+
+    /// Opens `app` with `prompt` written in, or, when it can't be opened so, copies it.
+    pub(super) fn ask_with(&mut self, app: App, prompt: &str, cx: &mut Cx) {
+        match app.ask(prompt) {
+            Some(link) => self.problem = open(&link).err(),
+            None => self.copy("prompt", prompt.to_string(), cx),
+        }
         cx.notify();
     }
 
-    /// Opens the first connected app with `question` written in.
+    /// Opens the first connected app with `question` written in, or copies it.
     fn try_asking(&mut self, question: &str, cx: &mut Cx) {
-        let Some(app) = self.ai.connected().next() else { return };
-        self.problem = open(&app.ask(question)).err();
-        cx.notify();
+        let Some(app) = self.ai.asks().or_else(|| self.ai.connected().next()) else { return };
+        self.ask_with(app, question, cx);
+    }
+
+    /// What a click beside a to-do does, and the sign of the app it opens.
+    pub(super) fn asks_first(&self) -> Option<(&'static str, AnyElement)> {
+        let app = self.ai.asks()?;
+        let says = match app {
+            App::ClaudeCode => "Ask Claude Code to help with it",
+            App::Codex => "Ask Codex to help with it",
+            App::Cursor => "Ask Cursor to help with it",
+            _ => "Ask Claude to help with it",
+        };
+        Some((says, app_sign(app, 14.)))
+    }
+
+    /// Opens the first connected app with the `n`th to-do written in.
+    pub(super) fn ask_about_to_do(&mut self, n: usize, cx: &mut Cx) {
+        let (Some(app), Some((what, from))) = (self.ai.asks(), self.to_do_at(n)) else { return };
+        let from = from.map(|meeting| (meeting.title(), link(&self.root, &meeting.path)));
+        let prompt = ai_apps::to_do_prompt(&what, from.as_ref().map(|(title, link)| (&**title, &**link)));
+        self.ask_with(app, &prompt, cx);
     }
 
     /// The page, among those of Settings.
@@ -265,46 +352,89 @@ impl MeetingsWindow {
                     .py(px(7.))
                     .rounded(px(10.))
                     .bg(rgba(SOFTER))
-                    .cursor_pointer()
+                    .press()
                     .hover(|style| style.bg(rgba(LINE)))
                     .text_size(px(14.))
                     .child(shown(question))
                     .on_click(cx.listener(move |this, _, _, cx| this.try_asking(question, cx)))
             });
-            let first = ai.connected().next().map(App::name).unwrap_or_default();
+            let first = match (ai.asks(), ai.connected().next()) {
+                (Some(app), _) => format!("Opens {} with it written in", app.name()),
+                (None, Some(app)) => format!("Copies it, to paste into {}", app.name()),
+                (None, None) => String::new(),
+            };
             div()
                 .flex()
                 .flex_col()
                 .gap(px(10.))
                 .px(px(8.))
                 .child(title("Try asking", 18.))
-                .child(quiet(format!("Opens {first} with it written in")).text_size(px(13.)))
+                .child(quiet(if self.has_copied("prompt") { "Copied".into() } else { first }).text_size(px(13.)))
                 .child(div().flex().flex_wrap().gap(px(8.)).children(tries))
         });
         let trust = div().flex().gap(px(8.)).px(px(8.)).child(icon(Icon::Lock, 14., INK_QUIET).mt(px(2.))).child(
             quiet(
-                "Your meetings are kept on this Mac. An AI app reads one only when you ask it, and can’t change any. \
-                     What it reads goes to the company that runs it.",
+                "Your meetings are kept on this Mac. An AI app reads one only when you ask it, and can’t change \
+                 them. It can read your action items and tick one off, which you can put back. What it reads goes to the company that runs it.",
             )
             .text_size(px(13.))
             .flex_1()
             .min_w_0(),
         );
         let how = if self.ai.has.contains(&true) || self.ai.any() {
-            "Ask Claude, Codex or Cursor about your meetings, right where you work. Connect one in a click."
+            "Ask Claude, Codex or another AI app about your meetings and action items. Connect one in a click."
         } else {
-            "Ask Claude, Codex or Cursor about your meetings, right where you work. Install one, then come back here."
+            "Ask Claude, Codex or another AI app about your meetings and action items. Install one, then come back here."
         };
         let head = div().flex().flex_col().gap(px(6.)).px(px(8.)).child(title("AI apps", 30.)).child(quiet(how));
         let body = super::pages::column()
             .gap(px(24.))
             .child(head)
-            .child(card.children(rows))
+            .child(card.children(rows).child(self.other_row(cx)))
+            .children(self.who_answers(cx).map(|who| who.px(px(8.))))
             .children(restart)
             .children(tries)
             .child(trust)
             .children(self.problem_line(false).map(|why| why.px(px(8.))));
         div().size_full().flex().flex_col().child(self.top(Vec::new(), cx)).child(self.scrolls("ai-page", body))
+    }
+
+    /// Any other app that can start servers on this Mac, set up by pasting.
+    fn other_row(&self, cx: &mut Cx) -> Div {
+        let ai = &self.ai;
+        let copied = self.has_copied("ai setup");
+        let note = match (copied, ai.other) {
+            (true, _) => "Copied. Paste it into the app’s MCP settings",
+            (_, true) => "Any AI app you set up by hand can read your meetings",
+            _ => "Copy the setup, then paste it into the app’s MCP settings",
+        };
+        let copy = plain_button("copy-ai-setup", if copied { Icon::Check } else { Icon::Copy }, "Copy setup")
+            .on_click(cx.listener(|this, _, _, cx| this.set_up_other(cx)));
+        let stop = ai.other.then(|| {
+            plain_button("stop-other-ai", Icon::Close, "Stop")
+                .on_click(cx.listener(|this, _, _, cx| this.let_other(false, cx)))
+        });
+        let sign =
+            div().flex().flex_none().items_center().justify_center().size(px(36.)).rounded(px(8.)).bg(rgba(SOFTER));
+        let words = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(px(1.))
+            .child(div().font_weight(FontWeight::MEDIUM).child("Any other AI app"))
+            .child(quiet(note).text_size(px(13.)));
+        div()
+            .flex()
+            .items_center()
+            .gap(px(14.))
+            .pl(px(8.))
+            .pr(px(10.))
+            .py(px(8.))
+            .child(sign.child(icon(Icon::Plug, 16., INK_BODY)))
+            .child(words)
+            .children(ai.server.is_some().then_some(copy))
+            .children(stop)
     }
 
     fn app_row(&self, app: App, cx: &mut Cx) -> AnyElement {
@@ -317,6 +447,9 @@ impl MeetingsWindow {
             App::ClaudeCode => ("connect-claude-code", "disconnect-claude-code"),
             App::Codex => ("connect-codex", "disconnect-codex"),
             App::Cursor => ("connect-cursor", "disconnect-cursor"),
+            App::VsCode => ("connect-vs-code", "disconnect-vs-code"),
+            App::OpenCode => ("connect-opencode", "disconnect-opencode"),
+            App::Gemini => ("connect-gemini", "disconnect-gemini"),
         };
         let note: SharedString = match (&problem, has, connected) {
             (Some(_), ..) => "".into(),
@@ -354,17 +487,17 @@ impl MeetingsWindow {
             div().into_any_element()
         };
         // when its own command couldn't do it, the one to type instead
-        let typed = problem.as_ref().and(ai.server.as_ref()).and_then(|server| ai_apps::command(app, server));
-        let typed = typed.map(|command| {
+        let typed = problem.as_ref().and(ai.server.as_ref()).and_then(|server| {
+            let typed =
+                ai_apps::command(app, server).map(|command| ("Or type it in a terminal", "Copy command", command));
+            let by_hand = || ai.home.as_ref()?.by_hand(app, server);
+            typed.or_else(|| Some(("Or add it to its settings yourself", "Copy setup", by_hand()?)))
+        });
+        let typed = typed.map(|(how, label, command)| {
             let copied = self.has_copied("ai command");
-            let copy = plain_button("copy-ai-command", if copied { Icon::Check } else { Icon::Copy }, "Copy command")
+            let copy = plain_button("copy-ai-command", if copied { Icon::Check } else { Icon::Copy }, label)
                 .on_click(cx.listener(move |this, _, _, cx| this.copy("ai command", command.clone(), cx)));
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .child(quiet("Or type it in a terminal").text_size(px(13.)))
-                .child(copy)
+            div().flex().items_center().gap(px(8.)).child(quiet(how).text_size(px(13.))).child(copy)
         });
         let words = div()
             .flex_1()
@@ -385,7 +518,7 @@ impl MeetingsWindow {
             .pl(px(8.))
             .pr(px(10.))
             .py(px(8.))
-            .child(sign.when(!has && !connected, |d| d.opacity(0.6)).child(logo(app.logo(), 20.)))
+            .child(sign.when(!has && !connected, |d| d.opacity(0.6)).child(app_sign(app, 20.)))
             .child(words)
             .child(div().flex_none().child(right))
             .into_any_element()
@@ -394,7 +527,7 @@ impl MeetingsWindow {
     /// On Home until an AI app is connected or it's closed.
     pub(super) fn ai_card(&self, cx: &mut Cx) -> Option<Div> {
         let ai = &self.ai;
-        if ai.any() || ai.card_closed || ai.home.is_none() || !ai.has.contains(&true) {
+        if ai.any() || ai.other || ai.card_closed || ai.home.is_none() || !ai.has.contains(&true) {
             return None;
         }
         let later = button("ai-later", "Not now", false)
@@ -413,25 +546,25 @@ impl MeetingsWindow {
         Some(offer(
             sign,
             "Ask Claude about your meetings",
-            "Connect once, then ask Claude, Codex or Cursor about any meeting",
+            "Connect once, then ask Claude, Codex or another AI app about any meeting",
             [later, connect],
         ))
     }
 
     /// At the top of a meeting: ask about it in a connected AI app, or copy what to paste into one.
     pub(super) fn ask_in_button(&self, cx: &mut Cx) -> AnyElement {
-        let first = self.ai.connected().next();
+        let first = self.ai.asks();
         let label = match first {
             Some(App::Claude) => "Ask in Claude",
             Some(App::ClaudeCode) => "Ask in Claude Code",
             Some(App::Codex) => "Ask in Codex",
             Some(App::Cursor) => "Ask in Cursor",
-            None => "Ask an AI app",
+            _ => "Ask an AI app",
         };
         let copied = self.has_copied("prompt");
         let shape = match first {
             _ if copied => icon(Icon::Check, 14., INK_BODY).into_any_element(),
-            Some(app) => logo(app.logo(), 14.),
+            Some(app) => app_sign(app, 14.),
             None => icon(Icon::Chat, 14., INK_BODY).into_any_element(),
         };
         let opener = still(button_with("ask-in", shape, if copied { "Copied" } else { label }).child(icon(
@@ -475,7 +608,7 @@ impl MeetingsWindow {
                 .rounded(px(8.))
                 .text_size(px(14.))
                 .text_color(rgb(INK))
-                .cursor_pointer()
+                .press()
                 .hover(|style| style.bg(rgba(SOFTER)))
                 .child(shape)
                 .child(div().min_w_0().truncate().child(label))
@@ -485,7 +618,8 @@ impl MeetingsWindow {
             .ai
             .connected()
             .map(|app| {
-                line(format!("ask-in {}", app.name()).into(), logo(app.logo(), 15.), format!("Ask in {}", app.name()))
+                let says = if app.can_be_asked() { "Ask in" } else { "Copy for" };
+                line(format!("ask-in {}", app.name()).into(), app_sign(app, 15.), format!("{says} {}", app.name()))
                     .on_click(cx.listener(move |this, _, _, cx| this.ask_in(app, cx)))
                     .into_any_element()
             })

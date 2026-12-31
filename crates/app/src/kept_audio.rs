@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The sound of a meeting, kept on this computer: what each side said as the app heard it, and each line as it was
 //! first read.
 //!

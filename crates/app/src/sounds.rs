@@ -1,5 +1,8 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Short sounds for what the person can't always see: a dictation has begun, it's over, a meeting's summary is ready.
-//! Two soft kalimba notes up and down, and three up, made for Loudpaper with earshot, which leaves them free to use.
+//! And for what's good to hear: something is ticked off, or everything is. Soft kalimba notes, made for Loudpaper with earshot, which leaves them free to use.
 
 use crate::settings;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -12,6 +15,10 @@ pub enum Sound {
     Stop,
     /// A meeting's summary is there to read.
     Ready,
+    /// Something is ticked off.
+    Done,
+    /// The last of what they had to do is.
+    AllDone,
 }
 
 impl Sound {
@@ -20,6 +27,8 @@ impl Sound {
             Self::Start => include_bytes!("../sounds/start.wav"),
             Self::Stop => include_bytes!("../sounds/stop.wav"),
             Self::Ready => include_bytes!("../sounds/ready.wav"),
+            Self::Done => include_bytes!("../sounds/done.wav"),
+            Self::AllDone => include_bytes!("../sounds/all-done.wav"),
         }
     }
 }
@@ -80,15 +89,15 @@ mod tests {
 
     #[test]
     fn each_is_short_quiet_and_its_own() {
-        let all = [Sound::Start, Sound::Stop, Sound::Ready].map(Sound::wav);
+        let all = [Sound::Start, Sound::Stop, Sound::Ready, Sound::Done, Sound::AllDone].map(Sound::wav);
         for wav in all {
             assert_eq!((&wav[..4], &wav[8..12]), (&b"RIFF"[..], &b"WAVE"[..]));
             // 16-bit mono at 48 kHz
             let seconds = wav.len() as f32 / 96_000.;
-            assert!((0.2..0.8).contains(&seconds), "{seconds} s");
+            assert!((0.2..0.9).contains(&seconds), "{seconds} s");
             let loudest = wav[44..].as_chunks::<2>().0.iter().map(|s| i16::from_le_bytes(*s).unsigned_abs()).max();
             assert!((2_000..20_000).contains(&loudest.unwrap()), "{loudest:?}");
         }
-        assert!(all[0] != all[1] && all[1] != all[2]);
+        assert!((1..all.len()).all(|n| !all[..n].contains(&all[n])));
     }
 }

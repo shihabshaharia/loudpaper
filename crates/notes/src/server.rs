@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The real model: llama.cpp's llama-server run as a child process on 127.0.0.1, spoken to over its
 //! OpenAI-compatible HTTP API with plain HTTP/1.1. It is stopped when this is dropped.
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! English words from work that the Hindi model spells its own way each time: one call had "deploy" as depli, deplo,
 //! diploi and depl, "currency" as karensi and kaarensi. [`spelled_english`](crate::spelled_english) finds a word spelled
 //! as it sounds; these are near it, so they're found by their consonants alone, from a short list, and only where Hindi

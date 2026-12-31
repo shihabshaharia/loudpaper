@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-FileCopyrightText: 2026 Frigade
+// SPDX-License-Identifier: AGPL-3.0-only AND MIT
+
 //! Meeting notes: the microphone (You) and the Mac's own sound (Them), each cut into sentences by its own silence
 //! filter, read by the speech helper, and kept as a live transcript in a Markdown file.
 //!
@@ -9,8 +13,8 @@ use crate::{
     kept_audio::{Kept, KeptAudio},
     meeting_bar::Others,
     meetings_window::notes::{
-        HeardTwice, Notes, Section, Turn, own_section, parse, unfinished, with_invited, with_length, with_turns_before,
-        write_whole,
+        HeardTwice, Notes, Section, Turn, own_section, parse, unfinished, with_call, with_invited, with_length,
+        with_place, with_turns_before, write_whole,
     },
     mic::{Mic, Microphone},
     reader::Spoken,
@@ -29,7 +33,7 @@ use std::{
 };
 use voice_core::{
     Language, Millis,
-    calls::CallApp,
+    calls::{CallApp, CallPlace},
     echo_detect::EchoDetector,
     known_voices::{KnownVoices, steady},
     names::{Names, Said},
@@ -39,6 +43,7 @@ use voice_core::{
     transcript::{Line, Track, Transcript, clock},
     voices::{SAME_PERSON, Voices},
 };
+use voice_notes::meeting::InCall;
 use voice_speech::{
     Heard, Listener, Models, Voiceprints,
     regroup::{join_short, pieces as print_pieces, regroup_lines},
@@ -356,6 +361,12 @@ pub struct Meeting {
     old_names: Vec<(Millis, Millis, Option<String>)>,
     /// The others invited, from the calendar: the notes keep them, for the summary to spell their names.
     invited: Vec<String>,
+    /// The app the call is in, as its notes keep it.
+    place: Option<CallPlace>,
+    /// When the browser the call is in last had the microphone.
+    call_had_mic: Option<Millis>,
+    /// When the call was, from the notes before, for one read again.
+    call: InCall,
     /// The voices remembered from other meetings, and the names given here by them: those aren't learned again.
     known: KnownVoices,
     recognised: Vec<String>,
@@ -492,6 +503,9 @@ impl Meeting {
             real: None,
             old_names: Vec::new(),
             invited: Vec::new(),
+            place: None,
+            call_had_mic: None,
+            call: InCall::default(),
             known: crate::voices::known(),
             recognised: Vec::new(),
             other: String::new(),
@@ -508,6 +522,7 @@ impl Meeting {
     fn take_over(&mut self, notes: Notes) {
         self.before = Some(Before::new(&notes, crate::kept_audio::ends_at(&self.file)));
         self.invited = notes.invited;
+        self.place = notes.place;
         self.mine = notes.mine;
         self.other = sections(&notes.sections, &[ONLY_YOURS]);
         if let Some(title) = notes.title {
@@ -545,6 +560,8 @@ impl Meeting {
         meeting.mine = notes.mine.clone();
         meeting.old_names = old_names(&notes.turns);
         meeting.invited = notes.invited.clone();
+        meeting.place = notes.place;
+        meeting.call = notes.call;
         meeting.cut_short = notes.unfinished;
         let only = notes.sections.iter().find(|section| section.heading == ONLY_YOURS);
         meeting.system_problem = match only.and_then(|section| section.paragraphs.first()) {
@@ -632,6 +649,7 @@ impl Meeting {
         self.mine = notes.mine;
         self.old_names = old_names(&notes.turns);
         self.invited = notes.invited;
+        self.place = notes.place;
         let audio = crate::kept_audio::folder(&real).ok_or("no folder for its sound")?;
         let before = (1..)
             .map(|n| audio.join(if n == 1 { format!("{BEFORE_AGAIN}.md") } else { format!("{BEFORE_AGAIN} {n}.md") }))
@@ -664,6 +682,15 @@ impl Meeting {
         let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
         if !title.is_empty() {
             self.title = title;
+            self.save();
+        }
+    }
+
+    /// The call it's of is in this app; `meet` when the calendar's link says it's in Google Meet.
+    pub fn is_in(&mut self, app: CallApp, meet: bool) {
+        // gone on with in another app: where it began is where they'd look for it
+        if self.place.is_none() {
+            self.place = Some(CallPlace::of(app, meet));
             self.save();
         }
     }
@@ -734,6 +761,35 @@ impl Meeting {
         }
     }
 
+    /// The call's app has the microphone now. Only a browser's says when you left: in the other apps it's let go of by
+    /// muting yourself too.
+    pub fn call_has_mic(&mut self, app: CallApp, now: Millis) {
+        if app.is_browser() {
+            self.call_had_mic = Some(self.elapsed(now));
+        }
+    }
+
+    /// When the call with others in it was, for the summary to leave out a video played before it or the room after it.
+    fn when_the_call_was(&self, said: &[Said]) -> InCall {
+        // gone on with: seen from here on only
+        if self.real.is_some() || self.before.is_some() {
+            return self.call;
+        }
+        let let_go = self.call_had_mic.filter(|at| at + LET_GO_MS <= self.ran);
+        // someone who came while the page was out of sight would have been heard
+        let heard = said.iter().any(|line| line.end_ms - line.start_ms >= KNOWN_BY_MS);
+        if self.names.nobody_came() && !heard && self.system_problem.is_none() {
+            return InCall { nobody_came: true, ..Default::default() };
+        }
+        let (from, to) = self.names.with_others(let_go);
+        in_call(from, to, said)
+    }
+
+    /// Whether it was a call that nobody else joined, as its notes say.
+    pub fn nobody_came(&self) -> bool {
+        fs::read_to_string(&self.file).is_ok_and(|text| parse(&text).call.nobody_came)
+    }
+
     /// Meet is behind another tab, so nobody's name can be read.
     pub fn names_covered(&self) -> bool {
         self.call_names.as_ref().is_some_and(CallNames::is_covered)
@@ -741,6 +797,10 @@ impl Meeting {
 
     fn look_at_names(&mut self) {
         for look in self.call_names.iter().flat_map(CallNames::looks) {
+            // only Meet's page has these in a browser
+            if self.place == Some(CallPlace::Browser) {
+                self.place = Some(CallPlace::Meet);
+            }
             self.names.add(look);
         }
     }
@@ -1289,6 +1349,7 @@ impl Meeting {
             .zip(self.voices_of(&them))
             .map(|(l, voice)| Said { start_ms: l.start_ms, end_ms: l.end_ms, voice })
             .collect();
+        let call = self.when_the_call_was(&said);
         let mut labels = self.names.speakers(&said);
         let given = recognise(&self.known, &self.heard_prints, &said, &them, &mut labels);
         self.recognised.extend(given.into_iter().filter(|name| !self.recognised.contains(name)).collect::<Vec<_>>());
@@ -1316,6 +1377,11 @@ impl Meeting {
             said = with_turns_before(&said, &before.turns);
         }
         let mut notes = with_invited(&with_length(&said, self.ran_before() + self.ran), &self.invited);
+        notes = with_place(&notes, self.place);
+        // once it's over: before that nobody knows whether they've left
+        if self.over || self.real.is_some() {
+            notes = with_call(&notes, call);
+        }
         // if the app stops before the meeting does, this stays to say so
         if (self.mic.is_some() && !self.over) || self.cut_short {
             notes = unfinished(&notes);
@@ -1445,6 +1511,28 @@ fn old_names(turns: &[Turn]) -> Vec<(Millis, Millis, Option<String>)> {
     names
 }
 
+/// The browser without the microphone for this long, 5 s, has left the call, if it never takes it again.
+const LET_GO_MS: Millis = 5_000;
+/// A line this long, 3 s, is enough to know a voice by.
+const KNOWN_BY_MS: Millis = 3_000;
+
+/// The call from when someone was seen to come until they were seen to have left, made longer where a voice heard in it
+/// spoke outside it: the page may have shown them late, or a shared screen over them.
+fn in_call(from: Option<Millis>, to: Option<Millis>, said: &[Said]) -> InCall {
+    let within = |line: &&Said| from.is_none_or(|at| line.end_ms > at) && to.is_none_or(|at| line.start_ms < at);
+    let voices: Vec<usize> = said.iter().filter(within).filter_map(|line| line.voice).collect();
+    let theirs = |line: &&Said| {
+        line.end_ms - line.start_ms >= KNOWN_BY_MS && line.voice.is_some_and(|voice| voices.contains(&voice))
+    };
+    let first = said.iter().filter(theirs).map(|line| line.start_ms).min();
+    let last = said.iter().filter(theirs).map(|line| line.end_ms).max();
+    InCall {
+        from: from.map(|at| first.map_or(at, |first| first.min(at))).filter(|at| *at > 0),
+        to: to.map(|at| last.map_or(at, |last| last.max(at))),
+        nobody_came: false,
+    }
+}
+
 /// Gives the other side's lines the names they had before, so a meeting read again keeps those read from the call's
 /// window, which can't be heard in its sound: each line the name of the turn it falls in, if that had one; otherwise
 /// the name more than half of its voice's lines had.
@@ -1531,6 +1619,24 @@ mod tests {
     };
     use std::path::Path;
     use voice_core::Language::{Bangla, Hindi};
+
+    #[test]
+    fn the_call_is_longer_where_a_voice_in_it_spoke_outside_it() {
+        use super::{InCall, Said, in_call};
+        let said = |start_ms, end_ms, voice| Said { start_ms, end_ms, voice: Some(voice) };
+        let film = said(1_000, 9_000, 0);
+        let call = [film, said(30_000, 36_000, 1), said(90_000, 96_000, 2)];
+        let seen = (Some(20_000), Some(60_000));
+        assert_eq!(in_call(seen.0, seen.1, &call), InCall { from: seen.0, to: seen.1, ..Default::default() });
+        let early = [film, said(12_000, 16_000, 1), said(30_000, 36_000, 1), said(70_000, 75_000, 1)];
+        assert_eq!(
+            in_call(seen.0, seen.1, &early),
+            InCall { from: Some(12_000), to: Some(75_000), ..Default::default() }
+        );
+        // too short to know a voice by
+        let short = [said(12_000, 13_000, 1), said(30_000, 36_000, 1)];
+        assert_eq!(in_call(seen.0, None, &short), InCall { from: seen.0, ..Default::default() });
+    }
 
     #[test]
     fn a_voice_remembered_from_before_is_named_and_the_rest_numbered_again() {

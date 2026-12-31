@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Ask: a question about one meeting, a folder of them, or all of them, answered by the model with the meetings it
 //! drew from. Across meetings the answer cites numbered parts; those become the meetings it names, in order.
 
@@ -15,24 +18,44 @@ use crate::library::retrieve::{Item, retrieve};
 use crate::meeting::{Meeting, meetings_in};
 use crate::{Answer, Error, Scope, chat};
 
+/// The questions before this one that the model reads with it, and the most of each answer, in letters: more would take
+/// the room of the meetings.
+const BEFORE: usize = 3;
+const BEFORE_LONGEST: usize = 1_200;
+
 pub fn ask(engine: &mut dyn Engine, question: &str, scope: &Scope, today: Day) -> Result<Answer, Error> {
+    ask_on(engine, question, &[], scope, today)
+}
+
+/// A question that goes on from those before it, with their answers, oldest first.
+pub fn ask_on(
+    engine: &mut dyn Engine,
+    question: &str,
+    before: &[(String, String)],
+    scope: &Scope,
+    today: Day,
+) -> Result<Answer, Error> {
+    let short = |(asked, said): &(String, String)| (asked.clone(), said.chars().take(BEFORE_LONGEST).collect());
+    let before: Vec<(String, String)> = before[before.len().saturating_sub(BEFORE)..].iter().map(short).collect();
     let (folder, scoped) = match scope {
         Scope::Meeting(path) => {
-            let text = chat::answer(engine, &Meeting::read(path)?, question)?;
+            let text = chat::answer(engine, &Meeting::read(path)?, question, &before)?;
             return Ok(Answer { text, sources: vec![path.clone()] });
         }
         Scope::Folder(folder) => (folder, true),
         Scope::All(folder) => (folder, false),
     };
     let meetings = meetings_in(folder)?;
-    let mut ranked = retrieve(&meetings, question, today, scoped).items;
+    // "and what did I promise them?" says nothing of who: the question before it does
+    let sought = before.last().map_or(question.to_string(), |(asked, _)| format!("{asked} {question}"));
+    let mut ranked = retrieve(&meetings, &sought, today, scoped).items;
     // date words ("Tuesday", "December") aren't names to look for
     let missing = missing_names(&parse_filters(question, today, &[]).rest, &meetings);
     // the parts that fit, best first, with room for the answer
     let room = engine.context_size().saturating_sub(ANSWER_TOKENS + MARGIN_TOKENS);
     let (items, prompt) = loop {
         let items = by_meeting(ranked.clone());
-        let prompt = library_prompt_with(&items, question, &[], today, &missing);
+        let prompt = library_prompt_with(&items, question, &before, today, &missing);
         if ranked.is_empty() || engine.count(&prompt) <= room {
             break (items, prompt);
         }
@@ -141,6 +164,28 @@ mod tests {
         let a = ask(&mut e, "How many seats did Acme renew for?", &Scope::All(fixtures()), today()).unwrap();
         assert_eq!(a.sources, [fixtures().join("Clients/Meeting 2026-12-02 14.00.md")]);
         assert_eq!(a.text, "Acme renewed for **410 seats** [1].");
+    }
+
+    #[test]
+    fn a_question_that_goes_on_from_another_is_read_with_it() {
+        let before =
+            [("How many seats did Acme renew for?".to_string(), "Acme renewed for 410 seats [1].".to_string())];
+        let mut e = Fake::new(|m: &[Message]| {
+            let p = &m[0].content;
+            assert!(p.contains("four hundred ten seats"), "looked for with the words of the one before");
+            assert!(p.contains("<asked>\nHow many seats") && p.contains("<answered>\nAcme renewed for 410 seats.\n"));
+            "Fine.".into()
+        });
+        ask_on(&mut e, "And who said so?", &before, &Scope::All(fixtures()), today()).unwrap();
+        let path = fixtures().join("Team/Meeting 2026-12-08 09.15.md");
+        let mut e = Fake::new(|m: &[Message]| {
+            assert_eq!(m[0].content.matches("<asked>").count(), BEFORE, "only the last few");
+            assert!(m[0].content.contains("Postgres seventeen migration"));
+            "Fine.".into()
+        });
+        let many = vec![("When?".to_string(), "long ".repeat(4_000)); 5];
+        ask_on(&mut e, "Who does it?", &many, &Scope::Meeting(path), today()).unwrap();
+        assert!(e.seen[0][0].content.len() < 40_000);
     }
 
     #[test]

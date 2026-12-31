@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! How things on screen move: how far along something is, and whether the next frame looks different. With Reduce
 //! Motion on, in the Mac's Accessibility settings, everything is where it's going at once, and what runs over and over
 //! stands still.
@@ -28,9 +31,19 @@ fn asked_for() -> bool {
     unsafe { msg_send![&*NSWorkspace::sharedWorkspace(), accessibilityDisplayShouldReduceMotion] }
 }
 
+/// "Animation effects" is off, in Windows' Accessibility settings.
 #[cfg(not(target_os = "macos"))]
 fn asked_for() -> bool {
-    false
+    use windows::{
+        Win32::UI::WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW},
+        core::BOOL,
+    };
+    let mut moves = BOOL::from(true);
+    // SAFETY: a value of our own of the size this one is, to fill in
+    let asked = unsafe {
+        SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some((&raw mut moves).cast()), Default::default())
+    };
+    asked.is_ok() && !moves.as_bool()
 }
 
 /// All motion goes by this clock.
@@ -85,6 +98,12 @@ fn come_at(passed: Duration, wait: u64, takes: u64, reduced: bool) -> f32 {
 /// The part of `takes` milliseconds that has passed since then, 0 to 1: for what goes at the same speed all the way.
 pub fn part(since: Instant, takes: u64) -> f32 {
     if is_reduced() { 1. } else { (passed(since).as_secs_f32() * 1_000. / takes as f32).min(1.) }
+}
+
+/// The same, slow at both ends: for what goes, and makes room.
+pub fn fold(since: Instant, wait: u64, takes: u64) -> f32 {
+    let after = passed(since).as_secs_f32() - wait as f32 / 1_000.;
+    if is_reduced() { f32::from(after >= 0.) } else { Ease::InOut.at(after / (takes as f32 / 1_000.)) }
 }
 
 /// Whether something begun then isn't over yet, `takes` milliseconds on.

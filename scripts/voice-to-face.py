@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The voice becomes the face, as liquid: two bars stay standing and are the eyes, the others sink and run together.
 
     python3 voice-to-face.py sheet    a sheet of frames, sheet.png

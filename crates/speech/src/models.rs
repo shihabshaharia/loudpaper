@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Where the model files are. `scripts/fetch-models.sh` puts them there.
 
 use crate::Error;

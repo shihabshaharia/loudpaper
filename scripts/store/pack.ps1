@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # Makes the package for the Microsoft Store out of loudpaper.exe. It isn't signed: the Store does that.
 #   scripts/store/pack.ps1 target/release/loudpaper.exe
 param([Parameter(Mandatory)] [string] $Program)

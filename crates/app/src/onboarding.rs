@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The setup window: the two permissions the app needs, the 🌐 key, how long meetings' sound is kept, connecting AI
 //! apps, and a first dictation.
 
@@ -7,21 +10,24 @@ use crate::{
     face::{self, Alive},
     fetch::{self, Pack},
     gemini::{self, Adding},
-    kept_audio, login_item,
+    kept_audio,
+    local_notes::{self, Writer},
+    login_item,
     look::{
         self, CARD, CLAY, FONT, HAIRLINE, INK, INK_BODY, INK_QUIET, Icon, LIGHT, LIGHT_QUIET, LINE, LINE_POINTED, PAGE,
-        RED, SIDE, SWITCH_OFF, VOICE, YOURS, app_icon, bars, button, dark, icon, logo, rgb, rgba, switch,
+        Press, RED, SIDE, SWITCH_OFF, VOICE, YOURS, app_icon, bars, button, dark, icon, rgb, rgba, switch,
     },
     meetings_window::parts::{handle, title},
     mic,
     motion::{self, Ease, Glide, mix},
+    own_ai::{self, Trying},
     reply, settings,
     shortcut::recording::{Asking, Look},
 };
 use gpui::{
-    ActivationPolicy, App, Bounds, Context, Div, Entity, FocusHandle, FontWeight, KeyDownEvent, SharedString, Stateful,
-    Task, TitlebarOptions, Window, WindowBounds, WindowHandle, WindowKind, WindowOptions, div, point, prelude::*, px,
-    size,
+    ActivationPolicy, AnyElement, App, Bounds, Context, Div, Entity, FocusHandle, FontWeight, KeyDownEvent,
+    SharedString, Stateful, Task, TitlebarOptions, Window, WindowBounds, WindowHandle, WindowKind, WindowOptions, div,
+    point, prelude::*, px, size,
 };
 use std::{
     path::PathBuf,
@@ -32,7 +38,7 @@ use voice_core::{
     Language,
     hold::TalkKey,
     onboarding::{Checks, Permission, Step, done, steps},
-    settings::AUDIO_DAYS,
+    settings::{AUDIO_DAYS, OwnAi},
 };
 
 const WIDTH: f32 = 880.;
@@ -83,7 +89,11 @@ pub struct Onboarding {
     connecting: Option<AiApp>,
     ai_problem: Option<String>,
     /// Giving their own Gemini key, for the summaries: in place of the choices while they do.
+    by_key: bool,
     adding: Adding,
+    /// Their own Claude or Codex being tried for the summaries, and which of the two are here.
+    trying: Option<Trying>,
+    there: [bool; 2],
     /// How far the models have got, as last shown.
     fetching: fetch::Status,
     /// The languages ticked. Kept, and their models fetched, only when they go on: a wrong click downloads nothing.
@@ -235,7 +245,10 @@ impl Onboarding {
             connected: Vec::new(),
             connecting: None,
             ai_problem: None,
+            by_key: false,
             adding: Adding::No,
+            trying: None,
+            there: OwnAi::ALL.map(|ai| own_ai::program(ai).is_some()),
             fetching: fetch::Status::default(),
             speaks: settings::load().languages().to_vec(),
             again: !everything && settings::load().setup_done,
@@ -275,6 +288,13 @@ impl Onboarding {
             && self.opened_accessibility.is_some_and(|at| at.elapsed() >= RESTART_AFTER);
         let fetching = fetch::fetcher().map(fetch::Fetcher::status).unwrap_or_default();
         let heard = (self.hears.to() > 0.) != reply::is_dictating();
+        if self.step() == Step::Summaries {
+            // one they got meanwhile
+            let there = OwnAi::ALL.map(|ai| own_ai::program(ai).is_some());
+            if std::mem::replace(&mut self.there, there) != there {
+                cx.notify();
+            }
+        }
         if checks != self.checks || offers_restart != self.offers_restart || fetching != self.fetching || heard {
             self.checks = checks;
             self.offers_restart = offers_restart;
@@ -369,6 +389,7 @@ impl Onboarding {
         }
         self.goes_on = None;
         self.adding = Adding::No;
+        (self.by_key, self.trying) = (false, None);
         Asking::stop(&mut self.asking);
         if self.at + 1 < self.steps.len() {
             self.at += 1;
@@ -388,8 +409,10 @@ impl Onboarding {
     }
 
     /// Return is the main button.
-    fn key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if event.keystroke.key == "enter" && !event.keystroke.modifiers.modified() && !event.is_held {
+    fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // on what Tab came to, Return presses that
+        let here = self.focus.is_focused(window) || window.focused(cx).is_none();
+        if here && event.keystroke.key == "enter" && !event.keystroke.modifiers.modified() && !event.is_held {
             cx.stop_propagation();
             self.act(cx);
         }
@@ -398,7 +421,9 @@ impl Onboarding {
     fn back(&mut self, cx: &mut Context<Self>) {
         Asking::stop(&mut self.asking);
         // from giving a key to the choices it's one of
-        if std::mem::take(&mut self.adding) == Adding::No {
+        self.adding = Adding::No;
+        self.trying = None;
+        if !std::mem::take(&mut self.by_key) {
             self.at = self.at.saturating_sub(1);
             self.goes_on = None;
         }
@@ -409,7 +434,8 @@ impl Onboarding {
     fn settled(&self) -> bool {
         match self.step() {
             Step::Languages => !self.speaks.is_empty(),
-            Step::Summaries if self.adding != Adding::No => false,
+            Step::Summaries if self.by_key => self.adding == Adding::No && local_notes::writer() == Writer::Gemini,
+            Step::Summaries if self.trying.as_ref().is_some_and(|trying| trying.failed.is_none()) => false,
             step => done(step, self.checks),
         }
     }
@@ -433,7 +459,7 @@ impl Onboarding {
                 deliver::ask_for_accessibility();
                 self.opened_accessibility = Some(Instant::now());
             }
-            Step::Summaries if self.adding == Adding::Checking => {}
+            Step::Summaries if !self.by_key || self.adding == Adding::Checking => {}
             // first where to get one, then putting it in
             Step::Summaries if self.adding == Adding::No => self.get_key(),
             Step::Summaries => self.paste_key(cx),
@@ -476,7 +502,7 @@ impl Onboarding {
                 .border_1()
                 .border_color(rgba(LINE))
                 .when(on, |d| d.bg(rgba(YOURS)).border_color(rgb(CLAY)))
-                .cursor_pointer()
+                .press()
                 // a box to tick, as more than one can be
                 .child(
                     div()
@@ -499,26 +525,123 @@ impl Onboarding {
 
     /// Whether meetings get summaries by the model on this Mac: yes fetches it, after English.
     fn choose_summaries(&mut self, yes: bool, cx: &mut Context<Self>) {
-        if settings::load().by_gemini
-            && let Err(error) = gemini::remove()
-        {
-            eprintln!("gemini: {error}");
-        }
         let mut saved = settings::load();
         saved.summaries = Some(yes);
-        self.adding = Adding::No;
+        // a key that was given stays, for when they change their mind: Settings throws it away
+        (saved.by_gemini, saved.summaries_by, saved.answers_by) = (false, None, None);
+        self.trying = None;
         if let Err(error) = settings::save(&saved) {
             eprintln!("settings: {error}");
         }
-        if yes && let Some(fetcher) = fetch::fetcher() {
-            fetcher.want(Pack::Summaries);
+        if let Some(fetcher) = fetch::fetcher() {
+            fetcher.only(&fetch::wanted(&saved));
+            if yes {
+                fetcher.want(Pack::Summaries);
+            }
         }
         self.checks = checks();
         cx.notify();
     }
 
-    /// What Google gets, how far adding a key has got, and the two ways without one.
-    fn summary_choices(&self, cx: &mut Context<Self>) -> Div {
+    /// Has their own Claude or Codex write the summaries and answer questions, once it has shown that it can. One that
+    /// isn't here: the page it's got from.
+    fn choose_own(&mut self, ai: OwnAi, cx: &mut Context<Self>) {
+        if own_ai::program(ai).is_none() {
+            return open_settings(own_ai::get(ai));
+        }
+        if self.trying.as_ref().is_some_and(|trying| trying.failed.is_none()) {
+            return;
+        }
+        self.trying = Some(Trying { ai, failed: None });
+        let tried = cx.background_executor().spawn(async move { own_ai::write_with(ai, true) });
+        cx.spawn(async move |this, cx| {
+            let tried = tried.await;
+            let _ = this.update(cx, |this, cx| {
+                this.trying = tried.err().map(|why| Trying { ai, failed: Some(why) });
+                this.checks = checks();
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// Who writes the summaries and answers questions: what each needs, and where what's said goes.
+    fn writer_choices(&self, cx: &mut Context<Self>) -> Div {
+        let checking = self.trying.as_ref().filter(|trying| trying.failed.is_none()).map(|trying| trying.ai);
+        let chosen = match settings::load().summaries {
+            Some(true) if self.trying.is_none() => Some(local_notes::writer()),
+            _ => None,
+        };
+        let card = |writer: Writer, sign: AnyElement, name: &'static str, note: String| {
+            let on = chosen == Some(writer);
+            div()
+                .id(name)
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .h(px(70.))
+                .px(px(12.))
+                .py(px(9.))
+                .gap(px(2.))
+                .rounded(px(12.))
+                .border_1()
+                .border_color(if on { rgb(CLAY) } else { rgba(LINE) })
+                .when(on, |d| d.bg(rgba(YOURS)))
+                .press()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(7.))
+                        .child(sign)
+                        .child(div().flex_1().font_weight(FontWeight::MEDIUM).child(name))
+                        .children(on.then(|| icon(Icon::Check, 14., CLAY))),
+                )
+                .child(div().text_size(px(12.)).line_height(px(16.)).text_color(rgb(INK_QUIET)).child(note))
+                .on_click(cx.listener(move |this, _, _, cx| match writer {
+                    Writer::Own(ai) => this.choose_own(ai, cx),
+                    Writer::Gemini => {
+                        this.trying = None;
+                        this.by_key = true;
+                        cx.notify();
+                    }
+                    Writer::Mac => this.choose_summaries(true, cx),
+                }))
+        };
+        let own = OwnAi::ALL.into_iter().zip(self.there).map(|(ai, there)| {
+            let note = match there {
+                _ if checking == Some(ai) => format!("Asking {} whether it works…", own_ai::name(ai)),
+                true => format!("On your plan. What’s said goes to {}", own_ai::company(ai)),
+                false => format!("Needs {} on this Mac. Click to get it", own_ai::program_name(ai)),
+            };
+            let sign = crate::meetings_window::app_sign(own_ai::app(ai), 15.);
+            card(Writer::Own(ai), sign, own_ai::name(ai), note)
+        });
+        let own: Vec<_> = own.collect();
+        let size = match fetch::here(Pack::Summaries) {
+            true => "Nothing leaves it",
+            false => "Nothing leaves it. A 3.3 GB download",
+        };
+        let gemini = crate::meetings_window::app_sign(AiApp::Gemini, 15.);
+        let others = [
+            card(Writer::Gemini, gemini, "Gemini", "With a free key. What’s said goes to Google".into()),
+            card(Writer::Mac, app_icon(15.).into_any_element(), "This Mac", size.into()),
+        ];
+        let failed = self.trying.as_ref().and_then(|trying| trying.failed.clone());
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .child(div().text_size(px(12.)).text_color(rgb(CLAY)).font_weight(FontWeight::MEDIUM).child("Recommended"))
+            .child(div().flex().gap(px(8.)).children(own))
+            .child(div().flex().gap(px(8.)).pt(px(2.)).children(others))
+            .children(failed.map(|why| div().text_size(px(13.)).text_color(rgb(RED)).child(why)))
+    }
+
+    /// What Google gets, and how far adding a key has got.
+    fn key_status(&self) -> Div {
         let saved = settings::load();
         let line = |words: String, colour| div().text_size(px(13.)).text_color(rgb(colour)).child(words);
         let said = match &self.adding {
@@ -537,38 +660,12 @@ impl Onboarding {
             }),
             Adding::No => None,
         };
-        let chosen = saved.summaries.filter(|_| !saved.by_gemini && self.adding == Adding::No);
-        let without = [(true, "Use this Mac, 3.3 GB"), (false, "No summaries")].map(|(yes, label)| {
-            div()
-                .id(label)
-                .flex()
-                .items_center()
-                .h(px(32.))
-                .px(px(12.))
-                .gap(px(6.))
-                .rounded_full()
-                .border_1()
-                .border_color(rgba(LINE))
-                .when(chosen == Some(yes), picked)
-                .text_size(px(13.))
-                .cursor_pointer()
-                .child(label)
-                .on_click(cx.listener(move |this, _, _, cx| this.choose_summaries(yes, cx)))
-        });
-        // chosen otherwise before: a way back to a key
-        let key = chosen.is_some().then(|| {
-            button("use-key", "Use a key", false).on_click(cx.listener(|this, _, _, cx| {
-                this.adding = Adding::Asked;
-                cx.notify();
-            }))
-        });
         div()
             .flex()
             .flex_col()
             .gap(px(12.))
             .child(line(gemini::WHAT_GOES.into(), INK_QUIET).line_height(px(18.)))
             .children(said)
-            .child(div().flex().items_center().gap(px(6.)).children(without).children(key))
     }
 
     /// Opens Google's page for keys. From here on the main button puts in what they copied there.
@@ -592,7 +689,7 @@ impl Onboarding {
                 .rounded(px(12.))
                 .border_1()
                 .border_color(rgba(LINE))
-                .cursor_pointer()
+                .press()
         };
         let choices = TalkKey::SUGGESTED.into_iter().enumerate().map(|(n, talk)| {
             choice(n)
@@ -733,6 +830,14 @@ impl Onboarding {
             let tried = tried.await;
             let _ = this.update(cx, |this, cx| {
                 this.adding = tried.err().map_or(Adding::No, Adding::Problem);
+                if this.adding == Adding::No {
+                    // it answers questions as well
+                    let mut saved = settings::load();
+                    saved.answers_by = None;
+                    if let Err(error) = settings::save(&saved) {
+                        eprintln!("settings: {error}");
+                    }
+                }
                 this.checks = checks();
                 cx.notify();
             });
@@ -835,8 +940,8 @@ impl Onboarding {
                 .border_color(rgba(LINE))
                 .when(done, picked)
                 .font_weight(FontWeight::MEDIUM)
-                .cursor_pointer()
-                .child(logo(app.logo(), 16.))
+                .press()
+                .child(crate::meetings_window::app_sign(app, 16.))
                 .child(label)
                 .on_click(cx.listener(move |this, _, _, cx| this.connect(app, cx)))
         });
@@ -861,7 +966,7 @@ impl Onboarding {
                 .border_color(rgba(LINE))
                 .when(on, picked)
                 .font_weight(FontWeight::MEDIUM)
-                .cursor_pointer()
+                .press()
                 .child(kept_audio::days_name(days))
                 .on_click(cx.listener(move |this, _, _, cx| this.keep_audio(days, cx)))
         });
@@ -899,12 +1004,17 @@ impl Onboarding {
                 "This copy of Loudpaper doesn’t have its speech models yet. They’re downloading now, and you can go on \
                  meanwhile. Your meetings and settings are all here.",
             ),
+            Step::Summaries if !self.by_key => ("Get call summaries", "And answers about past calls. Who writes them?"),
             Step::Summaries => {
                 ("Add your Gemini key", "It writes a summary when a call ends, and answers questions about past calls.")
             }
             Step::Microphone if self.checks.microphone == Permission::Blocked => (
                 "Let it hear you",
-                "The microphone is turned off for Loudpaper. Turn it on in System Settings, then come back here.",
+                if cfg!(windows) {
+                    "The microphone is turned off for Loudpaper. Turn it on in Windows Settings, then come back here."
+                } else {
+                    "The microphone is turned off for Loudpaper. Turn it on in System Settings, then come back here."
+                },
             ),
             Step::Microphone => (
                 "Let it hear you",
@@ -941,10 +1051,12 @@ impl Onboarding {
         match self.step() {
             _ if self.settled() && self.at + 1 == self.steps.len() => "Finish",
             _ if self.settled() => "Continue",
+            Step::Summaries if !self.by_key => "Continue",
             Step::Summaries if self.adding == Adding::No => "Get a key",
             Step::Summaries if self.adding == Adding::Checking => "Checking…",
             Step::Summaries => "Paste the key",
             Step::Microphone if self.checks.microphone == Permission::NotAsked => "Allow the microphone",
+            Step::Microphone | Step::Pasting if cfg!(windows) => "Open Settings",
             Step::Microphone | Step::Pasting => "Open System Settings",
             Step::Languages | Step::Models | Step::TalkKey | Step::TryIt | Step::MeetingAudio | Step::AiApps => {
                 "Continue"
@@ -1007,6 +1119,39 @@ impl Onboarding {
                     false => self.face(now.map_or(0., |(_, hears)| hears), as_said(clock), FACE).into_any_element(),
                 };
                 div().flex().flex_col().items_center().gap(px(28.)).child(face).child(sheet)
+            }
+            Step::Summaries if !self.by_key => {
+                // what they get, by whoever is chosen
+                let writer = local_notes::writer();
+                let sign = match (settings::load().summaries, &self.trying, writer) {
+                    (_, Some(trying), _) => crate::meetings_window::app_sign(own_ai::app(trying.ai), 14.),
+                    (Some(true), _, Writer::Own(ai)) => crate::meetings_window::app_sign(own_ai::app(ai), 14.),
+                    (Some(true), _, Writer::Gemini) => crate::meetings_window::app_sign(AiApp::Gemini, 14.),
+                    _ => app_icon(14.).into_any_element(),
+                };
+                let part = |heading: &'static str, lines: &[&'static str], ticks: bool| {
+                    let lines = lines.iter().map(|line| {
+                        let mark = match ticks {
+                            true => div().size(px(13.)).rounded(px(4.)).border_1().border_color(rgba(LINE_POINTED)),
+                            false => div().size(px(4.)).mx(px(4.5)).rounded_full().bg(rgb(CLAY)),
+                        };
+                        div().flex().items_center().gap(px(9.)).child(mark.flex_none()).child(*line)
+                    });
+                    let lines: Vec<_> = lines.collect();
+                    let heading = div().font_weight(FontWeight::MEDIUM).child(heading);
+                    div().flex().flex_col().gap(px(7.)).child(heading).children(lines)
+                };
+                let top = div()
+                    .flex()
+                    .items_center()
+                    .child(div().flex_1().child(title("Booking page review", 19.)))
+                    .child(sign);
+                self.sheet(300.)
+                    .gap(px(18.))
+                    .p(px(20.))
+                    .child(top)
+                    .child(part("Decided", &["It ships on Friday", "The budget stays at 12%"], false))
+                    .child(part("For you", &["Send Riley the numbers", "Write the release note"], true))
             }
             Step::Summaries => {
                 // what to do on Google's page, in order
@@ -1364,16 +1509,21 @@ impl Render for Onboarding {
                 .child(button("restart", "Restart Loudpaper", false).on_click(|_, _, _| crate::quitting::restart()))
         });
         // how long meetings' sound is kept, and whether there are summaries, are theirs to choose: not put off
-        let chosen_here = matches!(step, Step::Languages | Step::MeetingAudio);
+        let chosen_here =
+            matches!(step, Step::Languages | Step::MeetingAudio) || step == Step::Summaries && !self.by_key;
         // the other half of adding a key, whichever the main button isn't
-        let other = (step == Step::Summaries && !self.settled()).then(|| match self.adding {
+        let other = (step == Step::Summaries && (!self.by_key || !self.settled())).then(|| match self.adding {
+            _ if !self.by_key => big("no-summaries", "No summaries", false).on_click(cx.listener(|this, _, _, cx| {
+                this.choose_summaries(false, cx);
+                this.next(cx);
+            })),
             Adding::No => big("paste-key", "I have one: paste it", false)
                 .on_click(cx.listener(|this, _, _, cx| this.paste_key(cx))),
             _ => big("get-key", "Get a key", false).on_click(cx.listener(|this, _, _, _| this.get_key())),
         });
         let skip = (!self.settled() && !chosen_here && step != Step::Summaries)
             .then(|| big("skip", "Not now", false).on_click(cx.listener(|this, _, _, cx| this.next(cx))));
-        let back = (self.at > 0 || self.adding != Adding::No)
+        let back = (self.at > 0 || self.by_key)
             .then(|| big("back", "Back", false).on_click(cx.listener(|this, _, _, cx| this.back(cx))));
         let act = big("act", self.button(), true)
             .when(self.adding == Adding::Checking, |d| d.opacity(0.4).cursor_default())
@@ -1381,7 +1531,7 @@ impl Render for Onboarding {
             .on_click(cx.listener(|this, _, _, cx| this.act(cx)));
         let choices = match step {
             Step::Languages => Some(self.language_choices(cx)),
-            Step::Summaries => Some(self.summary_choices(cx)),
+            Step::Summaries => Some(if self.by_key { self.key_status() } else { self.writer_choices(cx) }),
             Step::TalkKey => Some(self.key_choices(cx)),
             Step::TryIt => Some(
                 self.ways_to_talk()
@@ -1395,6 +1545,8 @@ impl Render for Onboarding {
         div()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
+            .on_action(|_: &crate::menus::NextField, window, cx| window.focus_next(cx))
+            .on_action(|_: &crate::menus::PreviousField, window, cx| window.focus_prev(cx))
             .size_full()
             .relative()
             .flex()

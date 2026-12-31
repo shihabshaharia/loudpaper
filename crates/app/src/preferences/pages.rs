@@ -1,20 +1,28 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! How the Settings pages are drawn.
 
 use super::{
     Choosing, Page, Preferences, Went,
     licences::{Licence, Piece},
 };
+use crate::scroll_bar::scroll_bar;
 use crate::{
+    ai_apps,
+    fetch::{self, Pack},
     gemini::{self, Adding},
     kept_audio,
+    local_notes::{self, Writer},
     login_item::State,
     look::{
-        CARD, CHOSEN, CLAY, HAIRLINE, INK, INK_BODY, INK_QUIET, Icon, LINE, Logo, PAGE, RED, SIDE, SOFT, SOFTER,
-        TYPING, button, icon, key, logo, rgb, rgba, switch,
+        CARD, CHOSEN, CLAY, HAIRLINE, INK, INK_BODY, INK_QUIET, Icon, LINE, Logo, PAGE, Press, RED, SIDE, SOFT, SOFTER,
+        TYPING, app_icon, button, icon, key, logo, rgb, rgba, switch,
     },
-    meetings_window::field::TextField,
-    meetings_window::parts::{SIDE_WIDTH, backdrop, handle, icon_button, over, quiet, raised, title},
+    meetings_window::parts::{SIDE_WIDTH, backdrop, focus_on, handle, icon_button, over, quiet, raised, title},
+    meetings_window::{app_sign, field::TextField},
     onboarding::{KEYBOARD_SETTINGS, language_name as name, open_settings},
+    own_ai::{self, Trying},
     quitting, settings,
     shortcut::recording::Asking,
     store,
@@ -22,24 +30,26 @@ use crate::{
     word_list,
 };
 use gpui::{
-    Anchor, AnyElement, App, Context, Div, ElementId, Entity, Focusable, FontWeight, MouseButton, MouseDownEvent,
-    Pixels, SharedString, Stateful, Window, anchored, div, list, prelude::*, px,
+    Anchor, AnyElement, App, Context, Div, ElementId, Entity, Focusable, FontWeight, MouseButton, Pixels, SharedString,
+    Stateful, Window, anchored, div, list, prelude::*, px,
 };
 use voice_core::{
     Language,
     hold::TalkKey,
     onboarding::Permission,
     output::Format,
-    settings::{AUDIO_DAYS, Look, REMIND_MINUTES},
+    settings::{AUDIO_DAYS, Look, OwnAi, REMIND_MINUTES, Tidy},
 };
 
 const LOGIN_SETTINGS: &str = "x-apple.systempreferences:com.apple.LoginItems-Settings.extension";
 /// Opened in the browser when its button is clicked.
-const REPORT: &str = concat!(
+pub const REPORT: &str = concat!(
     "https://github.com/shihabshaharia/loudpaper/issues/new?body=",
     "What%20I%20did%3A%0A%0AWhat%20happened%3A%0A%0ALoudpaper%20",
     env!("CARGO_PKG_VERSION")
 );
+/// Every version and what changed in it, newest first.
+pub const WHATS_NEW: &str = "https://loudpaper.oclasp.com/new";
 /// The widest the rows get.
 const ROWS: f32 = 640.;
 
@@ -94,6 +104,7 @@ impl Render for Preferences {
                 .pt(px(12.))
                 .px(sides)
                 .child(body)
+                .child(scroll_bar("settings-bar", &self.scroll))
                 .into_any_element(),
         };
         div()
@@ -179,7 +190,7 @@ fn option(
         .px(px(10.))
         .py(px(5.))
         .rounded(px(8.))
-        .cursor_pointer()
+        .press()
         .hover(|style| style.bg(rgba(SOFT)))
         .child(div().flex_1().min_w_0().flex().flex_col().child(div().truncate().child(what.into())).children(note))
         .child(icon(Icon::Check, 14., CLAY).opacity(if chosen { 1. } else { 0. }))
@@ -232,7 +243,7 @@ impl Preferences {
                 .h(px(32.))
                 .px(px(8.))
                 .rounded(px(8.))
-                .cursor_pointer()
+                .press()
                 .when(on, |d| d.bg(rgba(CHOSEN)).font_weight(FontWeight::SEMIBOLD))
                 .when(!on, |d| d.hover(|style| style.bg(rgba(SOFTER))))
                 .child(icon(shape, 16., if on { CLAY } else { INK_QUIET }))
@@ -263,7 +274,7 @@ impl Preferences {
             .bg(rgb(CARD))
             .border_1()
             .border_color(rgba(crate::look::LINE_POINTED))
-            .cursor_pointer()
+            .press()
             .hover(|style| style.border_color(rgb(INK_QUIET)))
             .on_click(cx.listener(|_, _, _, cx| cx.emit(Went::Back)))
             .child(icon(Icon::Left, 14., INK))
@@ -344,7 +355,7 @@ impl Preferences {
             .border_color(rgba(LINE))
             .text_size(px(13.))
             .font_weight(FontWeight::MEDIUM)
-            .cursor_pointer()
+            .press()
             .hover(|style| style.border_color(rgba(crate::look::LINE_POINTED)))
             .on_click(cx.listener(move |this, _, _, cx| this.choose(what.clone(), cx)))
             .child(div().min_w_0().truncate().child(chosen.into()))
@@ -406,7 +417,7 @@ impl Preferences {
         }));
         let sounds = switch("sounds", self.saved.sounds)
             .on_click(cx.listener(|this, _, _, cx| this.change(cx, |s| s.sounds = !s.sounds)));
-        let note = "Off during meetings";
+        let note = if crate::MEETINGS { "Off during meetings" } else { "" };
         first.push(row("Sounds", note, sounds));
 
         let microphone = match self.checks.microphone {
@@ -496,20 +507,30 @@ impl Preferences {
         }
         about.push(row(
             concat!("Loudpaper ", env!("CARGO_PKG_VERSION")),
-            "Free software, under the GNU AGPL v3. English speech model: Parakeet TDT 0.6B v2 by NVIDIA, CC BY 4.0",
-            button("licences", "Licences", false)
-                .on_click(cx.listener(|this, _, window, cx| this.go(Page::Licences, window, cx))),
+            "© 2026 Shihab Shaharia. Free software, under the GNU AGPL v3. English speech model: Parakeet TDT 0.6B v2 by NVIDIA, CC BY 4.0",
+            div()
+                .flex()
+                .gap(px(8.))
+                .child(button("whats-new", "What’s new", false).on_click(|_, _, _| open_settings(WHATS_NEW)))
+                .child(
+                    button("licences", "Licences", false)
+                        .on_click(cx.listener(|this, _, window, cx| this.go(Page::Licences, window, cx))),
+                ),
         ));
         vec![
             head("General"),
             group("", first),
             group(
                 "Permissions",
-                vec![
-                    row("Microphone", "So Loudpaper can hear you", microphone),
-                    row("Accessibility", "So your words land where the cursor is", pasting),
-                    row("System audio", "So meeting notes include the other side", other_side),
-                ],
+                // Windows asks for no more than this one
+                match cfg!(windows) {
+                    true => vec![row("Microphone", "So Loudpaper can hear you", microphone)],
+                    false => vec![
+                        row("Microphone", "So Loudpaper can hear you", microphone),
+                        row("Accessibility", "So your words land where the cursor is", pasting),
+                        row("System audio", "So meeting notes include the other side", other_side),
+                    ],
+                },
             ),
             group("About", about),
         ]
@@ -621,18 +642,6 @@ impl Preferences {
             this.change(cx, |s| s.wake_word_on = !s.wake_word_on);
         }));
         let wake = div().flex().flex_none().items_center().gap(px(10.)).child(typed).child(listens);
-        let tidies = switch("tidy", self.saved.tidy)
-            .on_click(cx.listener(|this, _, _, cx| this.change(cx, |s| s.tidy = !s.tidy)));
-        let coming = crate::fetch::fetcher().map(crate::fetch::Fetcher::status).unwrap_or_default();
-        let tidy_note = if crate::fetch::here(crate::fetch::Pack::Summaries) {
-            "English only, on this Mac. Takes a second or two more, and 3.3 GB of memory while you dictate".to_string()
-        } else if self.saved.tidy
-            && let Some(line) = coming.line()
-        {
-            format!("Works once its model is here. Downloading ({line})")
-        } else {
-            "English only, on this Mac. Downloads a 3.3 GB model, which stays in memory while you dictate".to_string()
-        };
         let wake_note = format!("“{word}, send it.” The mic stays on for this");
         vec![
             head("Dictation"),
@@ -641,9 +650,62 @@ impl Preferences {
                 vec![hold, row("Hands-free", again, keys(talk.hands_free())), row("Wake word", wake_note, wake)],
             ),
             group("Microphone", vec![self.microphone_row(cx)]),
-            group("Before it types", vec![row("Tidy grammar and punctuation", tidy_note, tidies)]),
+            group("Before it types", vec![self.tidy_row(cx)]),
             group("Languages", self.language_rows(cx)),
         ]
+    }
+
+    /// Who tidies what's dictated. Gemini is chosen here by itself: a key given for meetings doesn't turn it on.
+    fn tidy_row(&self, cx: &mut Cx) -> Div {
+        let now = self.saved.tidy;
+        let here = crate::fetch::here(crate::fetch::Pack::Summaries);
+        let coming = crate::fetch::fetcher().map(crate::fetch::Fetcher::status).unwrap_or_default();
+        let note = match now {
+            Tidy::Off => "Fixes slips and repeated words, in English only".to_string(),
+            Tidy::Gemini => {
+                "English only. What you dictate goes to Google as text, except into password fields. With a \
+                             free key, Google may use it. If it’s slow or you’re offline, your words are typed as said"
+                    .into()
+            }
+            Tidy::Mac if here => {
+                "English only. Takes a second or two more, and 3.3 GB of memory while you dictate".into()
+            }
+            Tidy::Mac => match coming.line() {
+                Some(line) => format!("Works once its model is here. Downloading ({line})"),
+                None => "Works once its 3.3 GB model is here".into(),
+            },
+        };
+        let says = match now {
+            Tidy::Off => "Off",
+            Tidy::Gemini => "Gemini",
+            Tidy::Mac => "This Mac",
+        };
+        let options = move |cx: &mut Cx| {
+            let gemini = match gemini::key() {
+                Some(_) => "Your own key. Your words go to Google",
+                None => "Add your own key first",
+            };
+            let mac = if here { "Nothing leaves it" } else { "Nothing leaves it. A 3.3 GB download" };
+            let all = [(Tidy::Off, "Off", ""), (Tidy::Gemini, "Gemini", gemini), (Tidy::Mac, "This Mac", mac)];
+            all.into_iter()
+                .enumerate()
+                .map(|(n, (by, name, note))| {
+                    option(("tidy", n), name, note, by == now)
+                        .on_click(cx.listener(move |this, _, window, cx| this.tidy_with(by, window, cx)))
+                })
+                .collect()
+        };
+        row("Tidy grammar and punctuation", note, self.select("tidy", says, Choosing::Tidy, options, cx))
+    }
+
+    fn tidy_with(&mut self, by: Tidy, window: &mut Window, cx: &mut Cx) {
+        self.choosing = None;
+        if by == Tidy::Gemini && gemini::key().is_none() {
+            // that's where a key is added
+            self.go(Page::Meetings, window, cx);
+            return self.ask_for_key(cx);
+        }
+        self.change(cx, |s| s.tidy = by);
     }
 
     fn microphone_row(&self, cx: &mut Cx) -> Div {
@@ -914,12 +976,12 @@ impl Preferences {
         let bar_note = if saved.show_bar { "" } else { "Stop from the menu bar or the Loudpaper window" };
         let (calendar_note, calendar) = match self.calendar {
             Permission::Allowed => (
-                calendar_stays(saved.by_gemini),
+                calendar_stays(),
                 switch("calendar", saved.show_calendar)
                     .on_click(cx.listener(|this, _, _, cx| this.change(cx, |s| s.show_calendar = !s.show_calendar))),
             ),
             Permission::NotAsked => (
-                calendar_stays(saved.by_gemini),
+                calendar_stays(),
                 button("allow-calendar", "Connect", true)
                     .on_click(cx.listener(|this, _, _, cx| this.allow_calendar(cx))),
             ),
@@ -934,7 +996,7 @@ impl Preferences {
         let summaries = switch("summaries", saved.summaries != Some(false)).on_click(cx.listener(|this, _, _, cx| {
             this.change(cx, |s| s.summaries = Some(s.summaries == Some(false)));
         }));
-        let summaries_note = summaries_note(saved.summaries != Some(false), saved.by_gemini);
+        let summaries_note = summaries_note(saved.summaries != Some(false));
         let mut page = vec![
             head("Meetings"),
             group(
@@ -976,7 +1038,7 @@ impl Preferences {
         page
     }
 
-    /// Who writes the summaries and answers Ask: the model on this Mac, or Gemini with their own key.
+    /// Who writes the summaries: their own Claude or Codex, Gemini with their own key, or the model on this Mac.
     fn writer(&self, cx: &mut Cx) -> Div {
         const WHO: &str = "Written by";
         let buttons = |all: Vec<Stateful<Div>>| div().flex().flex_none().gap(px(6.)).children(all);
@@ -989,26 +1051,98 @@ impl Preferences {
             this.adding = Adding::No;
             cx.notify();
         }));
+        let (writer, key) = (local_notes::writer(), gemini::key());
         let (note, right) = match &self.adding {
             Adding::Checking => ("Asking Google whether the key works…".to_string(), buttons(vec![])),
             Adding::Asked => (gemini::WHAT_GOES.to_string(), buttons(vec![cancel, get(), paste()])),
             Adding::Problem(why) => (why.clone(), buttons(vec![cancel, get(), paste()])),
-            Adding::No if self.saved.by_gemini => {
-                let tail = gemini::key().map(|key| format!(", with your key ending in {}", key.tail()));
-                let note =
-                    format!("Gemini, by Google{}. The words of your meetings go there", tail.unwrap_or_default());
-                // with summaries on, the model on this Mac takes over, and is fetched if it isn't here
-                let label = if self.saved.summaries == Some(false) { "Remove key" } else { "Use this Mac instead" };
-                let remove = button("remove-key", label, false).on_click(cx.listener(|this, _, _, cx| {
-                    this.problem = gemini::remove().err();
-                    this.saved = settings::load();
-                    cx.notify();
-                }));
-                (note, buttons(vec![ask("Change key"), remove]))
-            }
-            Adding::No => ("On this Mac. Nothing leaves it".to_string(), buttons(vec![ask("Use my Gemini key")])),
+            Adding::No => match (&self.trying, writer) {
+                (Some(Trying { ai, failed: None }), _) => {
+                    (format!("Asking {} whether it works…", own_ai::name(*ai)), buttons(vec![]))
+                }
+                (Some(Trying { failed: Some(why), .. }), _) => (why.clone(), buttons(vec![])),
+                (None, Writer::Own(ai)) => {
+                    let (name, company) = (own_ai::name(ai), own_ai::company(ai));
+                    (format!("{name}, on your plan. The words of your meetings go to {company}"), buttons(vec![]))
+                }
+                (None, Writer::Gemini) => {
+                    let tail = key.as_ref().map(|key| format!(", with your key ending in {}", key.tail()));
+                    let note =
+                        format!("Gemini, by Google{}. The words of your meetings go there", tail.unwrap_or_default());
+                    let remove = button("remove-key", "Remove key", false).on_click(cx.listener(|this, _, _, cx| {
+                        this.problem = gemini::remove().err();
+                        this.saved = settings::load();
+                        cx.notify();
+                    }));
+                    (note, buttons(vec![ask("Change key"), remove]))
+                }
+                (None, Writer::Mac) => ("On this Mac. Nothing leaves it".to_string(), buttons(vec![])),
+            },
         };
-        row(WHO, note, right)
+        let line = row(WHO, note, right);
+        if self.adding != Adding::No {
+            return line;
+        }
+        let here = OwnAi::ALL.into_iter().filter(|ai| own_ai::program(*ai).is_some()).map(Writer::Own);
+        let choices = here.chain([Writer::Gemini, Writer::Mac]).enumerate().map(|(n, one)| {
+            let (sign, name) = match one {
+                Writer::Own(ai) => (app_sign(own_ai::app(ai), 14.), own_ai::name(ai)),
+                Writer::Gemini => (app_sign(ai_apps::App::Gemini, 14.), "Gemini"),
+                Writer::Mac if fetch::here(Pack::Summaries) => (app_icon(14.).into_any_element(), "This Mac"),
+                Writer::Mac => (app_icon(14.).into_any_element(), "This Mac, 3.3 GB"),
+            };
+            let on = self.trying.is_none() && one == writer;
+            div()
+                .id(("written-by", n))
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(6.))
+                .h(px(30.))
+                .px(px(12.))
+                .rounded_full()
+                .border_1()
+                .border_color(if on { rgb(CLAY) } else { rgba(LINE) })
+                .text_size(px(13.))
+                .text_color(rgb(if on { INK } else { INK_BODY }))
+                .press()
+                .hover(|style| style.bg(rgba(SOFTER)))
+                .child(sign)
+                .child(name)
+                .on_click(cx.listener(move |this, _, _, cx| this.write_by(one, cx)))
+        });
+        let choices = div().flex().flex_wrap().gap(px(6.)).px(px(16.)).pb(px(12.)).children(choices);
+        div().flex().flex_col().child(line).child(choices)
+    }
+
+    /// Chooses who writes the summaries. One of theirs is tried first, and a key is asked for where there's none.
+    fn write_by(&mut self, writer: Writer, cx: &mut Cx) {
+        if self.trying.as_ref().is_some_and(|trying| trying.failed.is_none()) {
+            return;
+        }
+        self.trying = None;
+        match writer {
+            Writer::Own(ai) => {
+                self.trying = Some(Trying { ai, failed: None });
+                let tried = cx.background_executor().spawn(async move { own_ai::write_with(ai, false) });
+                cx.spawn(async move |this, cx| {
+                    let tried = tried.await;
+                    let _ = this.update(cx, |this, cx| {
+                        this.trying = tried.err().map(|why| Trying { ai, failed: Some(why) });
+                        this.saved = settings::load();
+                        cx.notify();
+                    });
+                })
+                .detach();
+            }
+            Writer::Gemini if gemini::key().is_none() => return self.ask_for_key(cx),
+            Writer::Gemini => {
+                self.problem = gemini::choose().err();
+                self.saved = settings::load();
+            }
+            Writer::Mac => self.change(cx, |s| (s.by_gemini, s.summaries_by) = (false, None)),
+        }
+        cx.notify();
     }
 
     /// Shows where to get a key and how to put it in. One that's there is kept until another works.
@@ -1112,28 +1246,22 @@ fn cross(id: String) -> Stateful<Div> {
         .justify_center()
         .size(px(24.))
         .rounded_full()
-        .cursor_pointer()
+        .press()
         .hover(|style| style.bg(rgba(SOFT)))
         .child(icon(Icon::Close, 14., INK))
 }
 
-/// Puts the cursor in `field`.
-fn focus_on(field: &Entity<TextField>, cx: &App) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + use<> {
-    let focus = field.read(cx).focus_handle(cx);
-    move |_, window, cx| {
-        window.focus(&focus, cx);
-        // or the click gives the keys to what's around it
-        window.prevent_default();
-    }
+/// Where the app's own menu is.
+fn our_menu() -> &'static str {
+    if cfg!(windows) { "from its icon by the clock" } else { "in the menu bar" }
 }
 
 /// How the models for these languages are coming, if any aren't in yet: "Downloading Bangla, 30% of 250 MB".
 fn fetch_note(languages: &[Language]) -> String {
-    use crate::fetch::{self, Pack};
     let status = fetch::fetcher().map(fetch::Fetcher::status).unwrap_or_default();
     let packs = Pack::for_languages(languages);
     if let Some((pack, why)) = status.failures.iter().find(|(pack, _)| packs.contains(pack)) {
-        return format!("{} couldn’t be downloaded: {why}. Choose Set up… in the menu bar to try again", pack.name());
+        return format!("{} couldn’t be downloaded: {why}. Choose Set up… {} to try again", pack.name(), our_menu());
     }
     if status.offline && packs.iter().any(|pack| status.coming(*pack)) {
         return "No internet. The download goes on once it’s back".into();
@@ -1147,25 +1275,24 @@ fn fetch_note(languages: &[Language]) -> String {
     }
 }
 
-/// What becomes of the calendar: a meeting's title and who was invited are in its notes, which Gemini reads if chosen.
-fn calendar_stays(by_gemini: bool) -> String {
-    match by_gemini {
-        true => "Only read. A meeting’s title and who’s invited go to Gemini".into(),
-        false => "Loudpaper only reads it".into(),
+/// What becomes of the calendar: a meeting's title and who was invited are in its notes, which go to who writes the summaries.
+fn calendar_stays() -> String {
+    match local_notes::goes_to() {
+        Some(company) => format!("Only read. A meeting’s title and who’s invited go to {company}"),
+        None => "Loudpaper only reads it".into(),
     }
 }
 
 /// What turning summaries on or off does, and how their model is coming.
-fn summaries_note(on: bool, by_gemini: bool) -> String {
-    use crate::fetch::{self, Pack};
+fn summaries_note(on: bool) -> String {
     let status = fetch::fetcher().map(fetch::Fetcher::status).unwrap_or_default();
     match status.line() {
-        _ if by_gemini => String::new(),
-        _ if !on => "Add your Gemini key below, or turn on to download a 3.3 GB model".into(),
+        _ if local_notes::writer() != Writer::Mac => String::new(),
+        _ if !on => "Choose who writes them, or turn on to download a 3.3 GB model".into(),
         _ if fetch::here(Pack::Summaries) => String::new(),
         Some(line) if status.coming(Pack::Summaries) => format!("Downloading {line}"),
         _ => match status.failed(Pack::Summaries) {
-            Some(why) => format!("Couldn’t download its model: {why}. Choose Set up… in the menu bar to try again"),
+            Some(why) => format!("Couldn’t download its model: {why}. Choose Set up… {} to try again", our_menu()),
             None => "Its model downloads after the speech models".into(),
         },
     }

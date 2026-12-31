@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Writes the .DS_Store that makes an installer's disk open as a drag-and-drop window: its size, icons and picture.
     layout.py /Volumes/Name App.app
 Written here, as Finder (macOS 27) forgets the icon size and picture a script gives it. Needs only Python and macOS."""

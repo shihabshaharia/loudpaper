@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Plays a 16 kHz mono WAV file through hands-free mode and prints what the app would do.
 //!
 //!     cargo run --release -p voice-speech --example hands_free -- Benji recording.wav

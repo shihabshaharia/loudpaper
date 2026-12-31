@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Checks against the real models. Run `scripts/fetch-models.sh compare`, then `cargo test -- --ignored`.
 
 use std::path::Path;

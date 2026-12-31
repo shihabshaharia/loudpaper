@@ -1,5 +1,9 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! What an AI app can ask of the meetings: list them, search them, read one, and list the folders they're in. Only
-//! reading: the meetings are the files the Meetings window shows, and none is changed.
+//! reading: the meetings are the files the Meetings window shows, and none is changed. And of the to-do list: read it,
+//! and tick one off, which the person can put back.
 
 use serde_json::{Value, json};
 use std::{
@@ -8,12 +12,17 @@ use std::{
 };
 use voice_notes::{
     Meeting,
-    day::Day,
+    day::{self, Day},
     library::retrieve::words_of,
     meeting::{Said, id_from, id_of, meetings_in},
+    to_do::{self, DAYS, List},
+    yours::Kind,
 };
 
-pub const NAMES: [&str; 4] = ["list_meetings", "search_meetings", "get_meeting", "list_folders"];
+pub const NAMES: [&str; 6] =
+    ["list_meetings", "search_meetings", "get_meeting", "list_folders", "list_to_dos", "finish_to_do"];
+/// The one that changes something.
+pub const CHANGES: &str = "finish_to_do";
 /// The most of a meeting given at once, in characters: about 15,000 tokens. More is had by asking again from there.
 const PAGE: usize = 60_000;
 /// How many meetings are listed when none is said, and the most.
@@ -24,11 +33,11 @@ const FOUND: usize = 10;
 const SNIPPETS: usize = 3;
 const SNIPPET_CHARS: usize = 220;
 
-/// The tools, as `tools/list` gives them.
-pub fn list() -> Vec<Value> {
+/// The tools, as `tools/list` gives them: without the one that changes something when it `only_reads`.
+pub fn list(only_reads: bool) -> Vec<Value> {
     let read_only = json!({"readOnlyHint": true, "destructiveHint": false, "openWorldHint": false});
     let id = json!({"type": "string", "description": "The meeting's id, from list_meetings or search_meetings, or a loudpaper://meeting/ link the person pasted"});
-    vec![
+    let all = vec![
         json!({
             "name": "list_meetings",
             "title": "List meetings",
@@ -74,11 +83,33 @@ pub fn list() -> Vec<Value> {
             "inputSchema": {"type": "object", "properties": {}},
             "annotations": read_only,
         }),
-    ]
+        json!({
+            "name": "list_to_dos",
+            "title": "List to-dos",
+            "description": "The person's action items in Loudpaper: what they added themselves, and what they kept from \
+                their meetings, with the meeting each is from and the words it was said in. \"who\" says whether the person \
+                is to do it (\"you\") or waits for somebody else to, by name.",
+            "inputSchema": {"type": "object", "properties": {}},
+            "annotations": read_only,
+        }),
+        json!({
+            "name": "finish_to_do",
+            "title": "Tick off a to-do",
+            "description": "Marks one to-do as done, once it really is: you finished it, or the person says they did. \
+                They see that it was ticked, and can put it back.",
+            "inputSchema": {"type": "object", "properties": {
+                "text": {"type": "string", "description": "The to-do's text, as list_to_dos gives it"},
+                "meeting": {"type": "string", "description": "Its meeting's id, when two have the same text"},
+            }, "required": ["text"]},
+            "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
+        }),
+    ];
+    all.into_iter().filter(|tool| !only_reads || tool["name"] != CHANGES).collect()
 }
 
-/// Runs a tool on the meetings in `root`: its answer, or what went wrong, in words for the AI.
-pub fn run(name: &str, arguments: &Value, root: &Path) -> Result<String, String> {
+/// Runs a tool on the meetings in `root` and the to-do list in the file `list`: its answer, or what went wrong, in words
+/// for the AI.
+pub fn run(name: &str, arguments: &Value, root: &Path, list: &Path) -> Result<String, String> {
     // one name for each place, so ids are the same however the folder was reached
     let root = &root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
     let all = || -> Result<Vec<Meeting>, String> {
@@ -174,8 +205,73 @@ pub fn run(name: &str, arguments: &Value, root: &Path) -> Result<String, String>
                 .collect();
             Ok(pretty(&json!({"folders": listed})))
         }
+        "list_to_dos" => {
+            let meetings = all()?;
+            let list = read(list)?;
+            let open = to_dos(&list, &meetings);
+            let listed: Vec<_> = open
+                .iter()
+                .map(|(of, what)| {
+                    let mut to_do = json!({"text": what, "who": "you"});
+                    if let Some(of) = of {
+                        let meeting = meetings.iter().find(|m| stem(m) == *of);
+                        let summary = meeting.and_then(|m| m.summary.as_deref()).unwrap_or_default();
+                        let waits = list.is_waiting(of, what);
+                        if waits {
+                            to_do["who"] = "somebody else".into();
+                        }
+                        if let Some(from) = voice_notes::yours::origin(summary, what) {
+                            to_do["said"] = from.said.into();
+                            match from.kind {
+                                Kind::Said => {}
+                                Kind::Asked => to_do["asked_by"] = from.who.into(),
+                                Kind::Waiting => to_do["who"] = from.who.into(),
+                            }
+                        }
+                        to_do["meeting"] = match meeting {
+                            Some(meeting) => json!({"id": id_of(root, &meeting.path), "title": meeting.title}),
+                            None => json!({"id": of}),
+                        };
+                    }
+                    to_do
+                })
+                .collect();
+            Ok(pretty(&json!({"to_dos": listed})))
+        }
+        "finish_to_do" => {
+            let text = arguments["text"].as_str().unwrap_or_default();
+            let meeting = arguments["meeting"].as_str().map(id_from);
+            let meeting = meeting.as_deref().and_then(|id| id.rsplit('/').next());
+            let meetings = all()?;
+            let (_, done) = List::change(list, |list| {
+                let mut open = to_dos(list, &meetings);
+                open.retain(|(of, _)| meeting.is_none() || of.as_deref() == meeting);
+                let (of, what) = to_do::meant(&open, text)?;
+                list.finish(of.as_deref(), what, true);
+                Ok::<_, String>(what.clone())
+            })
+            .map_err(|error| format!("Couldn’t change the to-do list: {error}"))?;
+            Ok(format!("Ticked off: {}", done?))
+        }
         _ => Err(format!("No tool {name}")),
     }
+}
+
+fn read(list: &Path) -> Result<List, String> {
+    List::read(list).map_err(|error| format!("Couldn’t read the to-do list: {error}"))
+}
+
+/// A meeting's file's name, as the to-do list has it.
+fn stem(meeting: &Meeting) -> String {
+    meeting.path.file_stem().unwrap_or_default().to_string_lossy().into_owned()
+}
+
+/// What's on the list, as Home shows it.
+fn to_dos(list: &List, meetings: &[Meeting]) -> Vec<(Option<String>, String)> {
+    let from = day::today().map(|today| today.plus(-DAYS));
+    let recent = meetings.iter().filter(|m| m.day.is_some_and(|day| from.is_none_or(|from| day >= from)));
+    let recent: Vec<_> = recent.filter_map(|m| Some((stem(m), m.summary.as_deref()?))).collect();
+    list.open(recent.iter().map(|(meeting, summary)| (&**meeting, *summary)))
 }
 
 fn pretty(value: &Value) -> String {
@@ -369,6 +465,11 @@ mod tests {
         root
     }
 
+    /// With the to-do list beside the meetings.
+    fn run(name: &str, arguments: &Value, root: &Path) -> Result<String, String> {
+        super::run(name, arguments, root, &root.join(to_do::FILE))
+    }
+
     fn run_json(name: &str, arguments: Value, root: &Path) -> Value {
         serde_json::from_str(&run(name, &arguments, root).unwrap()).unwrap()
     }
@@ -420,6 +521,29 @@ mod tests {
         );
         assert!(run("search_meetings", &json!({"query": "the"}), &root).is_err());
         assert_eq!(words("দাম বাড়বে prices"), ["দাম", "বাড়বে", "pric"]);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn to_dos_are_listed_with_their_meeting_and_ticked_off_where_the_person_can_put_them_back() {
+        let root = folder("to-dos");
+        let list = root.join(to_do::FILE);
+        let text = "- [ ] Call Dev\n- [+] Meeting 2026-11-21 14.00: Send Ravi the prices\n";
+        fs::write(&list, format!("Asks from 2026-01-01 00.00\n{text}")).unwrap();
+        assert_eq!(
+            run_json("list_to_dos", json!({}), &root)["to_dos"],
+            json!([
+                {"text": "Call Dev", "who": "you"},
+                {"text": "Send Ravi the prices", "who": "you",
+                 "meeting": {"id": "Clients/Meeting 2026-11-21 14.00", "title": "Lakeside Rooms"}},
+            ])
+        );
+        assert!(run("finish_to_do", &json!({"text": "Fly to the moon"}), &root).is_err());
+        let done = json!({"text": "send ravi the prices", "meeting": "Clients/Meeting 2026-11-21 14.00"});
+        assert_eq!(run("finish_to_do", &done, &root).unwrap(), "Ticked off: Send Ravi the prices");
+        assert_eq!(run_json("list_to_dos", json!({}), &root)["to_dos"], json!([{"text": "Call Dev", "who": "you"}]));
+        let after = List::read(&list).unwrap();
+        assert_eq!(after.ticked, [(Some("Meeting 2026-11-21 14.00".into()), "Send Ravi the prices".to_string())]);
         fs::remove_dir_all(&root).unwrap();
     }
 

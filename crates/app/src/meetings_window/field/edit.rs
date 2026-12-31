@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! A field's text, caret and selection, and what each key does to them: no screen, so it can be tested.
 //!
 //! Offsets are UTF-8 bytes into the text, always on a character boundary. The caret only stops between whole
@@ -23,6 +26,8 @@ pub enum Command {
     Copy,
     Cut,
     Paste,
+    Undo,
+    Redo,
 }
 
 /// How far a move or delete goes.
@@ -30,8 +35,12 @@ pub enum Command {
 pub enum Step {
     Letter,
     Word,
+    /// Forward to where the next word starts, as Windows and Linux have it; back as `Word`.
+    NextWord,
     /// To the start or end of the line.
     Line,
+    /// To the start or end of everything.
+    All,
 }
 
 /// The command for a key, as GPUI names it, or None for keys the field leaves alone (letters among them: they
@@ -53,12 +62,56 @@ pub fn command(key: &str, shift: bool, alt: bool, platform: bool, control: bool)
         // the Mac's own line keys, in every text field
         "a" if control && !platform => go(Step::Line, false),
         "e" if control && !platform => go(Step::Line, true),
+        "b" if control && !platform => go(Step::Letter, false),
+        "f" if control && !platform => go(Step::Letter, true),
+        "h" if control && !platform => Command::Delete { step: Step::Letter, forward: false },
+        "d" if control && !platform => Command::Delete { step: Step::Letter, forward: true },
+        "k" if control && !platform => Command::Delete { step: Step::Line, forward: true },
+        "up" if platform => go(Step::All, false),
+        "down" if platform => go(Step::All, true),
+        "z" if platform && !alt && !control => {
+            if shift {
+                Command::Redo
+            } else {
+                Command::Undo
+            }
+        }
         "backspace" if !control => Command::Delete { step, forward: false },
         "delete" if !control => Command::Delete { step, forward: true },
         "a" if platform => Command::SelectAll,
         "c" if platform => Command::Copy,
         "x" if platform => Command::Cut,
         "v" if platform => Command::Paste,
+        _ => return None,
+    })
+}
+
+/// The same with the keys Windows and Linux have. Ctrl and Alt together are AltGr, which types.
+pub fn command_elsewhere(key: &str, shift: bool, alt: bool, control: bool) -> Option<Command> {
+    if alt {
+        return None;
+    }
+    let step = if control { Step::NextWord } else { Step::Letter };
+    let end = if control { Step::All } else { Step::Line };
+    let go = |step, forward| Command::Move { step, forward, select: shift };
+    Some(match key {
+        "left" => go(step, false),
+        "right" => go(step, true),
+        "home" => go(end, false),
+        "end" => go(end, true),
+        "backspace" => Command::Delete { step, forward: false },
+        // from before there was Ctrl+X, and still in many hands
+        "delete" if shift && !control => Command::Cut,
+        "insert" if shift && !control => Command::Paste,
+        "insert" if control && !shift => Command::Copy,
+        "delete" => Command::Delete { step, forward: true },
+        "z" if control && shift => Command::Redo,
+        "z" if control => Command::Undo,
+        "y" if control => Command::Redo,
+        "a" if control => Command::SelectAll,
+        "c" if control => Command::Copy,
+        "x" if control => Command::Cut,
+        "v" if control => Command::Paste,
         _ => return None,
     })
 }
@@ -124,6 +177,18 @@ impl Edit {
         self.selected = anchor.min(at)..anchor.max(at);
     }
 
+    /// What a click here chooses: the place itself, or the word or the line it's in.
+    pub fn around(&self, at: usize, by: Step) -> Range<usize> {
+        match by {
+            Step::Letter => at..at,
+            Step::Word | Step::NextWord => {
+                let end = next_word(&self.text, at);
+                prev_word(&self.text, end).min(at)..end
+            }
+            Step::Line | Step::All => self.step(at, by, false)..self.step(at, by, true),
+        }
+    }
+
     pub fn select_all(&mut self) {
         self.selected = 0..self.text.len();
         self.reversed = false;
@@ -134,8 +199,11 @@ impl Edit {
         match (step, forward) {
             (Step::Letter, false) => prev_boundary(&self.text, at),
             (Step::Letter, true) => next_boundary(&self.text, at),
-            (Step::Word, false) => prev_word(&self.text, at),
+            (Step::Word | Step::NextWord, false) => prev_word(&self.text, at),
+            (Step::NextWord, true) => next_word_start(&self.text, at),
             (Step::Word, true) => next_word(&self.text, at),
+            (Step::All, false) => 0,
+            (Step::All, true) => self.text.len(),
             (Step::Line, false) => self.text[..at].rfind('\n').map_or(0, |line| line + 1),
             (Step::Line, true) => self.text[at..].find('\n').map_or(self.text.len(), |end| at + end),
         }
@@ -350,6 +418,14 @@ pub fn next_word(text: &str, at: usize) -> usize {
     if n == 0 { at.min(text.len()) } else { letters[n - 1].0.end.max(at.min(text.len())) }
 }
 
+/// The start of the word after `at`, or the end: Ctrl+Right.
+pub fn next_word_start(text: &str, at: usize) -> usize {
+    let mut rest = letters(text).into_iter().filter(|(range, _)| range.start >= at).peekable();
+    while rest.next_if(|(_, word)| *word).is_some() {}
+    while rest.next_if(|(_, word)| !*word).is_some() {}
+    rest.peek().map_or(text.len(), |(range, _)| range.start)
+}
+
 /// How far the text is scrolled left so the caret shows: as little as it can move from `scroll`, never past the
 /// text's end, and with room for the caret itself. All in pixels.
 pub fn scrolled(scroll: f32, caret: f32, width: f32, view: f32, caret_width: f32) -> f32 {
@@ -367,6 +443,45 @@ pub fn scrolled(scroll: f32, caret: f32, width: f32, view: f32, caret_width: f32
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keys_as_windows_has_them() {
+        let press = |edit: &mut Edit, key, shift, control| match command_elsewhere(key, shift, false, control) {
+            Some(Command::Move { step, forward, select }) => edit.go(step, forward, select),
+            Some(Command::Delete { step, forward }) => _ = edit.delete(step, forward),
+            other => panic!("{key}: {other:?}"),
+        };
+        let mut edit = Edit::new(100);
+        edit.lines = true;
+        edit.load("don't stop, আমি যাব\nnow");
+        edit.move_to(0);
+        let mut stops = Vec::new();
+        for _ in 0..5 {
+            press(&mut edit, "right", false, true);
+            stops.push(edit.text[edit.caret()..].chars().next());
+        }
+        assert_eq!(stops, [Some('s'), Some('আ'), Some('য'), Some('n'), None], "each word's start, then the end");
+        press(&mut edit, "home", false, false);
+        assert_eq!(&edit.text[edit.caret()..], "now", "the line's start");
+        press(&mut edit, "home", false, true);
+        assert_eq!(edit.caret(), 0, "and with Ctrl, of everything");
+        press(&mut edit, "delete", false, true);
+        assert_eq!(edit.text, "stop, আমি যাব\nnow");
+        press(&mut edit, "end", true, false);
+        assert_eq!(edit.selected_text(), "stop, আমি যাব");
+        press(&mut edit, "end", false, true);
+        press(&mut edit, "backspace", false, true);
+        assert_eq!(edit.text, "stop, আমি যাব\n");
+        let does = |key, shift, control| command_elsewhere(key, shift, false, control);
+        assert_eq!(does("y", false, true), Some(Command::Redo));
+        assert_eq!(does("z", true, true), Some(Command::Redo));
+        assert_eq!(
+            (does("insert", true, false), does("delete", true, false)),
+            (Some(Command::Paste), Some(Command::Cut))
+        );
+        assert_eq!(does("a", false, false), None, "a letter is typed");
+        assert_eq!(command_elsewhere("a", false, true, true), None, "and so is one with AltGr");
+    }
 
     #[test]
     fn notes_longer_than_it_holds_are_loaded_whole_and_typing_still_stops_at_the_limit() {
@@ -645,6 +760,30 @@ mod tests {
         assert_eq!(c("space", false, false, false), None);
         assert_eq!(c("enter", false, false, false), None);
         assert_eq!(command("e", false, false, false, true), go(Step::Line, true, false));
+    }
+
+    #[test]
+    fn the_other_keys_of_the_mac() {
+        let held = |key| command(key, false, false, false, true);
+        assert_eq!(held("k"), Some(Command::Delete { step: Step::Line, forward: true }));
+        assert_eq!(held("d"), Some(Command::Delete { step: Step::Letter, forward: true }));
+        assert_eq!(command("z", false, false, true, false), Some(Command::Undo));
+        assert_eq!(command("z", true, false, true, false), Some(Command::Redo));
+        let mut e = edit("one\ntwo\nthree", 5);
+        e.lines = true;
+        e.go(Step::All, true, true);
+        assert_eq!(e.selected_text(), "wo\nthree");
+        e.go(Step::All, false, false);
+        assert_eq!(e.caret(), 0);
+    }
+
+    #[test]
+    fn a_click_takes_the_place_the_word_or_the_line() {
+        let e = edit("one two\nthree", 0);
+        assert_eq!(e.around(5, Step::Letter), 5..5);
+        assert_eq!(e.around(5, Step::Word), 4..7);
+        assert_eq!(e.around(5, Step::Line), 0..7);
+        assert_eq!(e.around(9, Step::Line), 8..13);
     }
 
     #[test]

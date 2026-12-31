@@ -3,7 +3,7 @@
     <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/pictures/hero-phone-still.webp">
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/hero-still.webp">
     <source media="(max-width: 600px)" srcset="docs/pictures/hero-phone.webp">
-    <img src="docs/pictures/hero.webp" width="100%" alt="Loudpaper hears a sentence in Bangla, then Hindi, then English, while Fn is held down. Each one is typed into a message when the key is let go.">
+    <img src="docs/pictures/hero.webp" width="100%" alt="Voice typing and meeting notes in Bangla, Hindi and English. A sentence is said while Fn is held down, and typed into a message when the key is let go. Then a made-up call: Loudpaper writes down both sides and who does what, and Claude answers a question about it.">
   </picture>
 </p>
 
@@ -32,9 +32,11 @@
 
 <p align="center">
   <a href="#meeting-notes-and-no-bot-in-the-call">Meetings</a> ·
+  <a href="#ask-claude-about-your-meetings">AI apps</a> ·
   <a href="#banglish-in-chats-bangla-in-documents">Languages</a> ·
   <a href="#what-leaves-your-mac">Privacy</a> ·
   <a href="#install-loudpaper-on-a-mac">Install</a> ·
+  <a href="#whats-new">What's new</a> ·
   <a href="#questions">Questions</a> ·
   <a href="#বাংলা">বাংলা</a> ·
   <a href="#हिन्दी">हिन्दी</a>
@@ -55,8 +57,26 @@ Mac restarts halfway through, it goes on in the same notes.
   </picture>
 </p>
 
-Summaries and answers are optional. They're written by Google with your own Gemini key (recommended, no download), or
-all on your Mac (3.3 GB more).
+What you said you'd do goes on a page of its own, by who it's for, to tick off.
+
+Summaries and answers are optional. They're written by the Claude Code or Codex you already have, on your own plan
+(recommended, no download), by Google with your own Gemini key, or all on your Mac (3.3 GB more).
+
+## Ask Claude about your meetings
+
+Claude, Codex, Cursor, VS Code, OpenCode and Gemini CLI can read your notes and action items over MCP. Connect one in a click,
+then ask it there: "What did I agree to do in my meetings this week?" It's off until you turn it on, and what an app
+reads goes to its maker. Any other app that takes MCP servers can be set up by pasting.
+
+Or stay in Loudpaper: type or say your question on its Ask page, and Claude Code or Codex answers there, if you have it
+and choose it.
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/pictures/apps-phone.webp">
+    <img src="docs/pictures/apps.webp" width="100%" alt="Claude is connected to Loudpaper. Codex and Cursor can be connected with one click.">
+  </picture>
+</p>
 
 ## Banglish in chats, Bangla in documents
 
@@ -73,7 +93,7 @@ the same way: Hindi letters, or Hinglish, as in "lekin kal subah".
 ## Long thought? Let go of the keys
 
 Press <kbd>Fn</kbd> and <kbd>Space</kbd>, and it keeps listening while you walk around. Press <kbd>Fn</kbd> again when
-you're done, and all of it is typed at once. You can hold the right <kbd>⌥</kbd> or <kbd>⌘</kbd> instead of Fn.
+you're done, and all of it is typed at once. You can pick any other key instead of Fn.
 
 <p align="center">
   <picture>
@@ -81,18 +101,6 @@ you're done, and all of it is typed at once. You can hold the right <kbd>⌥</kb
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/handsfree-still.webp">
     <source media="(max-width: 600px)" srcset="docs/pictures/handsfree-phone.webp">
     <img src="docs/pictures/handsfree.webp" width="100%" alt="Fn and Space are pressed, Loudpaper listens hands-free, and the whole thought is typed at the end.">
-  </picture>
-</p>
-
-## Your AI apps can read your meetings
-
-Claude, Codex and Cursor can read your notes over MCP. Connect one in a click, then ask it there: "What did I agree to do
-in my meetings this week?" It's off until you turn it on, and what an app reads goes to its maker.
-
-<p align="center">
-  <picture>
-    <source media="(max-width: 600px)" srcset="docs/pictures/apps-phone.webp">
-    <img src="docs/pictures/apps.webp" width="100%" alt="Claude is connected to Loudpaper. Codex and Cursor can be connected with one click.">
   </picture>
 </p>
 
@@ -110,8 +118,8 @@ in my meetings this week?" It's off until you turn it on, and what an app reads 
 
 <table>
   <tr><td><b>Your voice</b></td><td><b>Never.</b> No recording is sent anywhere.</td></tr>
-  <tr><td><b>What you type by voice</b></td><td><b>Never sent by Loudpaper.</b> It goes to the app your cursor is in.</td></tr>
-  <tr><td><b>Your meetings' words</b></td><td><b>Only if you choose.</b> Summaries can be written on your Mac, or by Google with your own Gemini key. AI apps read them only if you connect them.</td></tr>
+  <tr><td><b>What you type by voice</b></td><td><b>Only if you choose.</b> It goes to the app your cursor is in. If you pick Gemini to tidy your grammar, the text goes to Google first.</td></tr>
+  <tr><td><b>Your meetings' words</b></td><td><b>Only if you choose.</b> Summaries can be written on your Mac. If you choose Gemini, Claude or Codex for them, the words go to Google, Anthropic or OpenAI. AI apps read them only if you connect them.</td></tr>
   <tr><td><b>Looking for a new version</b></td><td><b>Once a day.</b> It asks GitHub, which counts it, so we know about how many Macs use Loudpaper. Nothing about you is sent. You can turn it off.</td></tr>
 </table>
 
@@ -130,7 +138,7 @@ macOS doesn't stop it. [Read the script](site/install.sh) first if you like.
 
 **Or by hand:**
 
-1. Download `Loudpaper-0.1.1.dmg` from the [Releases page](https://github.com/shihabshaharia/loudpaper/releases), open it, and drag Loudpaper into Applications.
+1. Download `Loudpaper-0.1.2.dmg` from the [Releases page](https://github.com/shihabshaharia/loudpaper/releases), open it, and drag Loudpaper into Applications.
 2. Open Loudpaper from Applications. macOS says it can't check the app. Click **Done**.
 3. Open **System Settings > Privacy & Security**, scroll down, and click **Open Anyway** beside Loudpaper.
 4. Follow the setup. It asks which languages you speak, and downloads their speech models: 830 MB for English, 268 MB
@@ -139,12 +147,44 @@ macOS doesn't stop it. [Read the script](site/install.sh) first if you like.
 macOS asks for step 3 because Loudpaper isn't registered with Apple yet. Only the first time: new versions come by
 themselves, and go in place when Loudpaper restarts.
 
+## What's new
+
+<!-- what's new: from CHANGELOG.md, by scripts/whats-new.py -->
+**0.1.2**, 30 December 2026
+
+- **Use the Claude or Codex you have**: with Claude Code or Codex on your Mac, signed in to your own plan, it can write your summaries and answer in Ask. No key and no 3.3 GB download. Off until you choose it: your meetings' words then go to Anthropic or OpenAI, and it counts towards your plan's limits
+- **Check Slack**: with Claude chosen, it can look for an action item in the Slack you've connected to it, when you click. It only reads. New, and not tried much yet
+- **Action items**: a page of what you said you'd do, what you were asked to do, and what you're waiting on from others, by person, in the words it was said in. Hear it again, if you keep meeting audio
+- **You choose**: when a summary is ready, Loudpaper asks which of them to keep. It finds what people said they'd do in English, Hindi and Bangla; requests are found best in English
+- **Before you meet**: an hour before a call with someone, the page says what you still owe them and what you're waiting for from them
+- **Is that one done?** Say "I sent the numbers" in a later call, and it asks whether to tick that one off
+- **Say it, don't type it**: every box to ask, add or reply in has a mic. Say three things to do and they're added as three; say what to tell someone, and it's written up as a message on your Mac, to change, copy and send yourself
+- **Earlier chats**: the Ask page keeps your questions and answers on your Mac, to open again, go on with or delete. A question can also go to an AI app you've connected
+- **Your own talk key**: press the key you want, or a few together, in setup or Settings, and hold that to talk
+- **Look it over first**: Return now stops hands-free and types your words without sending them. Press Return again to send
+- **Tidy grammar with Gemini**: fix slips in what you dictate with your own Gemini key, with no 3.3 GB download. English only, and off until you choose it in Settings, as the text goes to Google
+- **From an answer to your list**: ask for action items, tick the ones you want, and add them with one button
+- **A smaller Ask box**: who answers is one button, with the others in its list, and under an answer there's what to ask next
+- **You can see it working**: while an answer or a summary is written, the page moves and says for how long
+- **Setup that listens**: the face in setup moves its mouth with your voice as you try your first dictation
+- **Videos stay out of the summary**: one playing on your phone, a TV or another tab near a call isn't written up as if it was said in it
+- **Only the call**: in Google Meet, talk from before the others join or after they leave stays in the transcript and out of the summary. If nobody joins, there's no summary unless you ask
+- **Knows last time**: when a meeting comes again, its summary is written with the last one at hand, for names and what "that issue" was
+- **Music and video apps**: sound from Spotify, Music, TV, QuickTime, VLC and others like them isn't recorded in a meeting
+- **Action items in your AI app**: ask it what you have to do, let it tick one off when it's done, or click the button beside one to get help with it. You can put back what it ticked
+- **More AI apps**: VS Code, OpenCode and Gemini CLI connect in a click too, and any other app that takes MCP servers can be set up by pasting
+- **What's new**: a button in Settings opens this list on the website
+- **Credit**: Settings and the licence page say who made Loudpaper, and how to credit it if you build on it
+<!-- end of what's new -->
+
+Every version is in [CHANGELOG.md](CHANGELOG.md).
+
 ## Questions
 
 ### Is Loudpaper free?
 
-Yes. It's free and open source, with no account and no subscription. If you choose Gemini for summaries, you use your own
-Google key, and Google's prices and limits apply to it.
+Yes. It's free and open source, with no account and no subscription. If you choose Claude, Codex
+or Gemini for summaries, that's your own plan or key, with its maker's prices and limits.
 
 ### Does voice typing work offline?
 
@@ -195,11 +235,16 @@ Loudpaper से मैक पर हिंदी वॉइस टाइपि�
   time. Keep Meet in a window of its own: names stop while another tab covers it.
 - **Summaries can be wrong.** Check dates and who said what.
 - **With your own Gemini key,** Google writes the summaries and answers Ask. It gets the words of your meetings, their
-  titles, who was invited and the notes you type, when a meeting ends and when you ask. Never the sound. With a
+  titles, who was invited, the notes you type and, when a meeting comes again, the last one's summary, when a meeting
+  ends and when you ask. Never the sound. With a
   free key, Google may use them and people there may read them, so use a paid key for private meetings, and in the UK, EU
   and Switzerland, where Google asks for one. The key is kept in a file only your Mac account can read, and goes only to Google.
-- **It goes online only** to download models, from GitHub and Hugging Face, and once a day to ask GitHub whether a new
-  version is out, and download it. You can turn off either in Settings. A new version is only put in place if it's signed
+- **With your own Claude Code or Codex,** Loudpaper runs the one on your Mac, with your own sign-in, which it never sees.
+  Anthropic or OpenAI gets the same words Google would, and your question and what it reads for the answer. Whether they
+  may use them to improve their models is in your settings with them. It counts towards your plan's limits. "Check Slack"
+  beside an action item lets Claude search the Slack connected to it, private messages too, only when you click it.
+- **Otherwise it goes online only** to download models, from GitHub and Hugging Face, and once a day to ask GitHub
+  whether a new version is out, and download it. You can turn off either in Settings. A new version is only put in place if it's signed
   with Loudpaper's own key. If you connect an AI app such as Claude on the
   AI apps page, that app can read your meeting notes, and what it reads goes to its maker.
 
@@ -221,4 +266,5 @@ Loudpaper is free, and there are no ads for it. Stars are how other people who s
 ## Building it, and the licence
 
 All Rust. How it's built and what state each part is in is in [DEVELOPING.md](DEVELOPING.md). Free software under the
-[GNU AGPL v3](LICENSE); what it's made with is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[GNU AGPL v3](LICENSE), copyright © 2026 Shihab Shaharia. If you build on it, keep the credit and pick a name of your
+own: [NOTICE](NOTICE) says how. What it's made with is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

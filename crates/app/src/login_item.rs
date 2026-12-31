@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Opening by itself when the Mac starts. macOS keeps the list (System Settings > General > Login Items); it's only
 //! changed when the person turns it on or off in Settings.
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The always-on half: two small models that find the wake word and cut the sound into sentences.
 
 use crate::{Error, Models, SAMPLE_RATE, pieces::Pieces};

@@ -1,15 +1,26 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The pieces the window's pages are made of.
 
-use super::weave::{Kind, Line};
+use super::{
+    field::TextField,
+    weave::{Kind, Line},
+};
 use crate::look::{
-    CARD, CLAY, DIMMED, HAIRLINE, INK, INK_BODY, INK_QUIET, Icon, LINE, RED, SOFT, SOFTER, Shade, TITLE_FONT, WARNING,
-    WARNING_INK, YOURS, button, icon, lifted, quiet_button, rgb, rgba,
+    CARD, CLAY, DIMMED, HAIRLINE, INK, INK_BODY, INK_QUIET, Icon, LINE, Press, RED, SOFT, SOFTER, Shade, TITLE_FONT,
+    WARNING, WARNING_INK, YOURS, bars, button, icon, lifted, lit, quiet_button, rgb, rgba,
 };
+use crate::motion;
 use gpui::{
-    AnyElement, AnyView, App, ClickEvent, Div, ElementId, FontWeight, HighlightStyle, MouseButton, MouseDownEvent,
-    Render, SharedString, Stateful, StyledText, Window, deferred, div, prelude::*, px, relative,
+    AnyElement, AnyView, App, ClickEvent, Div, ElementId, Entity, Focusable, FontWeight, HighlightStyle, MouseButton,
+    MouseDownEvent, Render, SharedString, Stateful, StyledText, Window, deferred, div, linear_color_stop,
+    linear_gradient, prelude::*, px, relative,
 };
-use std::ops::Range;
+use std::{
+    ops::Range,
+    time::{Duration, Instant},
+};
 
 /// A summary that was just written flows in as an answer does, a few words a frame: this many milliseconds a word, and
 /// all of it within the longest, however long it is.
@@ -18,12 +29,95 @@ const ALL_WORDS: std::ops::RangeInclusive<u64> = 200..=600;
 /// Behind words that were searched for.
 const MARKED: Shade = Shade(0xf1cdbdff, 0x8a4a2fff);
 
+/// Lines still to come, and the light that runs over them, which fades out at both its ends.
+const TO_COME: Shade = Shade(0x3d3d3a1a, 0xffffff1c);
+const LIGHT: Shade = Shade(0xc6613f66, 0xe8a78d80);
+const NO_LIGHT: Shade = Shade(0xc6613f00, 0xe8a78d00);
+/// The light crosses a line in this many seconds, and its next round begins after a rest of a third of that.
+const CROSSES: f32 = 1.3;
+/// How long something takes is told from here on.
+const LONG: Duration = Duration::from_secs(3);
+
 /// The widest the words on a page get.
 pub const COLUMN: f32 = 640.;
 
 /// The side of the window, and the bar at the top of a page.
 pub const SIDE_WIDTH: f32 = 232.;
 pub const TOP: f32 = 48.;
+
+/// Puts the cursor in `field`, for a click anywhere in its box.
+pub fn focus_on(field: &Entity<TextField>, cx: &App) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + use<> {
+    let focus = field.read(cx).focus_handle(cx);
+    move |_, window, cx| {
+        window.focus(&focus, cx);
+        // or the click gives the keys to what's around it
+        window.prevent_default();
+    }
+}
+
+/// Bars with a light running along them: something is being worked on. `at` as [`motion::beat`] says.
+pub fn at_work(at: f32) -> Div {
+    bars([6., 11., 14., 8.].into_iter().enumerate().map(|(n, height)| {
+        let lit = lit(n, 4, at);
+        let mut colour = rgb(CLAY);
+        colour.a = 0.35 + 0.65 * lit;
+        (motion::mix(4., height, lit), colour)
+    }))
+}
+
+/// What's being worked on, and for how long already, once that's a while.
+pub fn working(what: String, since: Instant, at: f32) -> Div {
+    let passed = since.elapsed();
+    let long = (passed >= LONG).then(|| quiet(so_long(passed.as_secs())).text_size(px(13.)));
+    let words = div().flex().items_center().gap(px(10.)).text_size(px(14.)).text_color(rgb(INK));
+    words.child(at_work(at)).child(what).children(long)
+}
+
+/// "12 s", "1 min 5 s"
+fn so_long(seconds: u64) -> String {
+    match (seconds / 60, seconds % 60) {
+        (0, seconds) => format!("{seconds} s"),
+        (minutes, 0) => format!("{minutes} min"),
+        (minutes, seconds) => format!("{minutes} min {seconds} s"),
+    }
+}
+
+/// Where lines of text will be, each this wide a part of the page and so far under the one before, with a light running
+/// over them.
+pub fn to_come(lines: &[(f32, f32)], at: f32) -> Div {
+    let lines = lines.iter().enumerate().map(|(n, (wide, over))| {
+        let round = (at / (CROSSES * 1.33) - n as f32 * 0.08).rem_euclid(1.) * 1.33;
+        let half = |from: Shade, to: Shade| {
+            div().h_full().w_1_2().bg(linear_gradient(
+                90.,
+                linear_color_stop(rgba(from), 0.),
+                linear_color_stop(rgba(to), 1.),
+            ))
+        };
+        let light = div().absolute().top_0().h_full().w(relative(0.5)).left(relative(-0.5 + 1.5 * round)).flex();
+        div()
+            .relative()
+            .overflow_hidden()
+            .h(px(12.))
+            .mt(px(*over))
+            .w(relative(*wide))
+            .rounded(px(4.))
+            .bg(rgba(TO_COME))
+            .child(light.child(half(NO_LIGHT, LIGHT)).child(half(LIGHT, NO_LIGHT)))
+    });
+    div().flex().flex_col().w_full().children(lines)
+}
+
+/// An answer that's being worked out: `row` says so, over where it will be.
+pub fn answer_to_come(row: Div, at: f32) -> AnyElement {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(16.))
+        .child(row)
+        .child(to_come(&[(0.92, 0.), (0.84, 13.), (0.56, 13.)], at))
+        .into_any_element()
+}
 
 /// What the window is dragged by, at the top of the side and of the page.
 pub fn handle(part: Div) -> Div {
@@ -122,6 +216,7 @@ pub fn plain_button(id: &'static str, shape: Icon, label: &'static str) -> State
 
 /// The same, with a sign of its own.
 pub fn button_with(id: &'static str, sign: AnyElement, label: impl Into<SharedString>) -> Stateful<Div> {
+    let label = label.into();
     div()
         .id(id)
         .flex()
@@ -134,10 +229,11 @@ pub fn button_with(id: &'static str, sign: AnyElement, label: impl Into<SharedSt
         .text_size(px(13.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(rgb(INK_BODY))
-        .cursor_pointer()
+        .press()
+        .aria_label(label.clone())
         .hover(|style| style.bg(rgba(SOFT)))
         .child(sign)
-        .child(div().min_w_0().truncate().child(label.into()))
+        .child(div().min_w_0().truncate().child(label))
 }
 
 /// What an icon is for, said when it's pointed at.
@@ -164,7 +260,7 @@ pub fn tip(text: &'static str) -> impl Fn(&mut Window, &mut App) -> AnyView + 's
 
 /// A round button with only an icon, which says what it's for when pointed at.
 pub fn sign(id: &'static str, shape: Icon, size: f32, what: &'static str) -> Stateful<Div> {
-    quiet_button(id, shape, size).tooltip(tip(what))
+    quiet_button(id, shape, size).aria_label(what).tooltip(tip(what))
 }
 
 /// A fact about a meeting, under its title: nothing to click.
@@ -221,6 +317,7 @@ pub fn raised(radius: f32) -> Div {
 }
 
 pub fn menu_line(id: impl Into<ElementId>, shape: Icon, label: impl Into<SharedString>, red: bool) -> Stateful<Div> {
+    let label = label.into();
     div()
         .id(id)
         .flex()
@@ -231,10 +328,14 @@ pub fn menu_line(id: impl Into<ElementId>, shape: Icon, label: impl Into<SharedS
         .rounded(px(8.))
         .text_size(px(14.))
         .text_color(rgb(if red { RED } else { INK }))
-        .cursor_pointer()
+        .press()
+        // it's over the page, which Tab passes by meanwhile
+        .tab_stop(true)
+        .role(gpui::Role::MenuItem)
+        .aria_label(label.clone())
         .hover(|style| style.bg(rgba(SOFT)))
         .child(icon(shape, 15., if red { RED } else { INK_QUIET }))
-        .child(div().min_w_0().truncate().child(label.into()))
+        .child(div().min_w_0().truncate().child(label))
 }
 
 pub fn rule() -> Div {
@@ -348,9 +449,23 @@ pub fn with_mark(text: &str, marked: &[Range<usize>]) -> StyledText {
 /// A summary or an answer. In a summary, what the person wrote is in ink, with a dot in colour, and the rest is a little
 /// quieter. `flow`: how far it has come, when it's flowing in.
 pub fn written(lines: &[Line], quieter: bool, flow: Option<Flow>) -> Div {
+    written_with(lines, quieter, flow, |_| None)
+}
+
+/// As [`written`], with some of its lines, by their number, shown another way.
+pub fn written_with(
+    lines: &[Line],
+    quieter: bool,
+    flow: Option<Flow>,
+    mut other: impl FnMut(usize) -> Option<AnyElement>,
+) -> Div {
     let mut body = div().flex().flex_col().text_size(px(15.)).line_height(px(23.));
     let mut first = 0;
     for (n, line) in lines.iter().enumerate() {
+        if let Some(other) = other(n) {
+            body = body.child(other);
+            continue;
+        }
         let colour = rgb(if quieter && !line.mine && line.kind != Kind::Heading { INK_BODY } else { INK });
         let text = match flow {
             Some(flow) => flow.text(line, first),

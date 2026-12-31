@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-FileCopyrightText: 2026 Frigade
+// SPDX-License-Identifier: AGPL-3.0-only AND MIT
+
 //! Reads who is on a call and who is talking from the call app's own window, while notes are taken: Google Meet in a
 //! browser, and Slack huddles. macOS lets Loudpaper read windows with the Accessibility permission it has for pasting.
 //! Only the tiles are kept, only while the meeting goes on, and no name is ever logged.

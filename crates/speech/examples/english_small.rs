@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Tries smaller English models against Parakeet v2 on the same recordings: words wrong, load time, reading time and
 //! memory, for a possible lighter English model on weaker computers.
 //!

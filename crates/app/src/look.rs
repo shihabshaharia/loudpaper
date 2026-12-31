@@ -1,18 +1,23 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! How Loudpaper looks: its fonts, colours and small icons, and the parts its windows are made of. Sizes and
 //! colours are the ones in the mock-up.
 
+use crate::motion::{Ease, Glide, mix};
 use gpui::{
-    AnyElement, App, BoxShadow, Div, FontWeight, Hsla, Image, ImageFormat, Rgba, Stateful, Svg, WindowAppearance, div,
-    img, point, prelude::*, px, svg,
+    AnyElement, App, BoxShadow, Div, ElementId, FontWeight, Hsla, Image, ImageFormat, MouseButton, Rgba, Role,
+    SharedString, Stateful, Svg, Toggled, Window, WindowAppearance, div, img, point, prelude::*, px, svg,
 };
 use std::{
     borrow::Cow,
+    cell::Cell,
     sync::{
         Arc, LazyLock,
         atomic::{AtomicBool, Ordering},
     },
 };
-use voice_core::settings::Look;
+use voice_core::{calls::CallPlace, settings::Look};
 
 /// Everything but titles.
 pub const FONT: &str = "Hanken Grotesk";
@@ -58,6 +63,9 @@ pub const INK_QUIET: Shade = Shade(0x6b6a64, 0xb0aea5);
 pub const PAGE: Shade = Shade(0xfaf9f5, 0x141413);
 pub const SIDE: Shade = Shade(0xf0eee6, 0x1d1d1b);
 pub const CARD: Shade = Shade(0xffffff, 0x262624);
+/// Behind a box to write in, and its edge: seen at once on the page, also in the dark.
+pub const FIELD: Shade = Shade(0xffffff, 0x30302d);
+pub const EDGE: Shade = Shade(0x8c8a82, 0x8f8d85);
 /// Words and signs that stand out a little.
 pub const CLAY: Shade = Shade(0xa04a28, 0xe8a78d);
 /// Words about something gone wrong, or that can't be undone.
@@ -176,6 +184,8 @@ pub enum Icon {
     Wave,
     /// A summary.
     Points,
+    /// Something to do.
+    Task,
     Again,
     Good,
     Bad,
@@ -256,6 +266,7 @@ impl Icon {
             Self::Download => drawn!(r#"<path d="M8 2.5v7.25M4.75 6.75 8 10l3.25-3.25M2.75 13.25h10.5"/>"#),
             Self::Wave => drawn!(r#"<path d="M2.25 6.75v2.5M5.125 4.5v7M8 2.25v11.5M10.875 5v6M13.75 6.75v2.5"/>"#),
             Self::Points => drawn!(r#"<path d="M6 4h7.5M6 8h7.5M6 12h4.5M2.75 4h.01M2.75 8h.01M2.75 12h.01"/>"#),
+            Self::Task => drawn!(r#"<circle cx="8" cy="8" r="5.5"/><path d="m5.6 8.2 1.7 1.7 3.2-3.5"/>"#),
             Self::Again => drawn!(r#"<path d="M13.25 8A5.25 5.25 0 1 1 11.7 4.3L13.25 5.75M13.25 2.5v3.25H10"/>"#),
             Self::Good => drawn!(
                 r#"<path d="M5 7.25v6H2.75v-6zM5 7.25 7.75 2.5c1.1 0 1.75.8 1.6 1.8L9 6.5h3a1.25 1.25 0 0 1 1.2 1.5l-.9 4.2a1.3 1.3 0 0 1-1.25 1.05H5"/>"#
@@ -282,6 +293,18 @@ pub enum Logo {
     Meet,
     Slack,
     WhatsApp,
+}
+
+impl Logo {
+    /// The app a call was in; none for a browser, where the site isn't known.
+    pub fn of(place: CallPlace) -> Option<Self> {
+        match place {
+            CallPlace::WhatsApp => Some(Self::WhatsApp),
+            CallPlace::Meet => Some(Self::Meet),
+            CallPlace::Slack => Some(Self::Slack),
+            CallPlace::Browser => None,
+        }
+    }
 }
 
 /// Claude's own colour, the same in both looks.
@@ -352,7 +375,6 @@ pub fn light_button(id: &'static str, label: &'static str, height: f32) -> State
         .text_color(rgb(DARK))
         .text_size(px(12.))
         .font_weight(FontWeight::MEDIUM)
-        .cursor_pointer()
         .child(label)
 }
 
@@ -368,7 +390,6 @@ pub fn round_button(id: &'static str, shape: Icon, size: f32, light: bool) -> St
         .rounded_full()
         .when(light, |d| d.bg(rgb(BUTTON)).hover(|style| style.bg(rgb(0xffffff))))
         .when(!light, |d| d.hover(|style| style.bg(rgba(0xffffff1f))))
-        .cursor_pointer()
         .child(icon(shape, 14., if light { DARK } else { 0xd5d5d2 }))
 }
 
@@ -398,6 +419,45 @@ pub fn app_icon(size: f32) -> AnyElement {
         Arc::new(Image::from_bytes(ImageFormat::Svg, include_bytes!("../icon/loudpaper/app.svg").to_vec()))
     });
     img(IMAGE.clone()).size(px(size)).flex_none().into_any_element()
+}
+
+thread_local! {
+    /// What's drawn now is under something open over it: Tab passes it by.
+    static BEHIND: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Says whether what's made from now on is under something open over it.
+pub fn behind(is: bool) {
+    BEHIND.set(is);
+}
+
+/// The ring around what Tab has come to.
+fn ring() -> Vec<BoxShadow> {
+    // inside its edge: one outside would be cut off by what scrolls, and shows through what's see-through
+    vec![BoxShadow {
+        color: rgb(CLAY).into(),
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: px(2.),
+        inset: true,
+    }]
+}
+
+/// Something to click in an ordinary window, as the system's own are: Tab goes to it, Space and Return press it, and a
+/// click leaves the caret in the field it was in. The pointer stays an arrow; a hand is for links.
+pub trait Press: Sized {
+    fn press(self) -> Self;
+}
+
+impl<E: StatefulInteractiveElement> Press for E {
+    fn press(self) -> Self {
+        self.role(Role::Button)
+            .tab_index(0)
+            .tab_stop(!BEHIND.get())
+            .focus_visible(|style| style.shadow(ring()))
+            .active(|style| style.opacity(0.75))
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+    }
 }
 
 /// A button on a light window: filled in with ink, or soft.
@@ -435,7 +495,8 @@ fn filled_button(
         .font_weight(FontWeight::MEDIUM)
         // pressed, it answers at once
         .active(|style| style.opacity(0.75))
-        .cursor_pointer()
+        .press()
+        .aria_label(label)
         .child(label)
 }
 
@@ -445,19 +506,55 @@ pub fn red_button(id: &'static str, label: &'static str) -> Stateful<Div> {
 }
 
 /// On or off.
-pub fn switch(id: impl Into<gpui::ElementId>, on: bool) -> Stateful<Div> {
+pub fn switch(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
+    let id = id.into();
+    let name = SharedString::from(id.to_string());
     div()
         .id(id)
-        .flex()
         .flex_none()
-        .w(px(34.))
-        .h(px(20.))
-        .p(px(2.))
         .rounded_full()
-        .bg(rgb(if on { SWITCH_ON } else { SWITCH_OFF }))
-        .when(on, |d| d.justify_end())
-        .cursor_pointer()
-        .child(div().size(px(16.)).rounded_full().bg(rgb(0xffffff)))
+        .press()
+        .role(Role::Switch)
+        .aria_toggled(if on { Toggled::True } else { Toggled::False })
+        .child(Knob { name, on })
+}
+
+/// The knob of a switch, which slides across as it's turned on or off.
+#[derive(IntoElement)]
+struct Knob {
+    name: SharedString,
+    on: bool,
+}
+
+/// How long it takes, in milliseconds.
+const SWITCHES: u64 = 160;
+
+impl RenderOnce for Knob {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let to = f32::from(self.on);
+        let slid = window.use_keyed_state(self.name, cx, |_, _| Glide::at(to));
+        let glide = slid.update(cx, |glide, _| {
+            if glide.to() != to {
+                glide.go(to, SWITCHES, Ease::InOut);
+            }
+            *glide
+        });
+        if glide.moves() {
+            window.request_animation_frame();
+        }
+        let at = glide.now();
+        let knob = |colour: Rgba| div().absolute().inset_0().rounded_full().bg(colour);
+        div()
+            .relative()
+            .w(px(34.))
+            .h(px(20.))
+            .rounded_full()
+            .bg(rgb(SWITCH_OFF))
+            .child(knob(rgb(SWITCH_ON)).opacity(at))
+            .child(
+                div().absolute().top(px(2.)).left(px(mix(2., 16., at))).size(px(16.)).rounded_full().bg(rgb(0xffffff)),
+            )
+    }
 }
 
 /// A key of the keyboard.
@@ -486,7 +583,7 @@ pub fn quiet_button(id: &'static str, shape: Icon, size: f32) -> Stateful<Div> {
         .size(px(size))
         .rounded_full()
         .hover(|style| style.bg(rgba(SOFT)))
-        .cursor_pointer()
+        .press()
         .child(icon(shape, 14., INK_BODY))
 }
 

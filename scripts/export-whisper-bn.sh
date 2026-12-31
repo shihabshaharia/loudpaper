@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # Makes the ONNX files sherpa-onnx needs from Mozilla AI's Bangla fine-tune of Whisper large-v3-turbo, which is only
 # published for Hugging Face transformers, into models/whisper-turbo-bn-mozilla. Needs uv, about 10 GB free while it
 # works (a 3.2 GB download and a Python setup with torch) and ten or so minutes.

@@ -1,5 +1,8 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Meeting summaries and Ask, from the notes model on this Mac (crates/notes), or from Gemini with their own key if
-//! they chose that: never one in place of the other when it fails. The model starts when first needed, is
+//! they chose that, or a summary by their own Claude or Codex: never one in place of the other when it fails. The model starts when first needed, is
 //! shared by both, and stops after a few quiet minutes: it holds about 3.5 GB while loaded.
 
 use crate::{
@@ -7,6 +10,7 @@ use crate::{
         AskBackend, Scope,
         notes::{summary_path, write_whole},
     },
+    own_ai,
     sounds::{self, Sound},
 };
 use std::{
@@ -19,6 +23,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+use voice_core::settings::OwnAi;
 use voice_notes::{Engine, Error, Notes};
 
 /// The model `scripts/fetch-notes-model.sh` downloads.
@@ -35,6 +40,49 @@ static ANSWERING: AtomicBool = AtomicBool::new(false);
 
 /// What asks the model, whichever it is.
 type Asking<'a> = Notes<&'a mut dyn Engine>;
+
+/// Who writes the summaries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Writer {
+    Mac,
+    Gemini,
+    Own(OwnAi),
+}
+
+pub fn writer() -> Writer {
+    match own_ai::writes() {
+        Some(ai) => Writer::Own(ai),
+        None if crate::gemini::chosen() => Writer::Gemini,
+        None => Writer::Mac,
+    }
+}
+
+/// The company that gets what was said, unless it stays on this Mac.
+pub fn goes_to() -> Option<&'static str> {
+    match writer() {
+        Writer::Mac => None,
+        Writer::Gemini => Some("Google"),
+        Writer::Own(ai) => Some(own_ai::company(ai)),
+    }
+}
+
+/// Whether this meeting may go to who writes the summaries without being asked: not one from before they were chosen.
+fn may_go(path: &Path) -> bool {
+    let since = match writer() {
+        Writer::Mac => return true,
+        Writer::Gemini => crate::gemini::since(),
+        Writer::Own(_) => Some(own_ai::since()),
+    };
+    since.zip(fs::metadata(path).and_then(|m| m.modified()).ok()).is_some_and(|(since, at)| at >= since)
+}
+
+/// Runs `work` with who writes the summaries. One of theirs starts a program for each thing it's asked.
+fn with_writer<T>(work: impl FnOnce(&mut Asking) -> Result<T, Error>) -> Result<T, String> {
+    match writer() {
+        Writer::Own(ai) => work(&mut Notes::new(&mut own_ai::Writes::start(ai)?)).map_err(|error| error.to_string()),
+        _ => with(true, work),
+    }
+}
 
 /// Runs `work` with Gemini if they chose it, or with the model on this Mac.
 fn with<T>(wait: bool, work: impl FnOnce(&mut Asking) -> Result<T, Error>) -> Result<T, String> {
@@ -81,9 +129,10 @@ fn with_model<T>(wait: bool, work: impl FnOnce(&mut Notes) -> Result<T, Error>) 
                     format!("{NO_MODEL} is still downloading ({line}).")
                 }
                 _ if crate::settings::load().summaries == Some(false) => {
-                    "Summaries are off. In Settings, under Meetings, add your Gemini key, or turn them on to download \
-                     their model (3.3 GB)."
-                        .into()
+                    "Summaries are off. In Settings, under Meetings, choose who writes them.".into()
+                }
+                _ if own_ai::writes().is_some() => {
+                    "Loudpaper’s own model isn’t on this Mac. Choose Claude or Codex beside the question.".into()
                 }
                 _ => format!("{NO_MODEL} isn’t downloaded yet."),
             });
@@ -139,7 +188,8 @@ pub fn summarize_later(file: PathBuf) {
     }
     thread::spawn(move || {
         let started = Instant::now();
-        match with(true, |notes| notes.summarize(&file)) {
+        let last = last_like(&file);
+        match with_writer(|notes| notes.summarize(&file, last.as_deref())) {
             // deleted in the Meetings window while it was being written: no summary left behind for it
             Ok(_) if !file.exists() => eprintln!("notes: {} was deleted; no summary", crate::app_log::file_name(&file)),
             Ok(summary) if summary.trim().is_empty() => couldnt(&file, "the model had nothing to say".into()),
@@ -147,6 +197,9 @@ pub fn summarize_later(file: PathBuf) {
                 Ok(()) => {
                     eprintln!("notes: summary written in {:?}", started.elapsed());
                     sounds::play(Sound::Ready);
+                    if let Ok(mut ready) = READY.lock() {
+                        ready.push(file.clone());
+                    }
                 }
                 Err(error) => couldnt(&file, error.to_string()),
             },
@@ -156,6 +209,31 @@ pub fn summarize_later(file: PathBuf) {
             writing.retain(|other| *other != file);
         }
     });
+}
+
+/// How old the last meeting like one may be, 45 days, to be read with it.
+const LAST_WITHIN: i64 = 45 * 24 * 60;
+
+/// The last meeting before this one with its name and a summary, to understand this one by. One from before they chose
+/// who writes them doesn't go there.
+fn last_like(file: &Path) -> Option<PathBuf> {
+    use crate::meetings_window::{folders::called, notes};
+    let all = notes::list(&crate::meetings_window::folder()?);
+    let this = all.iter().find(|one| one.path == file)?;
+    let (name, held) = (called(this)?, this.at().minutes());
+    all.iter()
+        .filter(|one| (held - LAST_WITHIN..held).contains(&one.at().minutes()) && called(one).as_ref() == Some(&name))
+        .filter(|one| summary_path(&one.path).exists() && may_go(&one.path))
+        .max_by_key(|one| one.at().minutes())
+        .map(|one| one.path.clone())
+}
+
+/// The meetings whose summaries have just been written.
+static READY: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// Those written since it was last asked.
+pub fn ready() -> Vec<PathBuf> {
+    READY.lock().map(|mut ready| std::mem::take(&mut *ready)).unwrap_or_default()
 }
 
 /// Notes cut short this long ago at most, 2 days, get their summary when the app starts again: older ones were seen.
@@ -168,14 +246,8 @@ pub const STILL_GOING: Duration = Duration::from_secs(5 * 60);
 /// given the summary they'd have had, once no meeting is being recorded.
 pub fn cut_short_now(root: &Path) -> Vec<PathBuf> {
     let mut files = cut_short(root, std::time::SystemTime::now());
-    if crate::settings::load().by_gemini {
-        // one from before they chose Gemini goes to Google only when they ask
-        let since = crate::gemini::since();
-        files.retain(|file| {
-            let at = fs::metadata(file).and_then(|m| m.modified()).ok();
-            since.zip(at).is_some_and(|(since, at)| at >= since)
-        });
-    }
+    // one from before they chose who writes them goes there only when they ask
+    files.retain(|file| may_go(file));
     files
 }
 
@@ -253,13 +325,13 @@ pub fn is_writing_any() -> bool {
 pub struct LocalAsk;
 
 impl AskBackend for LocalAsk {
-    fn ask(&self, question: &str, scope: Scope) -> Result<(String, Vec<PathBuf>), String> {
+    fn ask(&self, question: &str, before: &[(String, String)], scope: Scope) -> Result<(String, Vec<PathBuf>), String> {
         let scope = match scope {
             Scope::Meeting(path) => voice_notes::Scope::Meeting(path),
             Scope::Folder(path) => voice_notes::Scope::Folder(path),
             Scope::All(path) => voice_notes::Scope::All(path),
         };
-        let answer = with(false, |notes| notes.ask(question, scope))?;
+        let answer = with(false, |notes| notes.ask_on(question, before, scope))?;
         Ok((answer.text, answer.sources))
     }
 }
@@ -300,7 +372,7 @@ mod tests {
     fn ask_answers_from_the_meetings_with_where_it_found_it() {
         let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../notes/tests/fixtures");
         let (text, sources) =
-            LocalAsk.ask("What discount did Acme get?", Scope::All(fixtures.clone())).expect("an answer");
+            LocalAsk.ask("What discount did Acme get?", &[], Scope::All(fixtures.clone())).expect("an answer");
         eprintln!("{text}\n{sources:?}");
         assert!(sources[0].ends_with("Clients/Meeting 2026-12-02 14.00.md"), "{sources:?}");
     }

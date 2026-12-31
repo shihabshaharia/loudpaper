@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The wake word found in text: each clip read by the speech model, with the wake word as a hint, then looked for.
 //!
 //!     cargo run --release -p voice-speech --example wake_text -- Benji POSITIVES/ NEGATIVES/

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Tries speech models on Bangla, Bangla mixed with English, and Hindi, and counts their mistakes.
 //!
 //!     scripts/fetch-language-models.sh

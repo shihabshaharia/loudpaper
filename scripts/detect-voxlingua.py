@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # /// script
 # requires-python = ">=3.11"
 # dependencies = ["onnxruntime==1.23.2", "numpy<3"]

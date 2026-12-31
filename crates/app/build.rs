@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Puts Loudpaper's icon and version into loudpaper.exe. Nothing to do on a Mac: its app bundle has them.
 
 fn main() {

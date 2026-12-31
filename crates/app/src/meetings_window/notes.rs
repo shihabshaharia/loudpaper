@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Meeting notes read back from their Markdown files, and the folder of them listed.
 //!
 //! The files are written by `Transcript::to_markdown`: a `# Title`, then turns like `**You** · 0:03` followed by what
@@ -13,10 +16,12 @@ use std::{
 };
 use voice_core::{
     Millis,
+    calls::CallPlace,
     transcript::{clock, length_line},
 };
 /// The heading of what the person wrote themselves, one list item a line.
 pub use voice_notes::meeting::TYPED as MINE;
+use voice_notes::meeting::{CALL_IN, InCall};
 
 /// What the person using the app is called in the notes.
 pub const YOU: &str = "You";
@@ -39,6 +44,10 @@ pub struct Notes {
     pub unfinished: bool,
     /// The others invited to it, as the calendar had them.
     pub invited: Vec<String>,
+    /// When the call with others in it began and ended, where that was plainly seen and there was talk outside it.
+    pub call: InCall,
+    /// The app the call was in, if the notes say: those from before 31 December 2026 mostly don't.
+    pub place: Option<CallPlace>,
     /// Lines before the first turn, other than the heading.
     pub before: Vec<String>,
     pub turns: Vec<Turn>,
@@ -105,6 +114,23 @@ impl Notes {
         (named, unnamed.len())
     }
 
+    /// The one other person in it, when there was just one: their name, or None while it isn't known.
+    pub fn one_other(&self) -> Option<Option<&str>> {
+        if self.invited.len() > 1 {
+            return None;
+        }
+        match self.others() {
+            (named, 0) if named.len() == 1 => Some(Some(named[0])),
+            (named, 1) if named.is_empty() => Some(None),
+            _ => None,
+        }
+    }
+
+    /// The first turn of whoever that is, while their name isn't known.
+    pub fn unknown(&self) -> Option<usize> {
+        self.one_other()?.is_none().then(|| self.turns.iter().position(|turn| !turn.is_you()))?
+    }
+
     /// The speaker already called `to`, whatever its capitals, unless that's who `from` is.
     pub fn other_speaker(&self, from: &str, to: &str) -> Option<String> {
         let small = to.to_lowercase();
@@ -168,6 +194,14 @@ pub fn parse(text: &str) -> Notes {
             notes.invited = people;
             continue;
         }
+        if let (At::Top, Some(call)) = (&at, voice_notes::meeting::read_call(line)) {
+            notes.call = call;
+            continue;
+        }
+        if let (At::Top, Some(place)) = (&at, read_place(line)) {
+            notes.place = Some(place);
+            continue;
+        }
         if !matches!(at, At::Section)
             && let Some((speaker, time)) = turn_heading(line)
         {
@@ -219,6 +253,29 @@ fn read_invited(line: &str) -> Option<Vec<String>> {
 pub fn with_invited(text: &str, people: &[String]) -> String {
     match text.split_once(" long -->\n") {
         Some((top, rest)) if !people.is_empty() => format!("{top} long -->\n{}{rest}", invited_line(people)),
+        _ => text.to_string(),
+    }
+}
+
+/// Notes with when the call was under their length, if any of it is known.
+pub fn with_call(text: &str, call: InCall) -> String {
+    match text.split_once(" long -->\n") {
+        Some((top, rest)) if call != InCall::default() => {
+            format!("{top} long -->\n{}\n{rest}", voice_notes::meeting::call_line(call))
+        }
+        _ => text.to_string(),
+    }
+}
+
+/// The app the call was in, from the line that says so.
+fn read_place(line: &str) -> Option<CallPlace> {
+    CallPlace::from_name(line.strip_prefix(CALL_IN)?.strip_suffix(" -->")?)
+}
+
+/// Notes with the app the call was in under their length.
+pub fn with_place(text: &str, place: Option<CallPlace>) -> String {
+    match (text.split_once(" long -->\n"), place) {
+        (Some((top, rest)), Some(place)) => format!("{top} long -->\n{CALL_IN}{} -->\n{rest}", place.name()),
         _ => text.to_string(),
     }
 }
@@ -346,6 +403,11 @@ impl When {
         (valid && hour < 24 && minute < 60).then_some(Self { year, month, day, hour, minute })
     }
 
+    /// As in the name the app gives a meeting: `2026-12-12 05.23`.
+    pub fn file_minute(self) -> String {
+        format!("{:04}-{:02}-{:02} {:02}.{:02}", self.year, self.month, self.day, self.hour, self.minute)
+    }
+
     /// Minutes since 1970, for sorting next to file times.
     pub fn minutes(self) -> i64 {
         // days from the civil date, after Howard Hinnant's algorithm
@@ -429,6 +491,7 @@ impl Meeting {
         // as the file name has it, `2026-12-12`
         all.extend(self.when.map(|w| format!("{}-{:02}-{:02}", w.year, w.month, w.day)));
         all.extend(self.folder.clone());
+        all.extend(notes.place.map(|place| place.name().to_string()));
         all.extend(summary_lines(&self.summed).map(|line| line.text));
         all.extend(notes.before.iter().cloned());
         all.extend(notes.mine.iter().cloned());
@@ -453,6 +516,11 @@ impl Meeting {
     /// What its summary says, a line each, without headings.
     pub fn summed(&self) -> impl Iterator<Item = String> + '_ {
         summary_lines(&self.summed).filter(|line| line.kind != Kind::Heading).map(|line| line.text)
+    }
+
+    /// Its summary as it was last read, empty with none.
+    pub fn summary_read(&self) -> &str {
+        &self.summed
     }
 
     /// Who said they'd do what after it, as its summary has it.
@@ -527,6 +595,22 @@ impl Meeting {
             (Some(title), _) => title.to_string(),
             (None, Some(_)) => self.topic.clone().unwrap_or_else(|| "Meeting".into()),
             (None, None) => self.path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
+        }
+    }
+
+    /// As it's found in a list: its name there, who else was in it when that doesn't say, and what it was about. A call
+    /// with one other person goes by their name, unless it was given a title.
+    pub fn listed(&self) -> (String, Option<String>, Option<String>) {
+        let about = || self.topic.clone().or_else(|| self.gist());
+        match (self.named(), self.notes.one_other(), self.notes.place) {
+            (None, Some(Some(name)), _) => (name.to_string(), None, about()),
+            (None, Some(None), Some(place)) => (place.call().to_string(), None, about()),
+            (_, Some(None), _) => (self.title(), None, self.gist()),
+            _ => {
+                let (named, unnamed) = self.notes.others();
+                let people = (!named.is_empty() || unnamed > 0).then(|| self.notes.people()).flatten();
+                (self.title(), people, self.gist())
+            }
         }
     }
 
@@ -708,6 +792,17 @@ fn gather(dir: &Path, folder: Option<String>, before: &mut HashMap<PathBuf, Meet
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn when_the_call_was_stays_with_the_notes_and_out_of_them() {
+        let call = InCall { from: Some(62_000), ..Default::default() };
+        let nobody = InCall { nobody_came: true, ..Default::default() };
+        assert_eq!(parse(&with_call("# Sync\n\n<!-- 1:00 long -->\n", nobody)).call, nobody);
+        let text = with_call(&with_length("# Sync\n\n**You** · 0:00\nHi.\n", 60_000), call);
+        assert_eq!((parse(&text).call, parse(&text).before.len(), parse(&text).turns.len()), (call, 0, 1));
+        assert_eq!(voice_notes::Meeting::parse(Path::new("x.md"), &text, "x").call, call, "the summary reads it too");
+        assert_eq!(with_call("# Sync\n\n<!-- 1:00 long -->\n", InCall::default()), "# Sync\n\n<!-- 1:00 long -->\n");
+    }
 
     #[test]
     fn who_was_invited_stays_with_the_notes_and_out_of_them() {
@@ -934,6 +1029,42 @@ mod tests {
         assert_eq!(with_title("## Heard twice\n", "Call"), "# Call\n\n## Heard twice\n");
         assert_eq!(with_title("", "Call"), "# Call\n");
         assert_eq!(with_title("\n\n", "Call"), "# Call\n");
+    }
+
+    #[test]
+    fn the_app_a_call_was_in_is_kept_and_a_call_with_one_person_goes_by_their_name() {
+        let said =
+            |them: &str| format!("# Meeting 2026-12-30 16.29\n\n**You** · 0:00\nHi.\n\n**{them}** · 0:04\nHello.\n");
+        for place in CallPlace::ALL {
+            let text = with_place(&with_length(&said("Riley Chen"), 60_000), Some(place));
+            let notes = parse(&text);
+            assert_eq!((notes.place, notes.before.is_empty(), notes.turns.len()), (Some(place), true, 2));
+            // out of what the summaries and Ask read, too
+            let read = voice_notes::Meeting::parse(Path::new("a.md"), &text, "Meeting 2026-12-30 16.29");
+            assert_eq!(read.lines.len(), 2);
+        }
+        let folder = std::env::temp_dir().join(format!("loudpaper-listed-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("Meeting 2026-12-30 16.29.md");
+        let listed = |text: String, place| {
+            fs::write(&path, with_place(&with_length(&text, 60_000), place)).unwrap();
+            let meeting = Meeting::read(&path, None);
+            assert_eq!(meeting.matches("whatsapp"), place == Some(CallPlace::WhatsApp));
+            (meeting.listed(), meeting.notes.unknown())
+        };
+        fs::write(summary_path(&path), "## The price list\n\n- Riley sends it by Thursday\n").unwrap();
+        let whatsapp = Some(CallPlace::WhatsApp);
+        let about = Some("The price list".to_string());
+        assert_eq!(listed(said("Riley Chen"), whatsapp), (("Riley Chen".into(), None, about.clone()), None));
+        assert_eq!(listed(said("Them"), whatsapp), (("WhatsApp call".into(), None, about), Some(1)));
+        // not known where: what it was about says more than "Meeting"
+        assert_eq!(listed(said("Speaker 1"), None).0.0, "The price list");
+        // a title someone gave it stays, with who was there beside it
+        let titled = said("Riley Chen").replace("Meeting 2026-12-30 16.29", "Prices");
+        assert_eq!(listed(titled, whatsapp).0.0, "Prices");
+        let three = said("Riley Chen") + "\n**Dev Patel** · 0:09\nHey.\n";
+        assert_eq!(listed(three, whatsapp).0.1.as_deref(), Some("Riley Chen and Dev Patel"));
+        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

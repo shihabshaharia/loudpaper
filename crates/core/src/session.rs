@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-FileCopyrightText: 2026 Frigade
+// SPDX-License-Identifier: AGPL-3.0-only AND MIT
+
 // Ported from Yogurt, app/src/main/dictation/session.ts. Copyright (c) 2026 Frigade, MIT (licenses/yogurt-MIT.txt).
 // Changed: Rust, effects returned instead of callbacks, time passed in, and no start-sound removal (there is no start
 // sound yet). Yogurt told a password field by that sound; here the caller says so when the take starts.

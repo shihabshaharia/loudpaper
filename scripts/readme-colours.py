@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # One palette for a whole clip, so still areas stay exactly the same from frame to frame. Only while one colour fades
 # into another does a frame get a palette of its own. See readme-pictures.mjs.
 import glob, sys

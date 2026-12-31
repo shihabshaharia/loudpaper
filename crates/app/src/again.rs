@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! A meeting transcribed again from the sound kept of it, when its words came out wrong: read as it was while it went
 //! on, a sentence or two at a time, so a dictation in between waits for no more than that.
 

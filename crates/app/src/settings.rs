@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shihab Shaharia
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! What the app remembers between runs, in a small text file beside the word list: `key = value`, one on each line.
 
 use std::{
@@ -40,7 +43,7 @@ fn move_from_before(folder: &std::path::Path) -> Option<String> {
 }
 
 /// `LOUDPAPER_SETTINGS`, or beside the word list.
-fn path() -> Option<PathBuf> {
+pub fn path() -> Option<PathBuf> {
     match std::env::var_os("LOUDPAPER_SETTINGS") {
         Some(path) => Some(path.into()),
         None => Some(folder()?.join("settings.txt")),

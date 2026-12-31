@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # Tries the Store's package on GitHub's Windows: put in, opened, its talk key pressed, and taken off again. It's signed
 # for that with a certificate made here, which is gone with the machine; the one for the Store stays unsigned.
 #   scripts/store/try.ps1 tests.exe    where tests.exe is the app's own tests, some of which run as the package
