@@ -406,5 +406,6 @@ fn with_sources(answer: &str, root: &Path) -> (String, Vec<PathBuf>) {
     (rest.join("\n").trim().to_string(), sources)
 }
 
-#[cfg(test)]
+// the made-up Claude and Codex in them are shell scripts
+#[cfg(all(test, unix))]
 mod tests;
