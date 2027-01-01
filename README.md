@@ -155,7 +155,7 @@ themselves, and go in place when Loudpaper restarts.
 <!-- what's new: from CHANGELOG.md, by scripts/whats-new.py -->
 **0.2.0**, 2 January 2027
 
-- **Quicker English**: a new speech model, Cohere Transcribe 2.0 Nano, for dictation and meetings. In our tests it was a third faster, took far less memory, and got a third fewer words wrong over noise. It downloads by itself, and English goes on working with the one you have until it's in. Parakeet is still there to choose in Settings
+- **Quicker English**: a new speech model, Cohere Transcribe 2.0 Nano, for dictation and meetings. In our tests on one Mac, against Parakeet, the model before, it read 10 seconds of speech in 0.8 seconds instead of 1.6, took about 40% less memory, and got a third fewer words wrong with other voices behind. Clear English is as good as before. It downloads by itself, and English goes on working with the one you have until it's in, which needs 3 GB free. Parakeet is still there to choose in Settings
 - **Better Bangla and Hindi**: a new speech model for each, for dictation and meetings. In our test on recordings of people reading aloud, about a quarter fewer Bangla words came out wrong, and an eighth fewer in Hindi. Mixing languages inside one sentence is still less reliable. Sentences now get commas and full stops
 - **Quieter while you talk**: music, videos and calls can go down while you dictate, and come back to where they were. Off until you turn it on in Settings, under Sound, where you choose how quiet and can try it
 - **Settings you can find your way in**: six pages, General, Dictation, Sound, Words, Meetings and AI. Type an everyday word like "music" or "dark" in the new search box, or in ⌘K, and it takes you to the setting
