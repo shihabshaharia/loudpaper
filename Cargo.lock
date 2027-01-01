@@ -5818,6 +5818,7 @@ version = "0.1.2"
 dependencies = [
  "arboard",
  "block2 0.6.2",
+ "bzip2 0.6.1",
  "core-foundation 0.10.1",
  "cpal",
  "embed-resource",
@@ -5829,6 +5830,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "raw-window-handle",
  "serde_json",
+ "tar",
  "tray-icon",
  "unicode-segmentation",
  "voice-core",

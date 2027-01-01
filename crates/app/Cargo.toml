@@ -26,6 +26,9 @@ tray-icon = { version = "0.28", default-features = false }
 unicode-segmentation = "1"
 raw-window-handle = "0.6"
 serde_json = "1.0.157"
+# Some models come as `.tar.bz2`, which the `tar` in Windows 10 can't open.
+bzip2 = "0.6"
+tar = { version = "0.4", default-features = false }
 
 # runtime_shaders: builds without Xcode's separate Metal Toolchain download.
 [target.'cfg(target_os = "macos")'.dependencies]

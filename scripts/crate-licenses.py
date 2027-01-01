@@ -49,11 +49,14 @@ from pathlib import Path
 # The workspace packages whose binaries ship in the app: voice-app (Loudpaper) and voice-mcp (loudpaper-mcp).
 APP_PACKAGES = ["voice-app", "voice-mcp"]
 # The workspace's own crates, which are not third party.
-WORKSPACE_CRATES = {"voice-app", "voice-core", "voice-mcp", "voice-speech", "voice-notes"}
+WORKSPACE_CRATES = {"voice-app", "voice-core", "voice-mcp", "voice-speech", "voice-notes"} | {
+    "transcribe-cpp-sys",  # in vendor/, with its own licence files beside it
+}
 PLATFORMS = ["aarch64-apple-darwin", "x86_64-apple-darwin"]
 
 # Clearly fine to distribute inside an AGPL-3.0-only app. Compared case-insensitively.
 ALLOWED = {
+    "bzip2-1.0.6",
     "mit", "apache-2.0", "bsd-2-clause", "bsd-3-clause", "isc", "zlib", "unicode-3.0", "unicode-dfs-2016",
     "cc0-1.0", "mpl-2.0", "bsl-1.0", "0bsd",
 }

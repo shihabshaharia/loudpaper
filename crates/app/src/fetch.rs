@@ -8,8 +8,8 @@
 //! Every file is checked against the one Loudpaper was tested with before it's put in place, so a cut-off or changed
 //! download is never loaded. A download stopped partway goes on from where it stopped next time.
 //!
-//! The Mac's own `curl`, `shasum` and `tar` do the work.
-// TODO(windows): the same with what Windows has
+//! The computer's own `curl` does the downloading. Archives are unpacked here, as Windows 10's `tar` can't read
+//! `.tar.bz2`.
 
 use std::{
     cell::Cell,
@@ -28,7 +28,6 @@ use std::{
 use voice_core::{lang::Language, settings::Settings};
 
 pub const CURL: &str = if cfg!(windows) { r"C:\Windows\System32\curl.exe" } else { "/usr/bin/curl" };
-const TAR: &str = if cfg!(windows) { r"C:\Windows\System32\tar.exe" } else { "/usr/bin/tar" };
 
 /// The models that are fetched together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -703,18 +702,11 @@ fn fetch_part_once(root: &Path, part: &Part, progress: &impl Fn(u64)) -> Result<
             let unpacked = room.join(format!("{name}.unpacked"));
             let _ = fs::remove_dir_all(&unpacked);
             fs::create_dir_all(&unpacked).map_err(|error| format!("no folder to unpack into: {error}"))?;
-            let out = crate::helper(TAR)
-                .arg("-xjf")
-                .arg(&download)
-                .arg("-C")
-                .arg(&unpacked)
-                .args(files.iter().map(|(path, _)| path))
-                .output()
-                .map_err(|error| format!("tar didn't start: {error}"))?;
-            if !out.status.success() {
+            let wanted: Vec<_> = files.iter().map(|(path, _)| *path).collect();
+            if let Err(why) = unpack(&download, &wanted, &unpacked) {
                 let _ = fs::remove_dir_all(&unpacked);
                 let _ = fs::remove_file(&download);
-                return Err(format!("{name} couldn't be unpacked: {}", String::from_utf8_lossy(&out.stderr).trim()));
+                return Err(format!("{name} couldn't be unpacked: {why}"));
             }
             for (path, sha) in *files {
                 let file = unpacked.join(path);
@@ -732,6 +724,32 @@ fn fetch_part_once(root: &Path, part: &Part, progress: &impl Fn(u64)) -> Result<
             Ok(())
         }
     }
+}
+
+/// Takes the files named in `wanted` out of a `.tar.bz2` and puts them in `folder`, by where they are in it. Nothing else
+/// in it is written anywhere. Ends at the last of them, and fails if one isn't there.
+fn unpack(archive: &Path, wanted: &[&str], folder: &Path) -> Result<(), String> {
+    let archive = fs::File::open(archive).map_err(|error| error.to_string())?;
+    let mut archive = tar::Archive::new(bzip2::read::MultiBzDecoder::new(io::BufReader::new(archive)));
+    let mut left = wanted.to_vec();
+    for entry in archive.entries().map_err(|error| error.to_string())? {
+        let mut entry = entry.map_err(|error| error.to_string())?;
+        let name = String::from_utf8_lossy(&entry.path_bytes()).into_owned();
+        let name = name.strip_prefix("./").unwrap_or(&name);
+        let Some(at) = left.iter().position(|path| *path == name && entry.header().entry_type().is_file()) else {
+            continue;
+        };
+        let to = folder.join(left.swap_remove(at));
+        if let Some(folder) = to.parent() {
+            fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+        }
+        let written = fs::File::create(&to).and_then(|mut file| io::copy(&mut entry, &mut file));
+        written.map_err(|error| error.to_string())?;
+        if left.is_empty() {
+            return Ok(());
+        }
+    }
+    Err(format!("no {} in it", left.join(", ")))
 }
 
 /// The downloads going on, to end with the app: one left behind would go on writing its file beside the next app's.
@@ -1063,6 +1081,64 @@ mod tests {
         assert_eq!(sha256(&file).unwrap(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
         fs::remove_file(&file).unwrap();
         assert!(sha256(&file).unwrap_err().contains("couldn't be checked: "));
+    }
+
+    /// A `.tar.bz2` with these files in it.
+    fn archive(files: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut tar = tar::Builder::new(bzip2::write::BzEncoder::new(Vec::new(), bzip2::Compression::best()));
+        for (path, bytes) in files {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(bytes.len() as u64);
+            header.set_mode(0o644);
+            tar.append_data(&mut header, path, *bytes).unwrap();
+        }
+        tar.into_inner().unwrap().finish().unwrap()
+    }
+
+    #[test]
+    fn only_the_files_wanted_come_out_of_an_archive() {
+        let folder = std::env::temp_dir().join(format!("loudpaper-unpack-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        fs::create_dir_all(&folder).unwrap();
+        let big: Vec<u8> = (0..2_000_000_u32).flat_map(|n| n.wrapping_mul(2_654_435_761).to_le_bytes()).collect();
+        let packed = archive(&[("model/README.md", b"no"), ("model/big.onnx", &big), ("./model/tokens.txt", b"yes")]);
+        let file = folder.join("model.tar.bz2");
+        fs::write(&file, &packed).unwrap();
+        let out = folder.join("out");
+        assert_eq!(unpack(&file, &["model/tokens.txt", "model/big.onnx"], &out), Ok(()));
+        assert!(fs::read(out.join("model/big.onnx")).unwrap() == big);
+        assert_eq!(fs::read(out.join("model/tokens.txt")).unwrap(), b"yes");
+        assert!(!out.join("model/README.md").exists());
+        // one that isn't there, one cut short, and something else altogether
+        assert!(unpack(&file, &["model/big.onnx", "model/gone"], &out).unwrap_err().contains("model/gone"));
+        fs::write(&file, &packed[..packed.len() / 2]).unwrap();
+        assert!(unpack(&file, &["model/tokens.txt"], &out).is_err());
+        fs::write(&file, "<html>not found</html>").unwrap();
+        assert!(unpack(&file, &["model/tokens.txt"], &out).is_err());
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// The archives English really comes in, already downloaded into the folder `LOUDPAPER_ARCHIVES`.
+    #[test]
+    #[ignore = "needs the archives"]
+    fn unpacks_the_real_archives() {
+        let Some(from) = std::env::var_os("LOUDPAPER_ARCHIVES").map(PathBuf::from) else { return };
+        let mut unpacked = 0;
+        for part in ENGLISH {
+            let How::Unpack(files) = part.how else { continue };
+            let name = part.url.rsplit('/').next().unwrap();
+            let out = from.join(format!("{name}.out"));
+            let wanted: Vec<_> = files.iter().map(|(path, _)| *path).collect();
+            let started = std::time::Instant::now();
+            unpack(&from.join(name), &wanted, &out).unwrap();
+            eprintln!("{name} in {:.1?}", started.elapsed());
+            for (path, sha) in files {
+                assert_eq!(sha256(&out.join(path)).unwrap(), *sha, "{path}");
+            }
+            fs::remove_dir_all(&out).unwrap();
+            unpacked += 1;
+        }
+        assert_eq!(unpacked, 2);
     }
 
     #[test]

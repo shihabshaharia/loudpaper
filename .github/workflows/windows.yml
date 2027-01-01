@@ -150,6 +150,44 @@ jobs:
           Get-Content speed.txt, speed.log -Tail 60
           if ($p.ExitCode) { exit $p.ExitCode }
 
+  # setup's downloads on the closest GitHub has to Windows 10: Windows Server 2022 is its age, and has its old tar
+  older-windows:
+    runs-on: windows-2022
+    needs: app
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tests
+          path: got
+      # as it was done before, with nothing but Windows' own programs to be found
+      - run: |
+          [Environment]::OSVersion.VersionString
+          $base = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
+          $wake = "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2"
+          $live = "sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8.tar.bz2"
+          mkdir archives, old | Out-Null
+          curl.exe -fsSL -o "archives/$wake" "$base/kws-models/$wake"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          curl.exe -fsSL -o "archives/$live" "$base/asr-models/$live"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:PATH = "C:\Windows\System32;C:\Windows"
+          C:\Windows\System32\tar.exe --version
+          foreach ($archive in $wake, $live) {
+            C:\Windows\System32\tar.exe -xjf "archives/$archive" -C old
+            "Windows' own tar on ${archive}: exit code $LASTEXITCODE"
+          }
+          exit 0
+      # and as it's done now: both archives, then all of setup's English
+      - run: |
+          $env:PATH = "C:\Windows\System32;C:\Windows"
+          $env:LOUDPAPER_ARCHIVES = "$PWD\archives"
+          got\tests.exe unpacks_the_real_archives --ignored --nocapture
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:LOUDPAPER_FETCH_INTO = "$PWD\models"
+          got\tests.exe fetches_english_for_real --ignored --nocapture
+          exit $LASTEXITCODE
+
   # the package for the Microsoft Store, unsigned as the Store wants it, and tried here first
   store:
     runs-on: windows-latest
