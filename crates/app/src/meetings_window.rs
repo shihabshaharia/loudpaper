@@ -528,6 +528,7 @@ fn is_plain(field: &Entity<TextField>, event: &KeyDownEvent, cx: &App) -> bool {
 impl MeetingsWindow {
     fn new(root: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let question = cx.new(|cx| TextField::lines(LONGEST_QUESTION, "", cx));
+        let (mut asked_at, mut written_at) = (field::Place::default(), field::Place::default());
         let search = cx.new(|cx| TextField::bare(LONGEST_SEARCH, "Search meetings", cx));
         let find = cx.new(|cx| TextField::bare(LONGEST_SEARCH, "Find in what was said", cx));
         let title = cx.new(|cx| TextField::new(LONGEST_TITLE, cx));
@@ -553,19 +554,19 @@ impl MeetingsWindow {
                 cx.notify();
             }),
             cx.observe(&find, |_, _, cx| cx.notify()),
-            cx.observe(&question, |this, question, cx| {
-                if question.read(cx).at_end() {
+            cx.observe(&question, move |this, question, cx| {
+                if asked_at.came_to_end(question.read(cx).place()) {
                     this.answers.question_scroll.scroll_to_bottom();
                 }
                 cx.notify();
             }),
-            cx.observe(&pad, |this, pad, cx| {
+            cx.observe(&pad, move |this, pad, cx| {
                 let written = this.pad_of.as_ref().and_then(|path| this.meeting_in(path));
                 let same = written.is_some_and(|meeting| meeting.notes.mine == written_lines(pad.read(cx).text()));
                 if !same && this.unsaved.is_none() {
                     this.unsaved = Some(Instant::now());
                 }
-                if pad.read(cx).at_end() && this.following_end(&this.scroll) {
+                if written_at.came_to_end(pad.read(cx).place()) && this.following_end(&this.scroll) {
                     this.scroll.scroll_to_bottom();
                 }
                 cx.notify();
