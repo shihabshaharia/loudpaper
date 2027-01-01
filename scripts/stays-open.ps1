@@ -47,8 +47,10 @@ foreach ($window in "set-up", "meetings", "settings") {
   Say "$window is open" ([Win]::Windows($app.Id, $false) -gt 0)
   [Win]::Seen
   [Win]::Windows($app.Id, $true) | Out-Null
-  Start-Sleep 5
-  Say "$window closed: no window left" ([Win]::Windows($app.Id, $false) -eq 0)
+  # how long it takes: this machine draws without a graphics chip
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  while ([Win]::Windows($app.Id, $false) -gt 0 -and $clock.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 100 }
+  Say "$window closed: no window left, after $([math]::Round($clock.Elapsed.TotalSeconds, 1)) s" ([Win]::Windows($app.Id, $false) -eq 0)
   [Win]::Seen
   Say "$window closed: still running" (-not $app.HasExited)
   if ($window -eq "meetings" -and -not $app.HasExited) {

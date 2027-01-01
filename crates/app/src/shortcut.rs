@@ -6,7 +6,9 @@
 
 pub mod recording;
 
-pub use system::{Shortcut, hands_free, hears_all, listens_free, name, returns, sent, use_key};
+pub use system::{
+    Shortcut, hands_free, hears_all, listens_free, name, returns, right_alt_types, right_ctrl_heard, sent, use_key,
+};
 
 /// What's heard is one for the whole app: one test at a time.
 #[cfg(test)]
