@@ -12,7 +12,7 @@ use std::{
     io::{self, BufRead, BufReader, BufWriter, Read, Write},
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
     sync::{
-        Mutex,
+        Arc, Mutex,
         mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel},
     },
     thread,
@@ -331,8 +331,14 @@ fn running(helper: &mut Option<Helper>) -> Option<&mut Helper> {
     helper.as_mut()
 }
 
+/// How long the helper may take over a recording, its models' loading and a busy computer included. Nothing measured
+/// came near it: 30 s of speech take a few seconds on a slow laptop.
+fn longest(recording: Duration, meeting: bool) -> Duration {
+    if meeting { Duration::from_secs(60) + recording * 2 } else { Duration::from_secs(20) + recording }
+}
+
 struct Helper {
-    process: Child,
+    process: Arc<Mutex<Child>>,
     ask: BufWriter<ChildStdin>,
     answers: BufReader<ChildStdout>,
 }
@@ -363,11 +369,29 @@ impl Helper {
                 }
             }
         });
-        Ok(Self { process, ask: BufWriter::new(ask), answers: BufReader::new(answers) })
+        Ok(Self { process: Arc::new(Mutex::new(process)), ask: BufWriter::new(ask), answers: BufReader::new(answers) })
     }
 
     fn is_alive(&mut self) -> bool {
-        matches!(self.process.try_wait(), Ok(None))
+        self.process.lock().is_ok_and(|mut process| matches!(process.try_wait(), Ok(None)))
+    }
+
+    /// What `ask` gets from the helper; if it takes longer than `most`, the helper is stopped, so that fails instead of
+    /// keeping everything said after it waiting for ever.
+    fn within<T>(&mut self, most: Duration, ask: impl FnOnce(&mut Self) -> T) -> T {
+        let (done, waits) = channel::<()>();
+        let process = self.process.clone();
+        thread::spawn(move || {
+            if waits.recv_timeout(most) == Err(RecvTimeoutError::Timeout) {
+                eprintln!("speech: no answer in {} s, so the helper is stopped", most.as_secs());
+                if let Ok(mut process) = process.lock() {
+                    let _ = process.kill();
+                }
+            }
+        });
+        let answer = ask(self);
+        drop(done);
+        answer
     }
 
     /// Several `languages` are told apart; the one `spoken` before is tried first when the recording is too short to
@@ -381,27 +405,34 @@ impl Helper {
         spoken: Spoken,
         kind: u8,
     ) -> io::Result<(Answer, Language)> {
-        self.ask.write_all(&asking(languages, spoken, kind))?;
-        send_text(&mut self.ask, &hints.join("\n"))?;
-        send_samples(&mut self.ask, samples)?;
-        receive_answer(&mut self.answers)
+        let long = Duration::from_secs_f32(samples.len() as f32 / voice_core::session::SAMPLE_RATE as f32);
+        self.within(longest(long, kind == MEETING), |helper| {
+            helper.ask.write_all(&asking(languages, spoken, kind))?;
+            send_text(&mut helper.ask, &hints.join("\n"))?;
+            send_samples(&mut helper.ask, samples)?;
+            receive_answer(&mut helper.answers)
+        })
     }
 }
 
 impl Helper {
     /// What the small model hears in a sentence not yet ended.
     fn live(&mut self, samples: &[f32]) -> io::Result<String> {
-        self.ask.write_all(&[LIVE])?;
-        send_text(&mut self.ask, "")?;
-        send_samples(&mut self.ask, samples)?;
-        Ok(receive_answer(&mut self.answers)?.0.unwrap_or_default())
+        self.within(longest(Duration::ZERO, true), |helper| {
+            helper.ask.write_all(&[LIVE])?;
+            send_text(&mut helper.ask, "")?;
+            send_samples(&mut helper.ask, samples)?;
+            Ok(receive_answer(&mut helper.answers)?.0.unwrap_or_default())
+        })
     }
 }
 
 impl Drop for Helper {
     fn drop(&mut self) {
-        let _ = self.process.kill();
-        let _ = self.process.wait();
+        if let Ok(mut process) = self.process.lock() {
+            let _ = process.kill();
+            let _ = process.wait();
+        }
     }
 }
 
@@ -960,7 +991,7 @@ fn read_switching(
                 commonness(said.get(&(from, to, l)).map_or("", String::as_str), l)
             };
             let scores = [(language, score(language)), (other, score(other))];
-            if pick_short(&scores, None, language) == other {
+            if is_rather(scores) {
                 eprintln!("speech: {:.1}–{:.1} s is {other:?}, not {language:?}", from as f32 / 16e3, to as f32 / 16e3);
                 runs[checked].0 = other;
                 runs = join_alike(runs);
@@ -1035,6 +1066,12 @@ fn read_switching(
         }
     }
     Some((text.join(" "), most, english))
+}
+
+/// Whether a stretch is in the second of two languages, not the first: only if its words are commoner. English said in
+/// it has no common words of either, and on a tie it went from one to the other and back for ever.
+fn is_rather([(language, own), (other, others)]: [(Language, f32); 2]) -> bool {
+    others > own && pick_short(&[(language, own), (other, others)], None, language) == other
 }
 
 /// The language of a short recording, from how common the words each chosen language's model wrote are (`scores`, 0
@@ -1590,6 +1627,31 @@ fn receive(from: &mut impl Read, size: u64) -> io::Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stretch_with_no_common_words_of_either_language_keeps_the_one_it_has() {
+        use Language::{Bangla as B, Hindi as H};
+        for (a, b) in [(B, H), (H, B)] {
+            assert!(!is_rather([(a, 0.), (b, 0.)]), "or it never ends");
+            assert!(!is_rather([(a, 4.), (b, 4.)]) && !is_rather([(a, 4.), (b, 0.)]));
+            assert!(is_rather([(a, 0.), (b, 4.)]));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_helper_that_never_answers_is_stopped() {
+        let mut process = Command::new("/bin/cat").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("cat");
+        let (ask, answers) = (process.stdin.take().expect("its input"), process.stdout.take().expect("its output"));
+        let process = Arc::new(Mutex::new(process));
+        let mut helper = Helper { process, ask: BufWriter::new(ask), answers: BufReader::new(answers) };
+        let began = Instant::now();
+        let answer = helper.within(Duration::from_millis(200), |helper| receive_answer(&mut helper.answers));
+        assert!(answer.is_err() && began.elapsed() < Duration::from_secs(5));
+        // its output closes a moment before it has ended
+        let ended = helper.process.lock().expect("the helper").wait().expect("its end");
+        assert!(!ended.success() && !helper.is_alive());
+    }
 
     #[test]
     fn hints_and_samples_arrive_as_sent() {
