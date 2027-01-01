@@ -60,6 +60,56 @@ const SEEN: Duration = Duration::from_millis(1200);
 pub const MICROPHONE_SETTINGS: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone";
 pub const ACCESSIBILITY_SETTINGS: &str =
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
+/// From macOS 27.3 Accessibility is called System & App Protection Override (`Privacy_Accessibility` still opens it). Its
+/// list has no switches, and macOS neither asks nor adds an app: the person does, with +, and has to choose between every
+/// app and some. Before that, everything is as it was.
+pub fn is_added_to_a_list() -> bool {
+    static IS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *IS.get_or_init(|| macos_version().is_some_and(|version| adds_to_a_list(&version)))
+}
+
+/// Whether that's so on this version of macOS, such as "27.3.1". One that can't be read counts as before.
+fn adds_to_a_list(version: &str) -> bool {
+    let mut parts = version.trim().split('.').map(|part| part.parse::<u32>().ok());
+    let Some(Some(major)) = parts.next() else { return false };
+    (major, parts.next().flatten().unwrap_or(0)) >= (27, 3)
+}
+
+#[cfg(target_os = "macos")]
+fn macos_version() -> Option<String> {
+    use std::ffi::{CStr, c_char, c_int, c_void};
+    unsafe extern "C" {
+        fn sysctlbyname(
+            name: *const c_char,
+            old: *mut c_void,
+            old_size: *mut usize,
+            new: *mut c_void,
+            new_size: usize,
+        ) -> c_int;
+    }
+    let (mut version, none) = ([0u8; 32], std::ptr::null_mut());
+    let mut size = version.len();
+    // SAFETY: writes at most `size` bytes into `version`, and changes nothing
+    let failed =
+        unsafe { sysctlbyname(c"kern.osproductversion".as_ptr(), version.as_mut_ptr().cast(), &mut size, none, 0) };
+    (failed == 0).then(|| CStr::from_bytes_until_nul(&version).ok()?.to_str().ok().map(str::to_string)).flatten()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn macos_version() -> Option<String> {
+    None
+}
+
+/// From Settings or after a dictation that couldn't be pasted: where it's turned on. Where that takes more than a switch,
+/// the setup window comes first, with the steps.
+pub fn let_it_paste() {
+    if is_added_to_a_list() {
+        crate::SETUP_WANTED.store(true, Ordering::Relaxed);
+    } else {
+        deliver::ask_for_accessibility();
+    }
+}
+
 pub const KEYBOARD_SETTINGS: &str = "x-apple.systempreferences:com.apple.Keyboard-Settings.extension";
 
 pub struct Onboarding {
@@ -1006,6 +1056,11 @@ impl Onboarding {
                 "You talk, and it types. Your voice never leaves this Mac. At your first meeting, allow system audio too, \
                  so notes include the other side.",
             ),
+            // one line, so the steps fit
+            Step::Pasting if is_added_to_a_list() => (
+                "Let it type for you",
+                "So your words land where the cursor is. macOS calls this System & App Protection Override.",
+            ),
             Step::Pasting if self.again && !self.settled() => (
                 "Let it type for you again",
                 "macOS asks once more for each new version. Turn on Loudpaper under Accessibility, and this goes on by \
@@ -1235,6 +1290,7 @@ impl Onboarding {
                 let face = self.face(hears, as_said(motion::beat(self.opened)), FACE);
                 div().flex().flex_col().items_center().gap(px(24.)).child(face).child(using)
             }
+            Step::Pasting if is_added_to_a_list() => self.list_to_add_to(),
             Step::Pasting => {
                 let row = |ours: bool| {
                     let square = div().flex_none().size(px(30.)).rounded(px(8.));
@@ -1386,6 +1442,90 @@ impl Onboarding {
             .children(self.coming().filter(|_| self.step() != Step::Models))
     }
 
+    /// macOS 27.3's list, with the + that adds to it and what that opens. Once it's allowed, with Loudpaper in it.
+    fn list_to_add_to(&self) -> Div {
+        let ours = |size: f32| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .font_weight(FontWeight::MEDIUM)
+                .child(app_icon(size))
+                .child("Loudpaper")
+        };
+        let line = || div().h(px(1.)).bg(rgba(HAIRLINE));
+        let other = |width: f32| {
+            let square = div().flex_none().size(px(26.)).rounded(px(7.)).bg(rgb(SIDE));
+            div()
+                .flex()
+                .items_center()
+                .gap(px(12.))
+                .px(px(14.))
+                .h(px(48.))
+                .child(square.border_1().border_color(rgba(HAIRLINE)))
+                .child(div().w(px(width)).h(px(7.)).rounded_full().bg(rgba(LINE)))
+        };
+        let there = self.settled();
+        let added = there.then(|| {
+            let row = div().flex().items_center().justify_between().px(px(14.)).h(px(48.));
+            div().child(row.child(ours(26.)).child(icon(Icon::Check, 16., CLAY))).child(line())
+        });
+        let plus = div().flex().items_center().justify_center().size(px(26.)).rounded(px(7.));
+        let plus = plus.when(!there, |d| d.bg(rgba(YOURS)).border_1().border_color(rgb(CLAY))).child(icon(
+            Icon::Plus,
+            15.,
+            if there { INK_QUIET } else { INK },
+        ));
+        let minus = div().w(px(10.)).h(px(1.5)).rounded_full().bg(rgb(INK_QUIET));
+        let foot = div().flex().items_center().gap(px(12.)).px(px(10.)).h(px(40.)).child(plus).child(minus);
+        let list = self.sheet(290.).child(other(96.)).child(line()).children(added).child(other(70.)).child(line());
+        let menu = (!there).then(|| {
+            let quiet =
+                |words: &'static str| div().px(px(10.)).text_size(px(12.)).text_color(rgb(INK_QUIET)).child(words);
+            self.sheet(214.)
+                .ml(px(10.))
+                .p(px(6.))
+                .gap(px(5.))
+                .child(quiet("Recently Requested"))
+                .child(div().px(px(10.)).py(px(7.)).rounded(px(8.)).bg(rgba(YOURS)).child(ours(20.)))
+                .child(line())
+                .child(div().px(px(10.)).pb(px(3.)).text_size(px(13.)).child("Choose App…"))
+        });
+        div().flex().flex_col().gap(px(8.)).child(list.child(foot)).children(menu)
+    }
+
+    /// What to click on macOS 27.3's page, in its own words.
+    fn how_to_add(&self) -> Option<Div> {
+        let wanted = self.step() == Step::Pasting && is_added_to_a_list() && !self.settled();
+        let steps = [
+            ("Click +, then Loudpaper".to_string(), "Not there? Click Choose App… and find it."),
+            ("Click Override System Protections".into(), "Choose Apps lets it type only in the ones you pick."),
+            ("Click OK on each warning, then Allow".into(), "macOS warns like this about every app that types."),
+        ];
+        wanted.then(|| {
+            div().flex().flex_col().gap(px(10.)).children(steps.into_iter().enumerate().map(|(n, (what, more))| {
+                let number = div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size(px(22.))
+                    .rounded_full()
+                    .bg(rgba(YOURS))
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .child((n + 1).to_string());
+                let more = div().text_size(px(13.)).text_color(rgb(INK_QUIET)).child(more);
+                let words = div().flex_1().min_w_0().pt(px(2.)).flex().flex_col().gap(px(1.));
+                div()
+                    .flex()
+                    .gap(px(10.))
+                    .child(number)
+                    .child(words.child(div().font_weight(FontWeight::MEDIUM).child(what)).child(more))
+            }))
+        })
+    }
+
     fn sheet(&self, width: f32) -> Div {
         div()
             .flex()
@@ -1474,7 +1614,10 @@ impl Render for Onboarding {
                 .gap(px(10.))
                 .text_size(px(13.))
                 .text_color(rgb(INK_QUIET))
-                .child("Turned it on and nothing changed?")
+                .child(match is_added_to_a_list() {
+                    true => "Added it and nothing changed?",
+                    false => "Turned it on and nothing changed?",
+                })
                 .child(button("restart", "Restart Loudpaper", false).on_click(|_, _, _| crate::quitting::restart()))
         });
         // how long meetings' sound is kept, and whether there are summaries, are theirs to choose: not put off
@@ -1509,6 +1652,7 @@ impl Render for Onboarding {
             ),
             Step::MeetingAudio => Some(self.audio_choices(cx)),
             Step::AiApps => Some(self.ai_choices(cx)),
+            Step::Pasting => self.how_to_add(),
             _ => None,
         };
         div()
@@ -1632,6 +1776,17 @@ pub mod fn_key {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_from_macos_27_3_is_the_app_added_to_a_list() {
+        for before in ["14.7", "15.6.1", "26.0", "26.4.1", "27", "27.0", "27.2.1", "", "?", "27.x"] {
+            assert!(!adds_to_a_list(before), "{before}");
+        }
+        for since in ["27.3", "27.3.1\n", "27.10", "28", "28.0"] {
+            assert!(adds_to_a_list(since), "{since}");
+        }
+        assert!(!cfg!(target_os = "macos") || macos_version().is_some_and(|version| version.contains('.')));
+    }
 
     #[test]
     fn the_face_hears_each_language_they_ticked_in_turn() {

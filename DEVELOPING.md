@@ -90,6 +90,10 @@ loses it while the old switch still looks on. To start again:
 tccutil reset Accessibility local.voice-app
 ```
 
+From macOS 27.3 the page is called System & App Protection Override. Its list has no switches, and macOS neither asks nor
+adds an app: the person does, with +. So setup shows other steps there (`is_added_to_a_list` in `onboarding.rs`), and asks
+in the way that puts the app under "Recently Requested". On earlier versions nothing changed.
+
 macOS doesn't say whether a paste arrived. Once a copy that was open while its files were replaced pasted nothing and
 said nothing, so the script closes the running copy first. The app looks in the text box for the words, and where it can't
 find them or may not look, the pill says how to paste them by hand.

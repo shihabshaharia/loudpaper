@@ -421,6 +421,10 @@ impl Preferences {
                 .on_click(cx.listener(|this, _, _, _| this.allow_pasting()))
                 .into_any_element()
         };
+        let lands = match crate::onboarding::is_added_to_a_list() {
+            true => "So your words land where the cursor is. macOS calls it System & App Protection Override",
+            false => "So your words land where the cursor is",
+        };
         let other_side = match self.other_side {
             0 => allowed("Allowed"),
             1 => button("allow-audio", "Turn on", false)
@@ -469,7 +473,7 @@ impl Preferences {
                 "Permissions",
                 vec![
                     row("Microphone", "So Loudpaper can hear you", microphone),
-                    row("Accessibility", "So your words land where the cursor is", pasting),
+                    row("Accessibility", lands, pasting),
                     row("System audio", "So meeting notes include the other side", other_side),
                 ],
             ),

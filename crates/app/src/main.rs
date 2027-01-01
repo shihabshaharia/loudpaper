@@ -2087,7 +2087,7 @@ impl VoiceApp {
                 }
                 Ask::AllowPasting => {
                     self.dismiss(cx);
-                    deliver::ask_for_accessibility();
+                    onboarding::let_it_paste();
                 }
                 Ask::Restart => quitting::restart(),
                 Ask::How(good) => {

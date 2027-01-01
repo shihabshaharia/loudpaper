@@ -372,7 +372,7 @@ impl Preferences {
     }
 
     fn allow_pasting(&mut self) {
-        crate::deliver::ask_for_accessibility();
+        crate::onboarding::let_it_paste();
     }
 
     fn show_notes_folder(&mut self, cx: &mut Context<Self>) {
