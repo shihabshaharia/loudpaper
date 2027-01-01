@@ -43,6 +43,11 @@ pub fn zipf(word: &str, language: Language) -> f32 {
     list(language).get(word.to_lowercase().as_str()).copied().unwrap_or(0.)
 }
 
+/// The words of `language` at least this common.
+pub(crate) fn at_least(zipf: f32, language: Language) -> impl Iterator<Item = &'static str> {
+    list(language).iter().filter(move |(_, z)| **z >= zipf).map(|(word, _)| *word)
+}
+
 /// Each word's Zipf frequency in `language`, 0 for one not on its list.
 fn scores(text: &str, language: Language) -> Vec<f32> {
     let list = list(language);

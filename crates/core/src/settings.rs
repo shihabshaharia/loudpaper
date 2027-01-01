@@ -56,6 +56,27 @@ impl OwnAi {
     }
 }
 
+/// The model that reads English.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum English {
+    /// Cohere Transcribe 2.0 Nano, where it's on this computer; else Parakeet.
+    #[default]
+    Cohere,
+    /// NVIDIA's Parakeet TDT 0.6B v2.
+    Parakeet,
+}
+
+impl English {
+    pub const ALL: [Self; 2] = [Self::Cohere, Self::Parakeet];
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::Cohere => "cohere",
+            Self::Parakeet => "parakeet",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub setup_done: bool,
@@ -130,6 +151,7 @@ pub struct Settings {
     /// The languages they dictate in, in [`Language::ALL`]'s order, at least one. With more than one, each dictation is
     /// read in whichever of them it sounds like.
     languages: Vec<Language>,
+    pub english: English,
     /// The microphone to use by name, or the Mac's default.
     pub microphone: Option<String>,
     /// Which letters Bangla and Hindi are typed in, everywhere and app by app.
@@ -176,6 +198,7 @@ impl Default for Settings {
             keep_meeting_audio: 0,
             meeting_audio_days: None,
             languages: vec![Language::English],
+            english: English::default(),
             microphone: None,
             output: Outputs::default(),
             unknown: Vec::new(),
@@ -272,6 +295,10 @@ impl Settings {
                         _ => Tidy::Off,
                     }
                 }
+                "english is read by" => match English::ALL.into_iter().find(|model| model.word() == value) {
+                    Some(model) => settings.english = model,
+                    None => settings.unknown.push(line.to_string()),
+                },
                 "look" => match Look::ALL.into_iter().find(|look| look.name() == value) {
                     Some(look) => settings.look = look,
                     None => settings.unknown.push(line.to_string()),
@@ -360,6 +387,7 @@ impl Settings {
             format!("hold to talk = {}", self.talk_key.word()),
             format!("keep audio of meetings = {}", self.keep_meeting_audio),
             format!("language = {language}"),
+            format!("english is read by = {}", self.english.word()),
         ];
         lines.extend(self.meeting_audio_days.map(|days| format!("days to keep the sound of meetings = {days}")));
         lines.extend(self.summaries.map(|yes| format!("write meeting summaries = {}", on(yes))));
@@ -464,6 +492,7 @@ mod tests {
             keep_meeting_audio: 7,
             meeting_audio_days: Some(7),
             languages: vec![Language::Bangla],
+            english: English::Parakeet,
             microphone: Some("MacBook Pro Microphone".into()),
             output: Outputs::default(),
             unknown: Vec::new(),

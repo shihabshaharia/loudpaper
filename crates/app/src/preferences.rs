@@ -71,6 +71,8 @@ enum Choosing {
     Remind,
     Microphone,
     Languages,
+    /// The model that reads English.
+    English,
     /// The key held to talk.
     TalkKey,
     /// Who tidies a dictation.

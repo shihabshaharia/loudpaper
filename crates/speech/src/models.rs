@@ -19,6 +19,31 @@ const WHISPER: &str = "sherpa-onnx-whisper-";
 /// VoxLingua107 language identification, from krut42/voice-lid-ecapa-voxlingua107.
 const LANGUAGE_ID: &str = "voxlingua107-ecapa-krut42";
 
+/// Cohere's small English model (Apache-2.0), packed for transcribe.cpp by Handy.
+const COHERE: &str = "cohere-transcribe-2.0-nano/cohere-transcribe-2.0-nano-Q4_K_M.gguf";
+
+/// What English is read with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum English {
+    /// Cohere Transcribe 2.0 Nano, or Parakeet where its file isn't there.
+    #[default]
+    Cohere,
+    /// NVIDIA's Parakeet TDT 0.6B v2.
+    Parakeet,
+}
+
+/// Whether this processor has what the Windows build of Cohere's engine is made for: Intel's since 2013 and AMD's since
+/// 2015 do, but for some of the cheapest.
+fn runs_cohere() -> bool {
+    #[cfg(target_arch = "x86_64")]
+    return is_x86_feature_detected!("avx2")
+        && is_x86_feature_detected!("fma")
+        && is_x86_feature_detected!("f16c")
+        && is_x86_feature_detected!("bmi2");
+    #[cfg(not(target_arch = "x86_64"))]
+    true
+}
+
 /// NVIDIA's Parakeet speech models. Neither covers Bangla or Hindi.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Parakeet {
@@ -43,11 +68,36 @@ impl Parakeet {
 #[derive(Clone, Debug)]
 pub struct Models {
     root: PathBuf,
+    english: English,
 }
 
 impl Models {
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+        Self { root: root.into(), english: English::Parakeet }
+    }
+
+    /// With English read by this one.
+    pub fn with_english(mut self, english: English) -> Self {
+        self.english = english;
+        self
+    }
+
+    /// What English is read with: the one asked for, if it's there.
+    pub fn english(&self) -> English {
+        if self.english == English::Cohere && runs_cohere() && self.cohere().is_ok() {
+            English::Cohere
+        } else {
+            English::Parakeet
+        }
+    }
+
+    /// Whether Cohere's model is here to choose.
+    pub fn has_cohere(&self) -> bool {
+        self.cohere().is_ok()
+    }
+
+    pub(crate) fn cohere(&self) -> Result<String, Error> {
+        existing(&self.root.join(COHERE))
     }
 
     pub(crate) fn silence(&self) -> Result<String, Error> {

@@ -31,6 +31,8 @@ Source: "..\licenses\*"; DestDir: "{app}\licences"
 
 [Icons]
 Name: "{userprograms}\Loudpaper"; Filename: "{app}\loudpaper.exe"; IconFilename: "{app}\Loudpaper.ico"
+; how fast this computer reads, shown in Notepad: for test versions
+Name: "{userprograms}\Loudpaper speed test"; Filename: "{app}\loudpaper.exe"; Parameters: "--speed-test"; IconFilename: "{app}\Loudpaper.ico"
 
 [Run]
 Filename: "{app}\loudpaper.exe"; Description: "Open Loudpaper"; Flags: nowait postinstall skipifsilent

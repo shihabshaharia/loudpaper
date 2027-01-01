@@ -23,11 +23,24 @@ use voice_core::{
     common_words::{commonness, english_commonness, is_english_word, zipf},
     session::{ReadError, TakeId},
     spelled_english::{in_english, with_english_from_english_model, worth_reading_hinglish},
+    words::built_in_hints,
 };
-use voice_speech::{Error, LanguageId, Models, Parakeet, Spotter, Transcriber};
+use voice_speech::{English, Error, LanguageId, Models, Spotter, Transcriber};
 
 /// How long after the last dictation the helper, and its memory, goes away.
 const QUIET: Duration = Duration::from_secs(3 * 60);
+
+/// The same, for this computer. On Windows reading the model in again took the longest of all: a laptop's disk and
+/// processor are slower, and the memory it was in is soon given to something else. So it stays there: the small English
+/// model, a quarter of a gigabyte, all day, and the bigger ones for half an hour.
+fn quiet() -> Duration {
+    if cfg!(target_os = "macos") {
+        return QUIET;
+    }
+    let saved = crate::settings::load();
+    let small = saved.languages() == [Language::English] && crate::models().english() == English::Cohere;
+    Duration::from_secs(if small { 24 * 60 * 60 } else { 30 * 60 })
+}
 /// Told apart, a recording shorter than this is read first in the language of the one before: a second of speech is
 /// too little for the spotter to go by.
 const SPOT_FROM: usize = voice_core::session::SAMPLE_RATE * 3 / 2;
@@ -113,7 +126,7 @@ impl Reader {
                             let (sentence, samples) = so_far[side].take().unwrap_or_default();
                             Ok(Ask::Live { side, sentence, samples })
                         }
-                        None if helper.is_some() => asked.recv_timeout(QUIET),
+                        None if helper.is_some() => asked.recv_timeout(quiet()),
                         None => asked.recv().map_err(Into::into),
                     },
                 };
@@ -139,6 +152,7 @@ impl Reader {
                         running(&mut helper);
                     }
                     Ok(Ask::Read { take, samples, hints, languages, meeting, going_on, whole }) => {
+                        let asked_at = Instant::now();
                         let kind = match (meeting, going_on) {
                             (Some(_), _) => MEETING,
                             (None, true) => GOING_ON,
@@ -160,6 +174,13 @@ impl Reader {
                         if read.is_none() {
                             eprintln!("speech: the helper stopped");
                             helper = None;
+                        }
+                        if meeting.is_none() {
+                            eprintln!(
+                                "speech: {:.1} s of sound, ready {:.2} s after it was asked for",
+                                samples.len() as f32 / voice_core::session::SAMPLE_RATE as f32,
+                                asked_at.elapsed().as_secs_f32()
+                            );
                         }
                         let (text, read_in) = read.unwrap_or((Err(ReadError::Failed), Language::English));
                         // a meeting's sides keep their own
@@ -483,7 +504,7 @@ fn transcriber<'a>(
 ) -> &'a Result<Transcriber, ReadError> {
     loaded[usize::from(code(language))].get_or_insert_with(|| {
         let transcriber = match language {
-            Language::English => Transcriber::parakeet(models, Parakeet::V2English),
+            Language::English => Transcriber::english(models),
             Language::Bangla => Transcriber::bangla(models),
             Language::Hindi => Transcriber::hindi(models),
         };
@@ -718,7 +739,14 @@ fn or_english(
     leaning: Leaning,
 ) -> (Answer, Language, Option<String>) {
     match (answer, heard) {
-        (Ok(text), Ok(heard)) if really_english(&heard, &text, language, leaning) => {
+        // Cohere writes Hindi and Bangla in English letters, where Parakeet leaves them out: with enough of a language's
+        // own words in what its model wrote, it's that, whatever the English model made of it
+        (Ok(text), Ok(heard))
+            if {
+                let (own, all) = own_words(&text, language);
+                own < 3 || own * 10 < all * 3
+            } && really_english(&heard, &text, language, leaning) =>
+        {
             eprintln!("speech: English after all, not {language:?}");
             (Ok(heard), Language::English, None)
         }
@@ -1150,6 +1178,15 @@ fn read(
     samples: &[f32],
     hints: &[String],
 ) -> Answer {
+    // Cohere listens for the person's own words only: the built-in ones are those Parakeet gets wrong, and the longer
+    // the list, the more ordinary words it bends
+    let own: Vec<String>;
+    let hints = if language == Language::English && models.english() == English::Cohere {
+        own = hints.iter().filter(|hint| !built_in_hints().contains(hint)).cloned().collect();
+        &own
+    } else {
+        hints
+    };
     transcriber(loaded, models, language).as_ref().map(|t| t.read(samples, hints)).map_err(|error| *error)
 }
 
@@ -1181,9 +1218,22 @@ pub fn serve(models: &Models, languages: &[Language]) {
     let mut live: Option<Result<Transcriber, ()>> = None;
     let mut tells = Tellers::default();
     tells.load_for(models, languages);
+    crate::speed_test::full_speed();
+    let loading = Instant::now();
     for language in languages {
-        transcriber(&mut loaded, models, *language);
+        // and reads a moment of nearly nothing, so the first dictation doesn't wait for what's only done once
+        if let Ok(model) = transcriber(&mut loaded, models, *language) {
+            let hush: Vec<f32> =
+                (0..voice_speech::SAMPLE_RATE).map(|n| if n % 2 == 0 { 1e-5 } else { -1e-5 }).collect();
+            model.read_with_sureness(&hush);
+        }
     }
+    eprintln!(
+        "speech: loaded in {:.2} s, English by {:?}, {} threads",
+        loading.elapsed().as_secs_f32(),
+        models.english(),
+        voice_speech::threads()
+    );
     let (mut ask, mut answers) = (io::stdin().lock(), io::stdout().lock());
     // the language, or the languages to tell apart and the one before
     let (mut which, mut before) = ([0], [0]);

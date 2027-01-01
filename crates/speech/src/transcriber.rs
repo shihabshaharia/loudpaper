@@ -3,7 +3,7 @@
 
 //! Speech to text, one sentence at a time.
 
-use crate::{Error, Models, Parakeet, SAMPLE_RATE};
+use crate::{English, Error, Models, Parakeet, SAMPLE_RATE, cohere::Cohere, threads};
 use sherpa_onnx::{
     OfflineRecognizer, OfflineRecognizerConfig, SileroVadModelConfig, VadModelConfig, VoiceActivityDetector,
 };
@@ -26,8 +26,13 @@ const CUT_FROM: usize = 45 * SAMPLE_RATE as usize;
 /// How strongly hinted words are preferred. From 2 up, the model starts hearing them in silence, over and over.
 const HINT_SCORE: f32 = 1.5;
 
+enum Engine {
+    Sherpa(OfflineRecognizer),
+    Cohere(Box<Cohere>),
+}
+
 pub struct Transcriber {
-    recognizer: OfflineRecognizer,
+    engine: Engine,
     speech: VoiceActivityDetector,
     /// Letters and signs the model can write.
     letters: HashSet<char>,
@@ -74,10 +79,16 @@ impl Transcriber {
         qwen.tokenizer = Some(tokenizer.trim_end_matches("/tokenizer_config.json").to_string());
         qwen.max_new_tokens = 1024;
         qwen.max_total_len = 4096;
-        config.model_config.num_threads = 4;
+        config.model_config.num_threads = threads();
         let recognizer = OfflineRecognizer::create(&config).ok_or(Error::ModelRejected("speech"))?;
-        Ok(Self { recognizer, speech: silence_filter(models)?, letters: HashSet::new(), pad: 0, piece: PIECE }
-            .in_pieces_of(20.))
+        Ok(Self {
+            engine: Engine::Sherpa(recognizer),
+            speech: silence_filter(models)?,
+            letters: HashSet::new(),
+            pad: 0,
+            piece: PIECE,
+        }
+        .in_pieces_of(20.))
     }
 
     /// One of AI4Bharat's IndicConformers, exported as a NeMo CTC model.
@@ -85,16 +96,47 @@ impl Transcriber {
         let mut config = OfflineRecognizerConfig::default();
         config.model_config.nemo_ctc.model = Some(model);
         config.model_config.tokens = Some(tokens);
-        config.model_config.num_threads = 4;
+        config.model_config.num_threads = threads();
         config.decoding_method = Some("greedy_search".into());
         let recognizer = OfflineRecognizer::create(&config).ok_or(Error::ModelRejected("speech"))?;
         // with no letters to spell them in, every hint is left out
-        Ok(Self { recognizer, speech: silence_filter(models)?, letters: HashSet::new(), pad, piece: PIECE })
+        Ok(Self {
+            engine: Engine::Sherpa(recognizer),
+            speech: silence_filter(models)?,
+            letters: HashSet::new(),
+            pad,
+            piece: PIECE,
+        })
     }
 
-    /// For English.
+    /// For English, by the model [`Models::english`] says.
+    pub fn english(models: &Models) -> Result<Self, Error> {
+        match models.english() {
+            English::Cohere => Self::cohere(models),
+            English::Parakeet => Self::parakeet(models, Parakeet::V2English),
+        }
+    }
+
+    /// Cohere Transcribe 2.0 Nano. Against Parakeet v2 on the same clips it got as many words of read-aloud English wrong
+    /// (3.6% and 3.9%) and fewer over noise (7.0% and 9.9%), in a third of the memory and half the time on a processor.
+    pub fn cohere(models: &Models) -> Result<Self, Error> {
+        Self::cohere_with(models, threads())
+    }
+
+    pub fn cohere_with(models: &Models, threads: i32) -> Result<Self, Error> {
+        Ok(Self {
+            engine: Engine::Cohere(Box::new(Cohere::load(&models.cohere()?, threads)?)),
+            speech: silence_filter(models)?,
+            letters: HashSet::new(),
+            pad: 0,
+            // it cuts long recordings at quiet moments by itself
+            piece: usize::MAX,
+        })
+    }
+
+    /// For English, by Parakeet.
     pub fn parakeet(models: &Models, which: Parakeet) -> Result<Self, Error> {
-        Self::parakeet_with(models, which, 4, true)
+        Self::parakeet_with(models, which, threads(), true)
     }
 
     /// The small English model, quick and rough: for words shown while someone is still talking, read again and again
@@ -103,7 +145,8 @@ impl Transcriber {
         Self::parakeet_with(models, Parakeet::Small, LIVE_THREADS, false)
     }
 
-    fn parakeet_with(models: &Models, which: Parakeet, threads: i32, beam: bool) -> Result<Self, Error> {
+    /// With `beam`, the search that takes hints; without, the quicker one.
+    pub fn parakeet_with(models: &Models, which: Parakeet, threads: i32, beam: bool) -> Result<Self, Error> {
         let rejected = || Error::ModelRejected("speech");
         let tokens_file = models.parakeet(which, "tokens.txt")?;
         let tokens = fs::read_to_string(&tokens_file).map_err(|_| rejected())?;
@@ -138,7 +181,7 @@ impl Transcriber {
 
         let letters = tokens.iter().filter_map(|t| t.chars().next().filter(|c| t.len() == c.len_utf8())).collect();
         Ok(Self {
-            recognizer: recognizer.ok_or_else(rejected)?,
+            engine: Engine::Sherpa(recognizer.ok_or_else(rejected)?),
             speech: silence_filter(models)?,
             letters,
             pad: 0,
@@ -181,6 +224,9 @@ impl Transcriber {
         if speech.is_empty() {
             return String::new();
         }
+        if let Engine::Cohere(cohere) = &self.engine {
+            return cohere.read(samples, hints).0;
+        }
         // one hint it can't spell and the engine drops them all; a slash separates them
         let can_spell = |hint: &&String| hint.chars().all(|c| c == ' ' || (c != '/' && self.letters.contains(&c)));
         let hints: Vec<&str> = hints.iter().filter(can_spell).map(String::as_str).collect();
@@ -197,9 +243,13 @@ impl Transcriber {
         if samples.len() < LEAST {
             return (String::new(), None);
         }
-        let stream = self.recognizer.create_stream();
+        let recognizer = match &self.engine {
+            Engine::Sherpa(recognizer) => recognizer,
+            Engine::Cohere(cohere) => return cohere.read(samples, &[]),
+        };
+        let stream = recognizer.create_stream();
         stream.accept_waveform(SAMPLE_RATE, samples);
-        self.recognizer.decode(&stream);
+        recognizer.decode(&stream);
         let Some(result) = stream.get_result() else { return (String::new(), None) };
         let logs = &result.ys_log_probs;
         let sure = (!logs.is_empty()).then(|| logs.iter().sum::<f32>() / logs.len() as f32);
@@ -210,18 +260,19 @@ impl Transcriber {
         if samples.len() < LEAST {
             return String::new();
         }
-        let stream = if hints.is_empty() {
-            self.recognizer.create_stream()
-        } else {
-            self.recognizer.create_stream_with_hotwords(hints)
+        let recognizer = match &self.engine {
+            Engine::Sherpa(recognizer) => recognizer,
+            Engine::Cohere(cohere) => return cohere.read(samples, &[]).0,
         };
+        let stream =
+            if hints.is_empty() { recognizer.create_stream() } else { recognizer.create_stream_with_hotwords(hints) };
         if self.pad > 0 {
             let silence = vec![0.0; self.pad];
             stream.accept_waveform(SAMPLE_RATE, &[&silence[..], samples, &silence[..]].concat());
         } else {
             stream.accept_waveform(SAMPLE_RATE, samples);
         }
-        self.recognizer.decode(&stream);
+        recognizer.decode(&stream);
         stream.get_result().map(|r| r.text.trim().to_string()).unwrap_or_default()
     }
 }

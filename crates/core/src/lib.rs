@@ -26,6 +26,7 @@ pub mod router;
 pub mod session;
 pub mod settings;
 pub mod silent_mic;
+pub mod sounds_like;
 pub mod spelled_english;
 pub mod talk_key;
 pub mod transcript;

@@ -46,6 +46,7 @@ mod scroll_bar;
 mod settings;
 mod shortcut;
 mod sounds;
+mod speed_test;
 mod store;
 mod system_audio;
 mod text_box;
@@ -94,7 +95,7 @@ use voice_core::{
     output::{Format, Outputs},
     router::{AppCatalog, Command},
     session::{Delivery, Effect, PASTED_MS, Problem, ReadError, SAMPLE_RATE, Session, TakeId, View},
-    settings::{Settings, Tidy},
+    settings::{English, Settings, Tidy},
     silent_mic::SilentMic,
     words::{all_hints, spell_meeting},
 };
@@ -774,6 +775,10 @@ impl VoiceApp {
         // on another microphone once the dictation is over
         self.wake_moves |= now.microphone != before.microphone;
         self.session.set_languages(now.languages());
+        // the helper loads the other one
+        if now.english != before.english {
+            self.reader.reload();
+        }
         self.output = now.output.clone();
         shortcut::use_key(now.talk_key);
 
@@ -1478,6 +1483,13 @@ impl VoiceApp {
         true
     }
 
+    /// Has the models in memory before the first dictation, where loading them takes long enough to wait for.
+    fn ready_ahead(&self) {
+        if !cfg!(target_os = "macos") && fetch::can_read_some(self.session.reading()) {
+            self.reader.warm();
+        }
+    }
+
     /// Fetches what the settings want now (a language just chosen, summaries said yes to), and has models fetched
     /// since found: the speech helper starts afresh, and the wake word listens at once.
     fn fetch_wanted(&mut self) {
@@ -1499,6 +1511,7 @@ impl VoiceApp {
         }
         eprintln!("fetch: {} ready to use", new.iter().map(|pack| pack.name()).collect::<Vec<_>>().join(", "));
         self.reader.reload();
+        self.ready_ahead();
         self.summaries_wait |= new.contains(&fetch::Pack::Summaries);
         if new.contains(&fetch::Pack::English) && saved.wake_word_on && self.wake.is_none() {
             self.wake_again_at = Some(Instant::now());
@@ -2640,7 +2653,11 @@ fn keep_recording(folder: &Path, samples: &[f32]) {
 }
 
 fn models() -> Models {
-    Models::new(models_folder())
+    let english = match settings::load().english {
+        English::Cohere => voice_speech::English::Cohere,
+        English::Parakeet => voice_speech::English::Parakeet,
+    };
+    Models::new(models_folder()).with_english(english)
 }
 
 /// `LOUDPAPER_MODELS`, or inside the app bundle, or, in builds for development only, this repo's `models/`, or else the
@@ -2728,6 +2745,7 @@ fn is_only_copy() -> bool {
 static SETUP_WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn main() -> Result<(), Box<dyn Error>> {
+    let opened = Instant::now();
     let mut args = std::env::args().skip(1);
     let mut keep = None;
     let mut set_up = false;
@@ -2748,6 +2766,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         Some(place::PUT_IN_PLACE) => {
             place::put_in_place(args);
+            return Ok(());
+        }
+        // how fast this computer reads, for a file to show
+        Some("--speed-test") => {
+            speed_test::run(&models(), args.next());
             return Ok(());
         }
         Some("--reader") => {
@@ -2787,7 +2810,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     if let Some(what) = carried {
         eprintln!("{what}");
     }
-    let application = gpui_platform::application();
+    // Closing every window leaves it running, in the menu bar or beside the clock: dictation needs none. GPUI does so
+    // by itself only on a Mac; elsewhere the last window closed, even the pill after a dictation, ended the app.
+    let application = gpui_platform::application().with_quit_mode(gpui::QuitMode::Explicit);
     // opened again while it runs, or its Dock icon clicked; while it's being set up, that window is there already
     application.on_reopen(|cx| {
         if settings::load().setup_done && !onboarding::is_open() {
@@ -2807,6 +2832,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         let app = cx.new(|cx| match VoiceApp::new(demo, keep, set_up, cx) {
             Ok(mut app) => {
                 place::has_opened();
+                app.ready_ahead();
+                eprintln!("ready {:.2} s after it was opened", opened.elapsed().as_secs_f32());
                 if let Some(stop_after) = take_notes {
                     app.toggle_meeting();
                     if let Some(seconds) = stop_after {

@@ -38,7 +38,7 @@ use voice_core::{
     hold::TalkKey,
     onboarding::Permission,
     output::Format,
-    settings::{AUDIO_DAYS, Look, OwnAi, REMIND_MINUTES, Tidy},
+    settings::{AUDIO_DAYS, English, Look, OwnAi, REMIND_MINUTES, Tidy},
 };
 
 const LOGIN_SETTINGS: &str = "x-apple.systempreferences:com.apple.LoginItems-Settings.extension";
@@ -194,6 +194,14 @@ fn option(
         .hover(|style| style.bg(rgba(SOFT)))
         .child(div().flex_1().min_w_0().flex().flex_col().child(div().truncate().child(what.into())).children(note))
         .child(icon(Icon::Check, 14., CLAY).opacity(if chosen { 1. } else { 0. }))
+}
+
+/// The model that reads English, and what it's better at.
+fn english_name(model: English) -> (&'static str, &'static str) {
+    match model {
+        English::Cohere => ("Cohere Nano", "Quicker, less memory, better in noise"),
+        English::Parakeet => ("Parakeet v2", "The one before"),
+    }
 }
 
 fn letters(language: Language, format: Format) -> &'static str {
@@ -768,6 +776,23 @@ impl Preferences {
             .collect()
         };
         let mut rows = vec![row("You speak", note, self.select("languages", names, Choosing::Languages, options, cx))];
+        // only where there's one to choose: Cohere's isn't downloaded by the app yet
+        if chosen.contains(&Language::English) && crate::models().has_cohere() {
+            let now = self.saved.english;
+            let options = |cx: &mut Cx| {
+                let each = English::ALL.into_iter().enumerate();
+                each.map(|(n, model)| {
+                    let (name, note) = english_name(model);
+                    option(("english", n), name, note, model == now).on_click(cx.listener(move |this, _, _, cx| {
+                        this.choosing = None;
+                        this.change(cx, |s| s.english = model);
+                    }))
+                })
+                .collect()
+            };
+            let select = self.select("english", english_name(now).0, Choosing::English, options, cx);
+            rows.push(row("English is read by", "", select));
+        }
         for (language, format) in [(Language::Bangla, output.bangla), (Language::Hindi, output.hindi)] {
             if chosen.contains(&language) {
                 let what = format!("{} is typed in", name(language));

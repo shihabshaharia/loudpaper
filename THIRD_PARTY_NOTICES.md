@@ -69,6 +69,11 @@ Models are downloaded by the app (or, for development, `scripts/fetch-models.sh`
   `ai4bharat-indicconformer-bn-onnx`, which states no licence of its own that I could find.
 - Hindi IndicConformer by AI4Bharat, for Hindi dictation: MIT (its model card). The ONNX export used is OpenVoiceOS's
   `ai4bharat-indicconformer-hi-onnx`, which states no licence of its own either.
+- Cohere Transcribe 2.0 Nano by Cohere, for English, as packed for transcribe.cpp (Q4_K_M) by Handy Computer: Apache
+  2.0. Fetched by the app on Windows. It runs on transcribe.cpp (https://github.com/handy-computer/transcribe.cpp) and ggml:
+  MIT. Their code is in this repo, in [vendor/transcribe-cpp-sys](vendor/transcribe-cpp-sys), with its
+  [licence](vendor/transcribe-cpp-sys/LICENSE) and
+  [what Loudpaper changed](vendor/transcribe-cpp-sys/LOUDPAPER.md).
 - VoxLingua107 language identification (SpeechBrain's ECAPA-TDNN, trained on VoxLingua107), to tell Bangla from
   Hindi when several languages are chosen: Apache 2.0. The int8 ONNX export by krut42 (27 MB) is fetched by
   `scripts/fetch-language-models.sh voxlingua`. It runs on the ONNX Runtime that sherpa-onnx carries.

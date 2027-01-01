@@ -11,7 +11,7 @@
 //! heard as two ("post hog", "open-ai"), and for longer words one letter off ("post hoc"), as long as it starts with the
 //! same letter.
 
-use crate::lang::is_word_char;
+use crate::{lang::is_word_char, sounds_like::spell_by_sound};
 use std::sync::OnceLock;
 
 /// One line of the person's list.
@@ -294,7 +294,8 @@ pub fn spell_words(text: &str, words: &[Word]) -> String {
 
 /// The person's own words. Any spelling counts, and long words may be one letter off.
 fn spell_own(text: &str, words: &[Word]) -> String {
-    spell_fuzzy(spell_listed(text, words), words).into_iter().collect()
+    let text: String = spell_fuzzy(spell_listed(text, words), words).into_iter().collect();
+    spell_by_sound(&text, words)
 }
 
 /// The person's own words in a meeting, only as they listed them. The built-in vocabulary is for what's dictated: in a

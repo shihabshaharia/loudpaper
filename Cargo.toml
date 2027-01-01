@@ -2,6 +2,8 @@
 resolver = "3"
 members = ["crates/app", "crates/core", "crates/mcp", "crates/notes", "crates/speech"]
 default-members = ["crates/app"]
+# other projects' code, each with its own licence
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.1.2"
@@ -11,6 +13,10 @@ license = "AGPL-3.0-only"
 authors = ["Shihab Shaharia"]
 repository = "https://github.com/shihabshaharia/loudpaper"
 publish = false
+
+# Loudpaper's own copy, so Cohere's model can listen for names: see vendor/transcribe-cpp-sys/LOUDPAPER.md
+[patch.crates-io]
+transcribe-cpp-sys = { path = "vendor/transcribe-cpp-sys" }
 
 # Dependencies without debug info: much smaller target folder, faster links.
 [profile.dev]

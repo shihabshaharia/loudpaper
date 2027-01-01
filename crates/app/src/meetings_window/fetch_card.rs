@@ -63,6 +63,7 @@ fn sentence(words: &str) -> String {
 fn note(pack: Pack, reads_some: bool) -> &'static str {
     match pack {
         Pack::Summaries => "Summaries start once it’s in. Everything else works meanwhile",
+        Pack::QuickEnglish if reads_some => "Dictation works meanwhile, and is quicker once it’s in",
         _ if reads_some => "Your other languages work meanwhile",
         _ => "Dictation and meeting notes start working once it’s in",
     }

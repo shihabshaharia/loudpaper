@@ -35,6 +35,8 @@ const TAR: &str = if cfg!(windows) { r"C:\Windows\System32\tar.exe" } else { "/u
 pub enum Pack {
     /// Dictation, meetings and the wake word, in English: always wanted.
     English,
+    /// Cohere's small English model, quicker on a laptop's processor than the one in [`Self::English`].
+    QuickEnglish,
     Bangla,
     Hindi,
     /// Hindi dictations with English in them, read again for their English: with Hindi and English both chosen.
@@ -47,6 +49,7 @@ impl Pack {
     pub fn name(self) -> &'static str {
         match self {
             Self::English => "English",
+            Self::QuickEnglish => "Quicker English",
             Self::Bangla => "Bangla",
             Self::Hindi => "Hindi",
             Self::Hinglish => "Hindi with English",
@@ -62,6 +65,7 @@ impl Pack {
     fn parts(self) -> &'static [Part] {
         match self {
             Self::English => ENGLISH,
+            Self::QuickEnglish => QUICK_ENGLISH,
             Self::Bangla => BANGLA,
             Self::Hindi => HINDI,
             Self::Hinglish => HINGLISH,
@@ -108,12 +112,17 @@ pub fn can_read(languages: &[Language]) -> bool {
 }
 
 /// Every pack, in the order they're fetched.
-pub const ALL: [Pack; 5] = [Pack::English, Pack::Bangla, Pack::Hindi, Pack::Hinglish, Pack::Summaries];
+pub const ALL: [Pack; 6] =
+    [Pack::English, Pack::QuickEnglish, Pack::Bangla, Pack::Hindi, Pack::Hinglish, Pack::Summaries];
 
 /// The packs these settings want: their languages', and the summary model if they said yes to it and nobody else writes them, or
 /// want dictations tidied on this Mac.
 pub fn wanted(settings: &Settings) -> Vec<Pack> {
     let mut packs = Pack::for_languages(settings.languages());
+    // not on a Mac yet: there it's only being tried
+    if cfg!(windows) && settings.languages().contains(&Language::English) {
+        packs.insert(1, Pack::QuickEnglish);
+    }
     if settings.needs_model() {
         packs.push(Pack::Summaries);
     }
@@ -179,6 +188,14 @@ impl Part {
         }
     }
 }
+
+/// Cohere Transcribe 2.0 Nano, packed for transcribe.cpp by Handy. From one commit, which can't change.
+const QUICK_ENGLISH: &[Part] = &[Part {
+    url: "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q4_K_M.gguf",
+    sha256: Some("96685bb54510d43e6cd7c729d02931a232466721cc4de3cec5d5d4f3438bcf81"),
+    size: 334_728_224,
+    how: How::File("cohere-transcribe-2.0-nano/cohere-transcribe-2.0-nano-Q4_K_M.gguf"),
+}];
 
 const ENGLISH: &[Part] = &[
     // the silence filter

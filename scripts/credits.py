@@ -43,6 +43,8 @@ def main():
     names = subprocess.run(
         ["git", "ls-files", "-co", "--exclude-standard"], cwd=ROOT, check=True, capture_output=True, text=True
     ).stdout.splitlines()
+    # other projects' code keeps its own notices
+    names = [n for n in names if not n.startswith("vendor/")]
     wrong, files = [], [ROOT / n for n in names if Path(n).suffix in MARKS and (ROOT / n).is_file()]
     for path in files:
         text = path.read_text(encoding="utf-8")

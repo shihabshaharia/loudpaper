@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# On GitHub's Windows: closes each of Loudpaper's windows and sees that it goes on, then dictates a recording with no
+# window open. Before, the last window closed ended the app. Its settings are its own. Takes the program to try.
+param([string]$Program = "target/release/loudpaper.exe")
+New-Item -ItemType Directory -Force stays | Out-Null
+$env:LOUDPAPER_SETTINGS = "$PWD/stays/settings.txt"
+$env:LOUDPAPER_MEETINGS = "$PWD/stays/Meetings"
+$env:LOUDPAPER_NO_SOUND = "1"
+$env:LOUDPAPER_MODELS = "$PWD/models"
+$wrong = 0
+function Say($what, $right) { "$(if ($right) { 'ok   ' } else { 'WRONG' }) $what"; if (-not $right) { $script:wrong++ } }
+Add-Type @"
+using System; using System.Runtime.InteropServices; using System.Text;
+public static class Win {
+  delegate bool Each(IntPtr window, IntPtr extra);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr extra);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+  // how many windows of a process can be seen; each asked to close, as its X does, if `close`
+  public static int Windows(uint wanted, bool close) {
+    int n = 0;
+    EnumWindows((window, _) => {
+      uint process; GetWindowThreadProcessId(window, out process);
+      if (process == wanted && IsWindowVisible(window)) { n++; if (close) PostMessage(window, 0x10, IntPtr.Zero, IntPtr.Zero); }
+      return true;
+    }, IntPtr.Zero);
+    return n;
+  }
+}
+"@
+foreach ($window in "set-up", "meetings", "settings") {
+  "$(if ($window -eq 'set-up') { '' } else { 'setup = done' })" | Set-Content stays/settings.txt
+  $app = Start-Process $Program "--$window" -PassThru -NoNewWindow -RedirectStandardError "stays/$window.log" -RedirectStandardOutput stays/out.log
+  Start-Sleep 12
+  Say "$window is open" ([Win]::Windows($app.Id, $false) -gt 0)
+  [Win]::Windows($app.Id, $true) | Out-Null
+  Start-Sleep 5
+  Say "$window closed: no window left" ([Win]::Windows($app.Id, $false) -eq 0)
+  Say "$window closed: still running" (-not $app.HasExited)
+  if ($window -eq "meetings" -and -not $app.HasExited) {
+    # the talk key with every window closed: heard, and the pill that says there's no microphone here comes and goes
+    [Win]::keybd_event(0xA3, 0, 1, [UIntPtr]::Zero); Start-Sleep 2; [Win]::keybd_event(0xA3, 0, 3, [UIntPtr]::Zero)
+    Start-Sleep 12
+    Say "the talk key was heard" ([bool](Select-String -Path "stays/$window.log" -Pattern "Start" -Quiet))
+    Say "the pill came and went: still running" (-not $app.HasExited)
+  }
+  Get-Content "stays/$window.log" -Tail 15
+  if (-not $app.HasExited) { Stop-Process $app }
+  Start-Sleep 2
+}
+# a recording dictated with no window open; it ends by itself 15 s after the words are in, so well before that it must
+# still be there, its pill gone
+"setup = done" | Set-Content stays/settings.txt
+$clip = (Get-ChildItem models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/test_wavs/*.wav)[0].FullName
+$began = Get-Date
+$app = Start-Process $Program "--demo", "`"$clip`"" -PassThru -NoNewWindow -RedirectStandardError stays/demo.log -RedirectStandardOutput stays/demo.out.log
+$app.WaitForExit(90000) | Out-Null
+Get-Content stays/demo.log -Tail 25
+Say "dictated with no window open" ([bool](Select-String -Path stays/demo.log -Pattern "ready .* s after it was asked for" -Quiet))
+Say "Quit ends it" ($app.HasExited)
+"it ran for $([int]((Get-Date) - $began).TotalSeconds) s"
+exit $wrong
