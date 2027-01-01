@@ -275,6 +275,8 @@ def plain_page(source, at, heading, title, about, main):
     colours = re.search(r"/\* the colours of .*?(?=/\* paper and windows)", source, re.S)[0]
     fonts = re.search(r'<link rel="preconnect".*?display=swap">', source, re.S)[0]
     return f"""<!DOCTYPE html>
+<!-- SPDX-FileCopyrightText: 2026 Shihab Shaharia -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <html lang="en">
 <head>
 <meta charset="utf-8">

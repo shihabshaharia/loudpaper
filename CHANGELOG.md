@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 Shihab Shaharia -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+
 # What's new in Loudpaper
 
 Every version, newest first. The [download page](https://github.com/shihabshaharia/loudpaper/releases) has the files.

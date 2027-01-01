@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Shihab Shaharia -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- What Windows is told about the copy in the Microsoft Store. The name and the publisher are the ones the Store gave
      Loudpaper; scripts/store/pack.ps1 puts the version in. -->
 <Package

@@ -1,3 +1,6 @@
+; SPDX-FileCopyrightText: 2026 Shihab Shaharia
+; SPDX-License-Identifier: AGPL-3.0-only
+
 ; Makes the Windows installer: iscc /DVersion=0.1.1 scripts\loudpaper.iss, after cargo build --release -p voice-app.
 ; For the person who runs it only, so Windows asks for no administrator.
 [Setup]

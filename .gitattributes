@@ -1,2 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # the word lists and fixtures are read as they are, so Windows must not change their line endings
 * text=auto eol=lf

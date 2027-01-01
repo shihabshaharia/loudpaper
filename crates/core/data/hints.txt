@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
 # Made by scripts/vocabulary/build.py from the lists there. Edit those, not this.
 Claude Opus
 Claude Cowork

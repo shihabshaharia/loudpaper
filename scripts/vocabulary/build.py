@@ -123,7 +123,9 @@ def main():
             lines.append(spelling + (": " + ", ".join(forms) if forms else ""))
             if spelling in hinted and not plain or spelling in hinted and spelling.lower() not in any_word:
                 hints.append(spelling)
-    head = "# Made by scripts/vocabulary/build.py from the lists there. Edit those, not this.\n"
+    # the credit lines scripts/credits.py looks for
+    head = "# SPDX-FileCopyrightText: 2026 Shihab Shaharia\n# SPDX-License-Identifier: AGPL-3.0-only\n"
+    head += "# Made by scripts/vocabulary/build.py from the lists there. Edit those, not this.\n"
     open(os.path.join(DATA, "vocabulary.txt"), "w").write(head + "\n".join(lines) + "\n")
     open(os.path.join(DATA, "hints.txt"), "w").write(head + "\n".join(hints) + ("\n" if hints else ""))
     print(f"{len(lines)} words, {len(hints)} hints; left out {dropped['everyday']} everyday words and {dropped['forms']} forms")
