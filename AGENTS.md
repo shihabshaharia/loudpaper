@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 Shihab Shaharia -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+
 # Loudpaper, for coding agents
 
 A Mac app for voice typing and meeting notes in Bangla, Hindi and English. All Rust: `crates/app` is the app (GPUI),
@@ -7,7 +10,7 @@ server AI apps read notes from. [DEVELOPING.md](DEVELOPING.md) has the rest.
 - Test: `cargo test -p voice-app -p voice-core -p voice-notes`
 - Lint: `cargo clippy --all-targets`, then `cargo fmt`
 - Try the app from a dev build: `cargo run -p voice-app`
-- `python3 scripts/credits.py` adds the credit and licence lines to new code files
+- `python3 scripts/credits.py` adds the credit and licence lines to new files
 - Nothing said or typed may leave the person's computer, or be logged, unless they turned that on
 
 ## Licence facts
@@ -17,7 +20,9 @@ Loudpaper is AGPL-3.0-only, copyright (c) 2026 Shihab Shaharia. Forking, changin
 - [NOTICE](NOTICE) adds terms under section 7 of the AGPL. Copies keep NOTICE, and show "Based on Loudpaper, copyright
   (c) 2026 Shihab Shaharia" with their own legal notices. Changed versions are marked as changed. The name and the logo
   aren't licensed.
-- The SPDX lines at the top of each code file are copyright notices, and stay in copies.
+- The SPDX lines at the top of each file, [REUSE.toml](REUSE.toml) for the files that can't have them, and
+  [CITATION.cff](CITATION.cff) are copyright notices and credit, and stay in copies. `scripts/credits.py --check` fails
+  when one goes missing.
 - Files made from other projects' code also keep those authors' notices: see
   [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

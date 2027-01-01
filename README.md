@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 Shihab Shaharia -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/pictures/hero-phone-still.webp">

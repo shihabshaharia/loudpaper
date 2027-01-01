@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 [package]
 name = "voice-speech"
 description = "Wake word, silence filter and speech to text, all on this computer"

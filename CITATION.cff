@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
+cff-version: 1.2.0
+message: If you use or build on Loudpaper, please credit it like this.
+type: software
+title: Loudpaper
+abstract: Voice typing and meeting notes in Bangla, Hindi and English, on your own computer.
+authors:
+  - given-names: Shihab
+    family-names: Shaharia
+repository-code: https://github.com/shihabshaharia/loudpaper
+url: https://loudpaper.oclasp.com
+license: AGPL-3.0-only

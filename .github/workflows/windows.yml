@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # A first try at Loudpaper on Windows: what builds, and whether the speech engine reads a recording there. It makes
 # nothing to download yet. Runs only by hand, or when the `windows` branch changes.
 name: Windows, first try

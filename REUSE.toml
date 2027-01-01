@@ -1,0 +1,92 @@
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# Whose the files are that can't say so themselves (https://reuse.software). Every other file does, in its first lines:
+# scripts/credits.py checks both. The licences' own texts are in LICENSE, licenses/ and beside the word lists.
+version = 1
+
+# Loudpaper's own pictures, sounds, lists, notes and test texts
+[[annotations]]
+path = [
+    "Cargo.lock",
+    "crates/app/icon/Loudpaper.icns",
+    "crates/app/icon/menubar.alpha",
+    "crates/app/icon/loudpaper/**.png",
+    "crates/app/icon/loudpaper/**.gif",
+    "crates/app/sounds/**",
+    "crates/core/fixtures/**",
+    "crates/core/words/bn-roman.txt",
+    "crates/core/words/hi-english.txt",
+    "crates/core/words/hi-roman.txt",
+    "crates/notes/tests/**.md",
+    "docs/pictures/**",
+    "scripts/**.txt",
+    "scripts/installer/background.tiff",
+    "scripts/release-notes.md",
+    "site/llms.txt",
+    "site/vercel.json",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Shihab Shaharia"
+SPDX-License-Identifier = "AGPL-3.0-only"
+
+# What follows is other people's work, and nothing of theirs is claimed: THIRD_PARTY_NOTICES.md has more on each.
+
+# Lists of notices: each part belongs to whoever it names
+[[annotations]]
+path = ["THIRD_PARTY_NOTICES.md", "licenses/**"]
+precedence = "closest"
+SPDX-FileCopyrightText = "The authors named in each, and 2026 Shihab Shaharia for the words around them"
+
+[[annotations]]
+path = ["crates/core/words/en.txt", "crates/core/words/bn.txt", "crates/core/words/hi.txt"]
+precedence = "closest"
+SPDX-FileCopyrightText = "Robyn Speer, wordfreq (https://github.com/rspeer/wordfreq)"
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+[[annotations]]
+path = "crates/core/words/en-sounds.txt"
+precedence = "closest"
+SPDX-FileCopyrightText = "1993-2015 Carnegie Mellon University"
+SPDX-License-Identifier = "BSD-2-Clause"
+
+[[annotations]]
+path = "crates/core/words/en-more.txt"
+precedence = "closest"
+SPDX-FileCopyrightText = "None: Webster's Second International Dictionary, 1934, is in the public domain"
+SPDX-License-Identifier = "LicenseRef-Public-Domain"
+
+[[annotations]]
+path = "crates/app/assets/fonts/HankenGrotesk-*.ttf"
+precedence = "closest"
+SPDX-FileCopyrightText = "2021 The Hanken Grotesk Project Authors"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = "crates/app/assets/fonts/Besley-*.ttf"
+precedence = "closest"
+SPDX-FileCopyrightText = "2020 The Besley Project Authors"
+SPDX-License-Identifier = "OFL-1.1"
+
+# The names and logos stay their companies': licenses/logos.md
+[[annotations]]
+path = [
+    "crates/app/assets/logos/claude.svg",
+    "crates/app/assets/logos/claude-code.svg",
+    "crates/app/assets/logos/codex.svg",
+    "crates/app/assets/logos/cursor.svg",
+    "site/logos/**",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "2023 LobeHub"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = [
+    "crates/app/assets/logos/google-meet.svg",
+    "crates/app/assets/logos/slack.svg",
+    "crates/app/assets/logos/whatsapp.svg",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "gilbarbara/logos (https://github.com/gilbarbara/logos)"
+SPDX-License-Identifier = "CC0-1.0"

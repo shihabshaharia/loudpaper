@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 Shihab Shaharia -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+
 # Developing Loudpaper
 
 All Rust: GPUI for the screens, sherpa-onnx for speech, llama.cpp for summaries. The crates still carry the working name,
