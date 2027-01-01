@@ -58,11 +58,14 @@ foreach ($window in "set-up", "meetings", "settings") {
   $app = Start-Process $Program "--$window" -PassThru -NoNewWindow -RedirectStandardError "stays/$window.log" -RedirectStandardOutput stays/out.log
   # asked as it opens, twice a second: when it doesn't answer, and for how long
   $opening = [Diagnostics.Stopwatch]::StartNew()
+  $worst = 0
   while ($opening.Elapsed.TotalSeconds -lt 12) {
     $at = $opening.Elapsed.TotalSeconds; $ms = [Win]::Answers($app.Id)
+    if ($at -gt 3 -and $ms -gt $worst) { $worst = $ms }
     if ($ms -gt 200) { "  $([math]::Round($at, 1)) s after it was opened it took $ms ms to answer" }
     Start-Sleep -Milliseconds 500
   }
+  Say "$window answers at once: $worst ms at worst" ($worst -lt 1000)
   Say "$window is open" ([Win]::Windows($app.Id, $false) -gt 0)
   [Win]::Seen
   "it answers in $([Win]::Answers($app.Id)), $([Win]::Answers($app.Id)) and $([Win]::Answers($app.Id)) ms"

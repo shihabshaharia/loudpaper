@@ -8,7 +8,23 @@ use super::notes::{MONTH_NAMES, MONTHS, When};
 const WEEKDAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 impl When {
+    /// By this PC's clock. Asked every second: never by starting a program, as on the Mac, whose `date` Windows has only
+    /// where Git brought one, and there it held the whole app up for five seconds each time.
+    #[cfg(windows)]
+    pub fn now() -> Option<Self> {
+        // SAFETY: takes nothing, and gives back plain numbers
+        let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+        Some(Self {
+            year: t.wYear.into(),
+            month: t.wMonth.into(),
+            day: t.wDay.into(),
+            hour: t.wHour.into(),
+            minute: t.wMinute.into(),
+        })
+    }
+
     /// By this Mac's clock.
+    #[cfg(not(windows))]
     pub fn now() -> Option<Self> {
         let out = std::process::Command::new("date").arg("+Meeting %Y-%m-%d %H.%M").output().ok()?;
         Self::from_name(String::from_utf8(out.stdout).ok()?.trim())

@@ -2661,10 +2661,9 @@ fn named_inside(folder: &Path, name: &str) -> bool {
 }
 
 fn meeting_time() -> String {
-    let local = std::process::Command::new("date").arg("+%Y-%m-%d %H.%M").output();
-    local.ok().and_then(|out| String::from_utf8(out.stdout).ok()).map_or_else(
+    meetings_window::notes::When::now().map_or_else(
         || SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_secs()).to_string(),
-        |text| text.trim().to_string(),
+        |now| now.stamp(),
     )
 }
 

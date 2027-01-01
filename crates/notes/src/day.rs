@@ -92,7 +92,22 @@ impl fmt::Display for Day {
     }
 }
 
+/// Today on this PC.
+#[cfg(windows)]
+pub fn today() -> Option<Day> {
+    // year, month, day of the week, day, hour, minute, second, millisecond
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetLocalTime(time: *mut [u16; 8]);
+    }
+    let mut time = [0; 8];
+    // SAFETY: it fills in a SYSTEMTIME, which is eight u16
+    unsafe { GetLocalTime(&mut time) };
+    Day::from_civil(time[0].into(), time[1].into(), time[3].into())
+}
+
 /// Today on this Mac, as the app names its meetings (`date`), so both agree on the local day.
+#[cfg(not(windows))]
 pub fn today() -> Option<Day> {
     let out = std::process::Command::new("date").arg("+%Y-%m-%d").output().ok()?;
     let text = String::from_utf8(out.stdout).ok()?;
@@ -104,6 +119,12 @@ pub fn today() -> Option<Day> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn today_is_within_a_day_of_the_clock() {
+        let clock = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() / 86_400;
+        assert!((today().unwrap().0 - clock as i64).abs() <= 1);
+    }
 
     #[test]
     fn days_go_to_dates_and_back() {
