@@ -10,7 +10,9 @@ server AI apps read notes from. [DEVELOPING.md](DEVELOPING.md) has the rest.
 - Test: `cargo test -p voice-app -p voice-core -p voice-notes`
 - Lint: `cargo clippy --all-targets`, then `cargo fmt`
 - Try the app from a dev build: `cargo run -p voice-app`
-- `python3 scripts/credits.py` adds the credit and licence lines to new files
+- Every new file gets the credit: it starts with the two SPDX lines (`python3 scripts/credits.py` adds them), or, if it
+  can't hold them, is listed in [REUSE.toml](REUSE.toml) under whoever made it. The check on GitHub fails without it
+- `git config core.hooksPath scripts/hooks`, once after cloning, has each commit look after that
 - Nothing said or typed may leave the person's computer, or be logged, unless they turned that on
 
 ## Licence facts

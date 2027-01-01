@@ -23,7 +23,7 @@ MARKS |= {".cff": "#", ".gitignore": "#", ".html": "<!--", ".svg": "<!--", ".md"
 # Windows' own
 MARKS |= {".gitattributes": "#", ".rc": "//", ".iss": ";", ".xml": "<!--"}
 # files of other kinds that take a # line
-NAMED = {"site/robots.txt": "#", "crates/core/data/hints.txt": "#", "crates/core/data/vocabulary.txt": "#"}
+NAMED = {"scripts/hooks/pre-commit": "#", "site/robots.txt": "#", "crates/core/data/hints.txt": "#", "crates/core/data/vocabulary.txt": "#"}
 # lines that have to stay as they are, by file
 KEPT = {
     "NOTICE": ["Copyright (c) 2026 Shihab Shaharia", "Based on Loudpaper, copyright (c) 2026 Shihab Shaharia"],

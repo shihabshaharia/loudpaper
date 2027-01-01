@@ -1,0 +1,15 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Shihab Shaharia
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# Adds the credit and licence lines to files that lack them, and stops the commit so they can go in with it.
+# Switched on by: git config core.hooksPath scripts/hooks
+cd "$(git rev-parse --show-toplevel)" || exit 1
+added=$(python3 scripts/credits.py) || exit 1
+case $added in
+*"added to"*)
+    echo "$added"
+    echo "Look them over, then git add and commit again."
+    exit 1
+    ;;
+esac
