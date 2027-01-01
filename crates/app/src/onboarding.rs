@@ -82,8 +82,14 @@ pub struct Onboarding {
     fn_taken: Option<String>,
     /// They're pressing one of their own.
     asking: Option<Asking>,
-    /// That key was pressed at its step, and heard.
+    /// The ones to choose from, and on Windows whether the right Ctrl is one: only once it was pressed.
+    keys: Vec<TalkKey>,
+    right_ctrl: bool,
+    /// That key was pressed at its step, and heard; and since when it's waited for.
     key_works: bool,
+    waits_since: Instant,
+    /// It's been a while, and nothing was heard: there's a way to go on without.
+    unheard: bool,
     /// AI apps connected here, and the one being connected.
     connected: Vec<AiApp>,
     connecting: Option<AiApp>,
@@ -127,6 +133,14 @@ fn being_said(passed: Duration, lines: usize) -> Option<(usize, f32)> {
 /// As a voice goes up and down in a line.
 fn as_said(clock: f32) -> f32 {
     (0.6 + 0.3 * (clock * 7.3).sin() + 0.2 * (clock * 12.1).sin()).clamp(0.2, 1.)
+}
+
+/// How long a key that isn't heard is waited for before there's a way on without it.
+const UNHEARD_AFTER: Duration = Duration::from_secs(6);
+
+/// The keys to choose from, to hold to talk.
+pub fn talk_keys() -> Vec<TalkKey> {
+    TalkKey::suggested(crate::shortcut::right_ctrl_heard(), crate::shortcut::right_alt_types())
 }
 
 /// What the Mac allows right now.
@@ -223,6 +237,8 @@ impl Onboarding {
         let (saved, fn_taken) = (settings::load(), fn_key::taken());
         // someone new starts with the one suggested
         let talk = match fn_taken {
+            // setup left half way while the right Ctrl was suggested: this keyboard may have none
+            _ if cfg!(windows) && !saved.setup_done && saved.talk_key == TalkKey::Fn => TalkKey::default(),
             Some(_) if !saved.setup_done && saved.talk_key == TalkKey::Fn => TalkKey::RightOption,
             _ => saved.talk_key,
         };
@@ -241,7 +257,11 @@ impl Onboarding {
             talk,
             fn_taken,
             asking: None,
+            keys: talk_keys(),
+            right_ctrl: crate::shortcut::right_ctrl_heard(),
             key_works: false,
+            waits_since: Instant::now(),
+            unheard: false,
             connected: Vec::new(),
             connecting: None,
             ai_problem: None,
@@ -316,6 +336,16 @@ impl Onboarding {
     /// Called often: takes the key they pressed, to talk with from now on.
     pub fn look_at_keys(&mut self, in_front: bool, cx: &mut Context<Self>) {
         let shown = in_front && self.tries_key();
+        // pressed for the first time: there is one
+        if shown && crate::shortcut::right_ctrl_heard() != self.right_ctrl {
+            self.right_ctrl = true;
+            self.keys = talk_keys();
+            cx.notify();
+        }
+        let unheard = shown && self.waits_for_key() && self.waits_since.elapsed() >= UNHEARD_AFTER;
+        if unheard && !std::mem::replace(&mut self.unheard, true) {
+            cx.notify();
+        }
         match Asking::look(&mut self.asking, shown) {
             Look::Same => {}
             Look::Changed => cx.notify(),
@@ -333,6 +363,11 @@ impl Onboarding {
         self.talk_with(self.talk, cx);
     }
 
+    /// On Windows nothing says which keys a keyboard has, so the step waits until the one chosen is heard.
+    fn waits_for_key(&self) -> bool {
+        cfg!(windows) && self.step() == Step::TalkKey && !self.key_works
+    }
+
     pub fn key_heard(&mut self, cx: &mut Context<Self>) {
         self.key_works = true;
         cx.notify();
@@ -342,6 +377,7 @@ impl Onboarding {
     fn talk_with(&mut self, key: TalkKey, cx: &mut Context<Self>) {
         self.talk = key;
         self.key_works = false;
+        (self.waits_since, self.unheard) = (Instant::now(), false);
         crate::shortcut::use_key(key);
         let mut saved = settings::load();
         saved.talk_key = key;
@@ -436,6 +472,7 @@ impl Onboarding {
             Step::Languages => !self.speaks.is_empty(),
             Step::Summaries if self.by_key => self.adding == Adding::No && local_notes::writer() == Writer::Gemini,
             Step::Summaries if self.trying.as_ref().is_some_and(|trying| trying.failed.is_none()) => false,
+            Step::TalkKey if self.waits_for_key() => false,
             step => done(step, self.checks),
         }
     }
@@ -676,8 +713,8 @@ impl Onboarding {
 
     /// The keys that can be held to talk, the suggested one marked, and what macOS does with Fn if that's the one.
     fn key_choices(&self, cx: &mut Context<Self>) -> Div {
-        let suggested = if self.fn_taken.is_some() { TalkKey::RightOption } else { TalkKey::Fn };
-        let own = !TalkKey::SUGGESTED.contains(&self.talk);
+        let suggested = if self.fn_taken.is_some() { TalkKey::RightOption } else { TalkKey::default() };
+        let own = !self.keys.contains(&self.talk);
         let choice = |n: usize| {
             div()
                 .id(("talk-key", n))
@@ -691,7 +728,7 @@ impl Onboarding {
                 .border_color(rgba(LINE))
                 .press()
         };
-        let choices = TalkKey::SUGGESTED.into_iter().enumerate().map(|(n, talk)| {
+        let choices = self.keys.iter().copied().enumerate().map(|(n, talk)| {
             choice(n)
                 .child(look::key(talk.name()))
                 .when(talk == suggested, |d| {
@@ -706,7 +743,7 @@ impl Onboarding {
         });
         let small = |words: SharedString| div().text_size(px(13.)).text_color(rgb(INK_QUIET)).child(words);
         let hears = crate::shortcut::hears_all();
-        let theirs = choice(TalkKey::SUGGESTED.len())
+        let theirs = choice(self.keys.len())
             .map(|d| match &self.asking {
                 Some(_) => d
                     .border_color(rgb(CLAY))
@@ -729,6 +766,17 @@ impl Onboarding {
             None if !hears => Some("To use your own, let Loudpaper type for you first".into()),
             None => None,
         };
+        let without = (self.unheard && self.waits_for_key() && self.asking.is_none()).then(|| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .child(div().flex_1().min_w_0().child(small("Nothing heard? Pick another key".into())))
+                .child(
+                    button("without-check", "Go on without checking", false)
+                        .on_click(cx.listener(|this, _, _, cx| this.next(cx))),
+                )
+        });
         let why = why.map(|why| small(why.into()));
         let emoji = (!cfg!(windows) && self.talk == TalkKey::Fn && self.asking.is_none() && !self.checks.fn_key_free)
             .then(|| {
@@ -749,7 +797,15 @@ impl Onboarding {
                             .on_click(|_, _, _| open_settings(KEYBOARD_SETTINGS)),
                     )
             });
-        div().flex().flex_col().gap(px(8.)).children(choices).child(theirs).children(why).children(emoji)
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .children(choices)
+            .child(theirs)
+            .children(why)
+            .children(without)
+            .children(emoji)
     }
 
     /// Holding the key, and hands-free: each with a tick once it's been tried, the next one marked.
@@ -1051,6 +1107,7 @@ impl Onboarding {
         match self.step() {
             _ if self.settled() && self.at + 1 == self.steps.len() => "Finish",
             _ if self.settled() => "Continue",
+            Step::TalkKey if self.asking.is_none() => "Hold it to go on",
             Step::Summaries if !self.by_key => "Continue",
             Step::Summaries if self.adding == Adding::No => "Get a key",
             Step::Summaries if self.adding == Adding::Checking => "Checking…",
@@ -1303,9 +1360,7 @@ impl Onboarding {
                 };
                 let where_it_is = match self.talk {
                     _ if self.asking.is_some() => "One key, or a few together",
-                    talk @ TalkKey::Own(_) if TalkKey::SUGGESTED.contains(&talk) => {
-                        "At the bottom left of the keyboard"
-                    }
+                    talk if cfg!(windows) && talk == TalkKey::default() => "At the bottom left of the keyboard",
                     TalkKey::Own(_) => "The key you chose",
                     TalkKey::RightCommand if cfg!(windows) => "In the top row of the keyboard",
                     TalkKey::Fn if !cfg!(windows) => "Bottom left of the keyboard",
@@ -1316,7 +1371,7 @@ impl Onboarding {
                 } else if self.key_works {
                     "Heard it. This key works"
                 } else {
-                    "Press it now to check"
+                    if cfg!(windows) { "Hold it now to check" } else { "Press it now to check" }
                 };
                 div()
                     .flex()
@@ -1509,8 +1564,8 @@ impl Render for Onboarding {
                 .child(button("restart", "Restart Loudpaper", false).on_click(|_, _, _| crate::quitting::restart()))
         });
         // how long meetings' sound is kept, and whether there are summaries, are theirs to choose: not put off
-        let chosen_here =
-            matches!(step, Step::Languages | Step::MeetingAudio) || step == Step::Summaries && !self.by_key;
+        let chosen_here = matches!(step, Step::Languages | Step::MeetingAudio | Step::TalkKey)
+            || step == Step::Summaries && !self.by_key;
         // the other half of adding a key, whichever the main button isn't
         let other = (step == Step::Summaries && (!self.by_key || !self.settled())).then(|| match self.adding {
             _ if !self.by_key => big("no-summaries", "No summaries", false).on_click(cx.listener(|this, _, _, cx| {

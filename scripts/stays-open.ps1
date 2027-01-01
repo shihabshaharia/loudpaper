@@ -53,7 +53,8 @@ foreach ($window in "set-up", "meetings", "settings") {
   Say "$window closed: still running" (-not $app.HasExited)
   if ($window -eq "meetings" -and -not $app.HasExited) {
     # the talk key with every window closed: heard, and the pill that says there's no microphone here comes and goes
-    [Win]::keybd_event(0xA3, 0, 1, [UIntPtr]::Zero); Start-Sleep 2; [Win]::keybd_event(0xA3, 0, 3, [UIntPtr]::Zero)
+    [Win]::keybd_event(0xA2, 0, 0, [UIntPtr]::Zero); [Win]::keybd_event(0x5B, 0, 1, [UIntPtr]::Zero); Start-Sleep 2
+    [Win]::keybd_event(0x5B, 0, 3, [UIntPtr]::Zero); [Win]::keybd_event(0xA2, 0, 2, [UIntPtr]::Zero)
     Start-Sleep 12
     Say "the talk key was heard" ([bool](Select-String -Path "stays/$window.log" -Pattern "Start" -Quiet))
     Say "the pill came and went: still running" (-not $app.HasExited)

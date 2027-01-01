@@ -22,11 +22,12 @@ $info = (Get-Item "$home_/loudpaper.exe").VersionInfo
 "sharp on every screen: $([bool](Select-String -Path "$home_/loudpaper.exe" -Pattern 'PerMonitorV2' -Quiet))"
 "--- its log"
 Get-Content "$env:LOCALAPPDATA/Loudpaper/Loudpaper.log" -Tail 20
-# the English models, fetched as after setup, then the talk key: there's no microphone here, and it should say so
+# the English models, fetched as after setup, then the right Ctrl, as someone had it who set up before Ctrl+Win was
+# suggested: there's no microphone here, and it should say so
 Get-Process loudpaper | Stop-Process
 Start-Sleep 2
 $data = "$env:LOCALAPPDATA/Loudpaper"
-"setup = done`nwrite meeting summaries = no" | Set-Content "$data/settings.txt"
+"setup = done`nwrite meeting summaries = no`nhold to talk = fn" | Set-Content "$data/settings.txt"
 $began = Get-Date
 Start-Process "$home_/loudpaper.exe"
 $fetched = $false

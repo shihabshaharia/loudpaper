@@ -190,7 +190,7 @@ impl Default for Settings {
             summaries_by: None,
             summaries_since: 0,
             gemini_model: None,
-            talk_key: TalkKey::Fn,
+            talk_key: TalkKey::default(),
             remind_before: 1,
             count_down: true,
             tidy: Tidy::Off,
@@ -550,5 +550,20 @@ mod tests {
         assert!(settings.may_fetch());
         let settings = Settings { summaries: Some(false), ..Settings::default() };
         assert!(settings.may_fetch(), "asked, and it's English only");
+    }
+
+    #[test]
+    fn someone_set_up_keeps_the_key_they_talk_with() {
+        let key = |line: &str| Settings::parse(&format!("setup = done\n{line}")).talk_key;
+        // on Windows "fn" is the right Ctrl, and "right command" F9, which aren't suggested there any more
+        assert_eq!(key("hold to talk = fn"), TalkKey::Fn);
+        assert_eq!(key("hold to talk = right command"), TalkKey::RightCommand);
+        for unreadable in ["", "hold to talk = ", "hold to talk = the big one"] {
+            assert_eq!(key(unreadable), TalkKey::default(), "{unreadable}");
+        }
+        for key in TalkKey::suggested(true, false) {
+            let settings = Settings { talk_key: key, ..Settings::default() };
+            assert_eq!(Settings::parse(&settings.to_text()).talk_key, key);
+        }
     }
 }

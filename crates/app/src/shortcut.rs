@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! The key that's held to talk: Fn on a Mac unless they choose another, or press their own. Windows never sees Fn:
-//! there it's the right Ctrl, Ctrl+Win or F9, or their own.
+//! there it's Ctrl+Win, the right Alt or the right Ctrl, or their own.
 
 pub mod recording;
 
@@ -43,6 +43,15 @@ mod system {
             }
             eprintln!("hold to talk: {}", key.name());
         }
+    }
+
+    /// Only Windows can't say which keys there are.
+    pub fn right_ctrl_heard() -> bool {
+        false
+    }
+
+    pub fn right_alt_types() -> bool {
+        false
     }
 
     fn talk() -> TalkKey {
@@ -688,19 +697,24 @@ mod system {
         hold::{Hold, HoldKey, Key, TalkKey},
         talk_key::{ALT, CTRL, Pressed, SHIFT, SUPER, Together},
     };
-    use windows::Win32::{
-        Foundation::{LPARAM, LRESULT, WPARAM},
-        UI::{
-            Input::KeyboardAndMouse::{
-                GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP,
-                SendInput, VIRTUAL_KEY, VK_ESCAPE, VK_F9, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_RCONTROL,
-                VK_RETURN, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SPACE,
-            },
-            WindowsAndMessaging::{
-                CallNextHookEx, GetMessageW, KBDLLHOOKSTRUCT, MSG, SetWindowsHookExW, WH_KEYBOARD_LL, WM_KEYDOWN,
-                WM_SYSKEYDOWN,
+    use windows::{
+        Win32::{
+            Foundation::{LPARAM, LRESULT, WPARAM},
+            System::Registry::{HKEY, HKEY_CURRENT_USER, KEY_READ, RegCloseKey, RegOpenKeyExW},
+            UI::{
+                Input::KeyboardAndMouse::{
+                    GetAsyncKeyState, GetKeyboardLayoutList, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS,
+                    KEYBDINPUT, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, MapVirtualKeyExW, SendInput, ToUnicodeEx,
+                    VIRTUAL_KEY, VK_CONTROL, VK_ESCAPE, VK_F9, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU,
+                    VK_RCONTROL, VK_RETURN, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SPACE,
+                },
+                WindowsAndMessaging::{
+                    CallNextHookEx, GetMessageW, KBDLLHOOKSTRUCT, LLKHF_INJECTED, MSG, SetWindowsHookExW,
+                    WH_KEYBOARD_LL, WM_KEYDOWN, WM_SYSKEYDOWN,
+                },
             },
         },
+        core::w,
     };
 
     use super::recording;
@@ -718,6 +732,7 @@ mod system {
     static DOWN: AtomicU32 = AtomicU32::new(0);
     /// Which of [`MODIFIERS`] are down.
     static MODIFIERS_DOWN: AtomicU8 = AtomicU8::new(0);
+    static RIGHT_CTRL: AtomicBool = AtomicBool::new(false);
     static TALK_DOWN: AtomicBool = AtomicBool::new(false);
     static SPACE_HELD: AtomicBool = AtomicBool::new(false);
     static RETURN_HELD: AtomicBool = AtomicBool::new(false);
@@ -743,6 +758,56 @@ mod system {
             TALK_DOWN.store(false, Ordering::Relaxed);
             eprintln!("hold to talk: {}", key.name());
         }
+    }
+
+    /// Whether the right Ctrl was ever pressed since the app opened: nothing else says that the keyboard has one.
+    pub fn right_ctrl_heard() -> bool {
+        RIGHT_CTRL.load(Ordering::Relaxed)
+    }
+
+    /// Whether the right Alt is for typing here: some installed layout has a letter or a sign on it, or Avro is
+    /// installed, whose layouts can.
+    pub fn right_alt_types() -> bool {
+        has_avro() || layouts().into_iter().any(types_with_alt_gr)
+    }
+
+    fn has_avro() -> bool {
+        let mut key = HKEY::default();
+        // SAFETY: a fixed name and a place for the key, which is closed again
+        unsafe {
+            let found =
+                RegOpenKeyExW(HKEY_CURRENT_USER, w!(r"Software\OmicronLab\Avro Keyboard"), None, KEY_READ, &mut key);
+            found.is_ok() && RegCloseKey(key).is_ok()
+        }
+    }
+
+    fn layouts() -> Vec<HKL> {
+        // SAFETY: first how many there are, then no more than there's room for
+        unsafe {
+            let mut all = vec![HKL::default(); GetKeyboardLayoutList(None).max(0) as usize];
+            let written = GetKeyboardLayoutList(Some(&mut all)).max(0) as usize;
+            all.truncate(written);
+            all
+        }
+    }
+
+    /// Whether any key types something in this layout with the right Alt, which is Ctrl and Alt together.
+    fn types_with_alt_gr(layout: HKL) -> bool {
+        let mut held = [0_u8; 256];
+        for key in [VK_CONTROL, VK_LCONTROL, VK_MENU, VK_RMENU] {
+            held[usize::from(key.0)] = 0x80;
+        }
+        // digits and letters, then the signs around them, which are in other places on other keyboards
+        (0x30..=0x5A_u32).chain(0xBA..=0xE2).any(|code| {
+            let mut typed = [0_u16; 8];
+            // SAFETY: both are as long as they're said to be. 4 is not to change what's being typed meanwhile
+            let count = unsafe {
+                let place = MapVirtualKeyExW(code, MAPVK_VK_TO_VSC, Some(layout));
+                ToUnicodeEx(code, place, &held, &mut typed, 4, Some(layout))
+            };
+            // below 0 is an accent, waiting for its letter
+            count < 0 || count > 0 && typed[0] > 0x20
+        })
     }
 
     fn talk() -> TalkKey {
@@ -940,6 +1005,10 @@ mod system {
             // SAFETY: with a code of 0 or more, Windows hands a key event that's valid for this call
             let key = unsafe { &*(event.0 as *const KBDLLHOOKSTRUCT) };
             let down = matches!(what.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
+            // by a person's finger, not a program
+            if down && key.vkCode == u32::from(VK_RCONTROL.0) && !key.flags.contains(LLKHF_INJECTED) {
+                RIGHT_CTRL.store(true, Ordering::Relaxed);
+            }
             // the app's own paste: nobody pressed it
             if key.dwExtraInfo != enigo::EVENT_MARKER as usize && heard(key.vkCode, down) {
                 return LRESULT(1);
@@ -1088,6 +1157,29 @@ mod system {
             taken().for_each(drop);
         }
 
+        /// Layouts Windows comes with, looked at without adding them to the ones installed.
+        #[test]
+        fn the_right_alt_types_on_some_layouts() {
+            use windows::Win32::UI::Input::KeyboardAndMouse::{
+                KLF_NOTELLSHELL, LoadKeyboardLayoutW, UnloadKeyboardLayout,
+            };
+            let before = layouts();
+            let types = |name| {
+                // SAFETY: a fixed name, and unloaded only if it wasn't there
+                unsafe {
+                    let layout = LoadKeyboardLayoutW(name, KLF_NOTELLSHELL).unwrap();
+                    let types = types_with_alt_gr(layout);
+                    if !before.contains(&layout) {
+                        let _ = UnloadKeyboardLayout(layout);
+                    }
+                    types
+                }
+            };
+            assert!(!types(w!("00000409")), "US");
+            assert!(types(w!("00000407")), "German: @ and the euro sign");
+            assert!(types(w!("00020409")), "US International");
+        }
+
         #[test]
         fn a_key_pressed_to_choose_it_goes_to_no_app() {
             use recording::{Asking, Look};
@@ -1099,7 +1191,7 @@ mod system {
             for (code, down) in [(VK_LCONTROL.0, true), (VK_LWIN.0, true), (VK_LWIN.0, false), (VK_LCONTROL.0, false)] {
                 assert!(!heard(u32::from(code), down));
             }
-            assert_eq!(Asking::look(&mut asking, true), Look::Chosen(TalkKey::SUGGESTED[1]));
+            assert_eq!(Asking::look(&mut asking, true), Look::Chosen(TalkKey::default()));
             asking = Some(Asking::begin());
             assert!(heard(u32::from(VK_ESCAPE.0), true) && heard(u32::from(VK_ESCAPE.0), false));
             assert_eq!(Asking::look(&mut asking, true), Look::Changed);
@@ -1110,6 +1202,8 @@ mod system {
         fn the_talk_key_space_and_return_are_heard_and_kept_back_as_they_should_be() {
             let _one = KEYS.lock();
             let taken = || std::mem::take(&mut *HEARD.lock().unwrap()).into_iter().map(|(key, m, _)| (key, m));
+            use_key(TalkKey::Fn);
+            taken().for_each(drop);
             assert!(!heard(u32::from(VK_RCONTROL.0), true), "Control is still Control for the app in front");
             assert!(!heard(0x41, true));
             assert!(!heard(0x41, true), "a repeat");

@@ -18,9 +18,8 @@ const WINDOWS: bool = cfg!(windows);
 /// Fn by default; the right-hand ⌥ and ⌘ for anyone whose other apps also use Fn, or who uses 🌐 for macOS's own things.
 /// The left-hand ones stay as they were, for shortcuts. Windows never sees Fn: there the first three are the right Ctrl,
 /// the right Alt and F9.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TalkKey {
-    #[default]
     Fn,
     RightOption,
     RightCommand,
@@ -158,16 +157,34 @@ fn kept(name: String) -> &'static str {
     names[names.len() - 1]
 }
 
+/// What the Copilot key presses: F23.
+const COPILOT: u16 = 0x86;
+
 const CTRL_WIN: TalkKey = TalkKey::Own(Own { held: CTRL | SUPER, key: None });
 
+/// What's used before anyone chooses. Many laptops have no right Ctrl, and Windows can't say so: there it's Ctrl+Win.
+impl Default for TalkKey {
+    fn default() -> Self {
+        if WINDOWS { CTRL_WIN } else { Self::Fn }
+    }
+}
+
 impl TalkKey {
-    /// The ones to choose from without pressing any. Ctrl+Win is on every PC, also those without a right Ctrl; the right
-    /// Alt isn't among them, since it types letters on many keyboards.
-    pub const SUGGESTED: [TalkKey; 3] = if WINDOWS {
-        [TalkKey::Fn, CTRL_WIN, TalkKey::RightCommand]
-    } else {
-        [TalkKey::Fn, TalkKey::RightOption, TalkKey::RightCommand]
-    };
+    /// The ones to choose from without pressing any, on Windows the suggested one first. There the right Ctrl is only
+    /// among them once it's been pressed, which is all that says there is one, and the right Alt only where it types
+    /// nothing.
+    pub fn suggested(right_ctrl_heard: bool, right_alt_types: bool) -> Vec<TalkKey> {
+        Self::suggested_on(WINDOWS, right_ctrl_heard, right_alt_types)
+    }
+
+    fn suggested_on(windows: bool, right_ctrl_heard: bool, right_alt_types: bool) -> Vec<TalkKey> {
+        if !windows {
+            return vec![Self::Fn, Self::RightOption, Self::RightCommand];
+        }
+        let others = [(Self::Fn, right_ctrl_heard), (Self::RightOption, !right_alt_types)];
+        [CTRL_WIN].into_iter().chain(others.into_iter().filter(|(_, there)| *there).map(|(key, _)| key)).collect()
+    }
+
     const FIXED: [TalkKey; 4] = [TalkKey::Fn, TalkKey::RightOption, TalkKey::RightCommand, TalkKey::RightControl];
 
     /// As it's shown: "Fn", "Right ⌥", "⌃⌥D"; "Right Ctrl", "Ctrl+Win".
@@ -318,6 +335,11 @@ impl Recorder {
             Pressed::Key(code) => {
                 self.answered = self.now != 0 || self.with_fn;
                 let key = KEYS.iter().position(|(_, mac, win, _)| (if windows { *win } else { *mac }) == Some(code));
+                // the Copilot key presses Windows and Shift too
+                if windows && code == COPILOT {
+                    let why = "That’s the Copilot key. Windows 11 may let you make it a right Ctrl, in its Settings";
+                    return Some(Err(why.into()));
+                }
                 let Some(key) = key else {
                     return Some(Err("That one can’t be held to talk. Try another".into()));
                 };
@@ -401,7 +423,7 @@ mod tests {
             assert_eq!(key.word(), word);
             assert_eq!(TalkKey::from_bits(key.to_bits()), key);
         }
-        assert_eq!(TalkKey::from_bits(0), TalkKey::Fn);
+        assert_eq!(TalkKey::from_bits(0), TalkKey::default());
         for bad in ["", "d", "ctrl", "ctrl+c", "ctrl+alt+d+e", "ctrl+alt+wat", "space"] {
             assert_eq!(TalkKey::from_word(bad), None, "{bad}");
         }
@@ -415,7 +437,18 @@ mod tests {
         let key = TalkKey::Own(own("ctrl+shift+f5"));
         assert_eq!(key.name(), key.name());
         assert!(key.hands_free().ends_with("F5+Space"));
-        assert_eq!(TalkKey::SUGGESTED.map(TalkKey::name).len(), 3);
+    }
+
+    #[test]
+    fn windows_suggests_no_key_it_has_not_heard() {
+        let on = |ctrl, alt_types| TalkKey::suggested_on(true, ctrl, alt_types);
+        assert_eq!(on(false, true), [CTRL_WIN]);
+        assert_eq!(on(false, false), [CTRL_WIN, TalkKey::RightOption]);
+        assert_eq!(on(true, false), [CTRL_WIN, TalkKey::Fn, TalkKey::RightOption]);
+        let mac = [TalkKey::Fn, TalkKey::RightOption, TalkKey::RightCommand];
+        assert_eq!(TalkKey::suggested_on(false, true, true), mac, "a Mac's stay as they were");
+        let copilot = [held(SUPER, false, true), held(SHIFT, false, true), Pressed::Key(COPILOT)];
+        assert!(made(true, &copilot).unwrap().unwrap_err().contains("Copilot"));
     }
 
     #[test]

@@ -585,8 +585,13 @@ impl Preferences {
         let keys = |keys: &'static str| div().flex().flex_none().gap(px(4.)).children(keys.split('+').map(key));
         let talk = self.saved.talk_key;
         let talk_keys = |cx: &mut Cx| {
-            TalkKey::SUGGESTED
-                .into_iter()
+            let mut keys = crate::onboarding::talk_keys();
+            // theirs from before, such as a right Ctrl not pressed since the app opened
+            if cfg!(windows) && !keys.contains(&talk) {
+                keys.push(talk);
+            }
+            let own = !keys.contains(&talk);
+            keys.into_iter()
                 .enumerate()
                 .map(|(n, choice)| {
                     option(("talk-key", n), choice.name(), "", talk == choice).on_click(cx.listener(
@@ -597,7 +602,6 @@ impl Preferences {
                     ))
                 })
                 .chain(crate::shortcut::hears_all().then(|| {
-                    let own = !TalkKey::SUGGESTED.contains(&talk);
                     let note = if own { talk.name() } else { "Press the one you want" };
                     option("talk-key-own", "Your own", note, own).on_click(cx.listener(|this, _, _, cx| {
                         this.choosing = None;
