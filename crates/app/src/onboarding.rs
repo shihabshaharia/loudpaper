@@ -15,7 +15,7 @@ use crate::{
     login_item,
     look::{
         self, CARD, CLAY, FONT, HAIRLINE, INK, INK_BODY, INK_QUIET, Icon, LIGHT, LIGHT_QUIET, LINE, LINE_POINTED, PAGE,
-        RED, SIDE, SWITCH_OFF, VOICE, YOURS, app_icon, bars, button, dark, icon, rgb, rgba, switch,
+        Press, RED, SIDE, SWITCH_OFF, VOICE, YOURS, app_icon, bars, button, dark, icon, rgb, rgba, switch,
     },
     meetings_window::parts::{handle, title},
     mic,
@@ -108,6 +108,11 @@ pub fn let_it_paste() {
     } else {
         deliver::ask_for_accessibility();
     }
+}
+
+/// What macOS calls this copy in its lists.
+fn called() -> &'static str {
+    if settings::is_test_copy() { "Loudpaper Test" } else { "Loudpaper" }
 }
 
 pub const KEYBOARD_SETTINGS: &str = "x-apple.systempreferences:com.apple.Keyboard-Settings.extension";
@@ -452,8 +457,10 @@ impl Onboarding {
     }
 
     /// Return is the main button.
-    fn key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if event.keystroke.key == "enter" && !event.keystroke.modifiers.modified() && !event.is_held {
+    fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // on what Tab came to, Return presses that
+        let here = self.focus.is_focused(window) || window.focused(cx).is_none();
+        if here && event.keystroke.key == "enter" && !event.keystroke.modifiers.modified() && !event.is_held {
             cx.stop_propagation();
             self.act(cx);
         }
@@ -523,8 +530,7 @@ impl Onboarding {
         let choices = Language::ALL.into_iter().enumerate().map(|(n, language)| {
             let on = self.speaks.contains(&language);
             let size = fetch::megabytes(Pack::adds(language, &self.speaks));
-            let size = if fetch::can_read(&[language]) && !(language == Language::Hindi && !fetch::here(Pack::Hinglish))
-            {
+            let size = if fetch::can_read(&[language]) {
                 "On this Mac".to_string()
             } else if language == Language::English && !on {
                 // the wake word and telling voices apart are in it
@@ -543,7 +549,7 @@ impl Onboarding {
                 .border_1()
                 .border_color(rgba(LINE))
                 .when(on, |d| d.bg(rgba(YOURS)).border_color(rgb(CLAY)))
-                .cursor_pointer()
+                .press()
                 // a box to tick, as more than one can be
                 .child(
                     div()
@@ -630,7 +636,7 @@ impl Onboarding {
                 .border_1()
                 .border_color(if on { rgb(CLAY) } else { rgba(LINE) })
                 .when(on, |d| d.bg(rgba(YOURS)))
-                .cursor_pointer()
+                .press()
                 .child(
                     div()
                         .flex()
@@ -730,7 +736,7 @@ impl Onboarding {
                 .rounded(px(12.))
                 .border_1()
                 .border_color(rgba(LINE))
-                .cursor_pointer()
+                .press()
         };
         let choices = TalkKey::SUGGESTED.into_iter().enumerate().map(|(n, talk)| {
             choice(n)
@@ -979,7 +985,7 @@ impl Onboarding {
                 .border_color(rgba(LINE))
                 .when(done, picked)
                 .font_weight(FontWeight::MEDIUM)
-                .cursor_pointer()
+                .press()
                 .child(crate::meetings_window::app_sign(app, 16.))
                 .child(label)
                 .on_click(cx.listener(move |this, _, _, cx| this.connect(app, cx)))
@@ -1005,7 +1011,7 @@ impl Onboarding {
                 .border_color(rgba(LINE))
                 .when(on, picked)
                 .font_weight(FontWeight::MEDIUM)
-                .cursor_pointer()
+                .press()
                 .child(kept_audio::days_name(days))
                 .on_click(cx.listener(move |this, _, _, cx| this.keep_audio(days, cx)))
         });
@@ -1233,21 +1239,17 @@ impl Onboarding {
             Step::Models => {
                 let wanted = fetch::wanted(&settings::load());
                 let all_here = wanted.iter().all(|pack| fetch::here(*pack));
-                let both = wanted.contains(&Pack::Hinglish);
-                // Hindi's second model isn't one they picked: it's part of Hindi
-                let rows = wanted.into_iter().filter(|pack| *pack != Pack::Hinglish).map(|pack| {
-                    let parts: &[Pack] =
-                        if pack == Pack::Hindi && both { &[Pack::Hindi, Pack::Hinglish] } else { &[pack] };
-                    let total: u64 = parts.iter().map(|part| part.size()).sum();
-                    let in_already = |part: &Pack| match self.fetching.fetching {
-                        _ if fetch::here(*part) => part.size(),
-                        Some((now, done, _)) if now == *part => done.min(part.size()),
+                let rows = wanted.into_iter().map(|pack| {
+                    let total = pack.size();
+                    let here = fetch::here(pack);
+                    let done = match self.fetching.fetching {
+                        _ if here => total,
+                        Some((now, done, _)) if now == pack => done.min(total),
                         _ => 0,
                     };
-                    let here = parts.iter().all(|part| fetch::here(*part));
-                    let share = parts.iter().map(in_already).sum::<u64>() as f32 / total.max(1) as f32;
+                    let share = done as f32 / total.max(1) as f32;
                     let size = match self.fetching.fetching {
-                        Some((now, ..)) if !here && parts.contains(&now) => {
+                        Some((now, ..)) if !here && now == pack => {
                             format!("{}% of {}", (share * 100.) as u32, fetch::megabytes(total))
                         }
                         _ => fetch::megabytes(total),
@@ -1393,7 +1395,7 @@ impl Onboarding {
                     .gap(px(6.))
                     .text_size(px(12.))
                     .text_color(rgb(INK_QUIET))
-                    .child(icon(Icon::Plug, 13., CLAY))
+                    .child(icon(Icon::Sparkles, 13., CLAY))
                     .child("Read 3 meetings in Loudpaper");
                 let answer = |width: f32| div().w(px(width)).h(px(7.)).rounded_full().bg(rgba(LINE));
                 self.sheet(290.).gap(px(12.)).p(px(16.)).child(asked).child(reading).child(
@@ -1451,7 +1453,7 @@ impl Onboarding {
                 .gap(px(10.))
                 .font_weight(FontWeight::MEDIUM)
                 .child(app_icon(size))
-                .child("Loudpaper")
+                .child(called())
         };
         let line = || div().h(px(1.)).bg(rgba(HAIRLINE));
         let other = |width: f32| {
@@ -1498,7 +1500,7 @@ impl Onboarding {
     fn how_to_add(&self) -> Option<Div> {
         let wanted = self.step() == Step::Pasting && is_added_to_a_list() && !self.settled();
         let steps = [
-            ("Click +, then Loudpaper".to_string(), "Not there? Click Choose App… and find it."),
+            (format!("Click +, then {}", called()), "Not there? Click Choose App… and find it."),
             ("Click Override System Protections".into(), "Choose Apps lets it type only in the ones you pick."),
             ("Click OK on each warning, then Allow".into(), "macOS warns like this about every app that types."),
         ];
@@ -1658,6 +1660,8 @@ impl Render for Onboarding {
         div()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
+            .on_action(|_: &crate::menus::NextField, window, cx| window.focus_next(cx))
+            .on_action(|_: &crate::menus::PreviousField, window, cx| window.focus_prev(cx))
             .size_full()
             .relative()
             .flex()

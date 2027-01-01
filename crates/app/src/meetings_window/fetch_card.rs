@@ -63,6 +63,8 @@ fn sentence(words: &str) -> String {
 fn note(pack: Pack, reads_some: bool) -> &'static str {
     match pack {
         Pack::Summaries => "Summaries start once it’s in. Everything else works meanwhile",
+        // an update's new model, or one chosen in place of it
+        Pack::English | Pack::Parakeet if reads_some => "English works meanwhile, with the model you have",
         _ if reads_some => "Your other languages work meanwhile",
         _ => "Dictation and meeting notes start working once it’s in",
     }
@@ -75,6 +77,7 @@ mod tests {
     #[test]
     fn it_says_what_has_to_wait() {
         assert!(note(Pack::English, false).starts_with("Dictation and meeting notes"));
+        assert!(note(Pack::English, true).starts_with("English works meanwhile"));
         assert!(note(Pack::Bangla, true).contains("other languages work"));
         assert_eq!(sentence("no connection"), "No connection");
         assert_eq!(sentence(""), "");

@@ -523,8 +523,8 @@ pub(crate) fn decomposed(word: &str) -> String {
     out
 }
 
-const HINDI_WORDS: &str = include_str!("../words/hi-roman.txt");
-const BANGLA_WORDS: &str = include_str!("../words/bn-roman.txt");
+pub(crate) const HINDI_WORDS: &str = include_str!("../words/hi-roman.txt");
+pub(crate) const BANGLA_WORDS: &str = include_str!("../words/bn-roman.txt");
 
 #[cfg(test)]
 mod tests {

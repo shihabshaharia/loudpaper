@@ -11,6 +11,7 @@ mod call_names;
 mod call_watch;
 mod card;
 mod chats;
+mod context_menu;
 mod deliver;
 mod dictations;
 mod face;
@@ -25,6 +26,7 @@ mod look;
 mod meeting;
 mod meeting_bar;
 mod meetings_window;
+mod menus;
 mod mic;
 mod mic_list;
 mod motion;
@@ -34,9 +36,12 @@ mod own_ai;
 mod pause;
 mod pill;
 mod preferences;
+mod quieter;
 mod quitting;
 mod reader;
 mod reply;
+mod safety_copy;
+mod scroll_bar;
 mod settings;
 mod shortcut;
 mod sounds;
@@ -58,6 +63,7 @@ use mic::Mic;
 use onboarding::Onboarding;
 use pill::{Ask, Pill};
 use reader::Reader;
+use safety_copy::{CutOff, SafetyCopy};
 use shortcut::Shortcut;
 use sounds::Sound;
 use std::{
@@ -83,7 +89,7 @@ use voice_core::{
     output::{Format, Outputs},
     router::{AppCatalog, Command},
     session::{Delivery, Effect, PASTED_MS, Problem, ReadError, SAMPLE_RATE, Session, TakeId, View},
-    settings::{Settings, Tidy},
+    settings::{English, Settings, Tidy},
     silent_mic::SilentMic,
     words::{all_hints, spell_meeting},
 };
@@ -114,6 +120,10 @@ const QUIET_MS: Millis = 10 * 60_000;
 const QUIET_ASKED_MS: Millis = 60_000;
 /// How long it asks whether to go on with notes the app closed during, and how long it waits with their summary.
 const GO_ON_ASKED_MS: Millis = 60_000;
+/// How long it asks about a dictation cut off.
+const CUT_OFF_ASKED_MS: Millis = 60_000;
+/// How often the ones older than a day are looked for.
+const CUT_OFF_CLEARED_EVERY: Duration = Duration::from_secs(15 * 60);
 const GO_ON_MS: Millis = 10 * 60_000;
 /// How long it asks whether to stop the notes and quit.
 const QUIT_ASKED_MS: Millis = 30_000;
@@ -178,6 +188,16 @@ struct VoiceApp {
     cut_short_again: Option<(Instant, Vec<PathBuf>)>,
     /// Notes the app closed during a moment ago, to be offered to go on with: until then they get no summary.
     unfinished: Option<Unfinished>,
+    /// The sound of the dictation going on, in case the app closes before its words are typed.
+    safety_copy: Option<SafetyCopy>,
+    /// Dictations cut off when the app closed: to ask about, asked about now, to be read once there's no other, and being
+    /// read, with whether it was.
+    cut_off: Vec<CutOff>,
+    cut_off_asked: Option<CutOff>,
+    cut_off_wanted: Option<CutOff>,
+    cut_off_read: Option<(TakeId, CutOff, bool)>,
+    /// When those nobody wanted were last looked for, to delete.
+    cut_off_cleared: Instant,
     /// Notes to go on with, and the call they're of, once the box about them has gone.
     going_on: Option<(PathBuf, Option<CallApp>)>,
     /// The summary model has just come: the summaries that waited for it are written once no meeting is recorded.
@@ -291,6 +311,8 @@ struct VoiceApp {
     reads: bool,
     /// What the notes are called while they only have the date: "Slack call".
     notes_call: Option<&'static str>,
+    /// The calendar's link for the notes being taken goes to Google Meet.
+    notes_in_meet: bool,
     /// What's wrong with the microphone for the notes, to say on the pill; and that the pill says so now: choosing
     /// another there is for the notes, not for a dictation.
     notes_problem: Option<Problem>,
@@ -349,6 +371,8 @@ enum About {
     Quitting,
     /// Quitting once the notes are written: quit now?
     Finishing,
+    /// The app closed in the middle of a dictation: type it out?
+    CutOff,
     /// A meeting's summary is ready, with to-dos for them: look at those?
     ToDos,
 }
@@ -387,9 +411,13 @@ impl VoiceApp {
         cx: &mut Context<Self>,
     ) -> Result<Self, Box<dyn Error>> {
         // the models still to come, fetched in the background once they've said which: English first
+        quieter::start();
         let fetcher = fetch::start(models_folder());
         let fetched = fetch::ALL.into_iter().filter(|pack| fetch::ready(fetcher.root(), *pack)).collect();
         if demo.is_none() && settings::load().may_fetch() {
+            if settings::load().setup_done {
+                fetch::clear_unchosen(fetcher.root(), settings::load().languages());
+            }
             fetch::wanted(&settings::load()).into_iter().for_each(|pack| fetcher.want(pack));
         }
         let setup = demo.is_none()
@@ -485,8 +513,20 @@ impl VoiceApp {
             eprintln!("meeting: the app closed during one a moment ago");
             Some(Unfinished { file, title: notes.title.unwrap_or_default(), asked: false })
         });
+        let copies = safety_copy::folder().filter(|_| demo.is_none());
+        let cut_off = copies.as_deref().map(|folder| safety_copy::cut_off(folder, SystemTime::now()));
+        let cut_off = cut_off.unwrap_or_default();
+        if !cut_off.is_empty() {
+            eprintln!("dictation: {} cut off when the app closed", cut_off.len());
+        }
         Ok(Self {
             unfinished,
+            safety_copy: copies.map(SafetyCopy::new),
+            cut_off,
+            cut_off_asked: None,
+            cut_off_wanted: None,
+            cut_off_read: None,
+            cut_off_cleared: Instant::now(),
             going_on: None,
             started: Instant::now(),
             forgot_at: Instant::now(),
@@ -567,6 +607,7 @@ impl VoiceApp {
             was_free: false,
             reads: false,
             notes_call: None,
+            notes_in_meet: false,
             notes_problem: None,
             pill_for_notes: false,
             notes_of: None,
@@ -679,11 +720,14 @@ impl VoiceApp {
                 let now = calendar::now();
                 let chosen = self.notes_for.take().filter(|event| event.is_near(now));
                 let going_on = || calendar::taking_notes_in(&self.events, now, self.calls.going_on());
+                self.notes_in_meet = false;
                 if go_on.is_some() {
                     eprintln!("meeting: gone on with, {} s in", meeting.length(self.now()) / 1_000);
                 } else if let Some(event) = chosen.as_ref().or_else(going_on) {
                     eprintln!("meeting: named after its calendar event");
                     self.reminded.push((event.title.clone(), event.start));
+                    let link = event.link.as_deref();
+                    self.notes_in_meet = link.is_some_and(|link| link.contains("//meet.google.com/"));
                     meeting.name(&event.title);
                     meeting.invite(&event.people);
                 }
@@ -744,6 +788,10 @@ impl VoiceApp {
         // on another microphone once the dictation is over
         self.wake_moves |= now.microphone != before.microphone;
         self.session.set_languages(now.languages());
+        // the helper loads the other one
+        if now.english != before.english {
+            self.reader.reload();
+        }
         self.output = now.output.clone();
         shortcut::use_key(now.talk_key);
 
@@ -863,6 +911,7 @@ impl VoiceApp {
             // or started long before it, once it's surely a call
             let surely = self.calls.surely_going_on() == Some(app);
             if self.notes_of.is_none() && (meeting.elapsed(now) < within || surely) {
+                meeting.is_in(app, self.notes_in_meet);
                 self.notes_of = Some(app);
                 self.notes_call = Some(app.call());
             }
@@ -888,6 +937,46 @@ impl VoiceApp {
         }
         if !unfinished.asked && self.card.is_none() && self.starting.is_none() && self.setup.is_none() {
             self.ask_to_go_on(None, cx);
+        }
+    }
+
+    /// A dictation the app closed during: it asks whether to finish it, and its words go on the clipboard, as the app they
+    /// were for may not be in front any more. Left unanswered, it's asked again the next time the app opens, for a day.
+    fn tend_cut_off(&mut self, cx: &mut Context<Self>) {
+        let quiet = self.session.current_take().is_none() && self.tidying.is_none() && self.meeting.is_none();
+        if let Some((_, cut_off, read)) = self.cut_off_read.take_if(|(take, ..)| !self.session.waits(*take))
+            && read
+        {
+            safety_copy::delete(&cut_off.path);
+        }
+        if let Some(wanted) = self.cut_off_wanted.take_if(|_| quiet && self.cut_off_read.is_none()) {
+            match wanted.samples() {
+                Ok(samples) => {
+                    eprintln!("dictation: finishing one cut off, {} s", wanted.seconds);
+                    self.reader.warm();
+                    self.session.set_words(word_list::load());
+                    let effects = self.session.recover(samples);
+                    if let Some(take) = self.session.current_take() {
+                        self.cut_off_read = Some((take, wanted, false));
+                    }
+                    self.run(effects, cx);
+                }
+                Err(error) => eprintln!("dictation: the one cut off can't be read: {error}"),
+            }
+        }
+        // the app runs for weeks: a day is over long before it's opened again
+        if self.cut_off_cleared.elapsed() >= CUT_OFF_CLEARED_EVERY && self.safety_copy.is_some() {
+            self.cut_off_cleared = Instant::now();
+            if let Some(folder) = safety_copy::folder() {
+                safety_copy::cut_off(&folder, SystemTime::now());
+            }
+        }
+        let busy = self.card.is_some() || self.starting.is_some() || self.setup.is_some() || self.unfinished.is_some();
+        if quiet && !busy && !self.cut_off.is_empty() {
+            let cut_off = self.cut_off.remove(0);
+            let card = Card::cut_off(&cut_off.length());
+            self.cut_off_asked = Some(cut_off);
+            self.show_card(card, About::CutOff, CUT_OFF_ASKED_MS, cx);
         }
     }
 
@@ -986,7 +1075,8 @@ impl VoiceApp {
             && self.meeting.is_none()
         {
             self.toggle_meeting();
-            if self.meeting.is_some() {
+            if let Some(meeting) = &mut self.meeting {
+                meeting.is_in(app, self.notes_in_meet);
                 self.notes_of = Some(app);
                 self.notes_call = Some(app.call());
             }
@@ -996,7 +1086,10 @@ impl VoiceApp {
             && self.meeting.is_none()
         {
             self.start_notes(Some(&file));
-            if self.meeting.is_some() {
+            if let Some(meeting) = &mut self.meeting {
+                if let Some(app) = app {
+                    meeting.is_in(app, self.notes_in_meet);
+                }
                 self.notes_of = app;
                 self.notes_call = app.map(CallApp::call);
             } else {
@@ -1022,7 +1115,7 @@ impl VoiceApp {
             // started from the menu meanwhile
             About::Call(_) | About::GoOn(_) => now >= until || self.meeting.is_some(),
             About::Quiet | About::Quitting => now >= until || self.meeting.is_none(),
-            About::Finishing => now >= until,
+            About::Finishing | About::CutOff => now >= until,
             // the same is asked in the meeting's notes
             About::ToDos => now >= until || self.meeting.is_some(),
             // by the calendar's clock too: the app's stands still while the Mac sleeps
@@ -1033,6 +1126,11 @@ impl VoiceApp {
         }
         self.close_card(&about, cx);
         if answer != Some(true) {
+            if let (Some(false), About::CutOff) = (answer, about)
+                && let Some(cut_off) = self.cut_off_asked.take()
+            {
+                safety_copy::delete(&cut_off.path);
+            }
             if let (Some(false), About::Ending(_)) = (answer, about) {
                 self.keep_going = true;
             }
@@ -1065,6 +1163,7 @@ impl VoiceApp {
                 self.quit_once_written(cx);
             }
             About::Finishing => self.quit_by = Some(now),
+            About::CutOff => self.cut_off_wanted = self.cut_off_asked.take(),
             About::ToDos => {
                 if let Some(file) = self.to_dos_of.take().filter(|file| file.exists()) {
                     meetings_window::open_meeting(file, cx);
@@ -1477,7 +1576,9 @@ impl VoiceApp {
             return;
         }
         // not during notes: a download could be heard in a call
-        updates::tend(self.saved.setup_done && self.saved.look_for_updates && self.meeting.is_none());
+        updates::tend(
+            !settings::is_test_copy() && self.saved.setup_done && self.saved.look_for_updates && self.meeting.is_none(),
+        );
         let (text, on) = match updates::news() {
             News::New(version) => (format!("Get Loudpaper {version}…"), true),
             News::Getting(version) => (format!("Downloading Loudpaper {version}…"), false),
@@ -1728,6 +1829,11 @@ impl VoiceApp {
                 let (said, took) = (samples as f32 / SAMPLE_RATE as f32, at.elapsed().as_secs_f32());
                 eprintln!("dictation: {said:.1} s said, read {took:.2} s after it ended");
             }
+            if let Some((of, _, read)) = &mut self.cut_off_read
+                && *of == take
+            {
+                *read = text.is_ok();
+            }
             self.read_in = Some((take, language));
             let effects = self.session.read_done_in(take, text, language, self.now());
             if effects.contains(&Effect::Show(View::HeardNothing)) {
@@ -1737,6 +1843,9 @@ impl VoiceApp {
         }
         if let Some(text) = self.tidying.as_ref().and_then(tidy::Tidying::done) {
             self.type_tidied(text, cx);
+        }
+        if self.session.current_take().is_none() && self.tidying.is_none() {
+            tidy::rest();
         }
         for fix in self.watcher.fixes() {
             match word_list::add(&fix) {
@@ -1931,6 +2040,10 @@ impl VoiceApp {
         self.tend_quitting(cx);
         self.tend_quiet(cx);
         self.tend_unfinished(cx);
+        self.tend_cut_off(cx);
+        if let Some(copy) = &mut self.safety_copy {
+            copy.keep_only(|take| self.session.waits(take));
+        }
         self.tend_reminders(cx);
         self.tend_ready(cx);
         self.tend_card(cx);
@@ -2160,16 +2273,19 @@ impl VoiceApp {
         match Mic::open() {
             Ok(mic) => {
                 let microphone = mic.microphone().clone();
+                let bluetooth = microphone.kind == mic::Kind::Bluetooth;
                 self.pill.update(cx, |pill, cx| pill.using(microphone, cx));
                 self.silent = Some(SilentMic::new(now));
                 self.mic = Some(mic);
                 sounds::play(Sound::Start);
+                quieter::dictating(bluetooth);
                 // the microphone hears it too: kept out of what's read, unless it was off or hushed for a meeting
                 if settings::load().sounds && self.meeting.is_none() {
                     self.reader.chimed();
                 }
             }
             Err(problem) => {
+                quieter::over();
                 let effects = self.session.microphone_failed(problem, now);
                 self.run(effects, cx);
             }
@@ -2188,6 +2304,13 @@ impl VoiceApp {
             reply::heard(samples);
         }
         let mut effects = self.session.audio(samples);
+        if let Some(copy) = &mut self.safety_copy
+            && self.session.is_listening()
+            && let Some(take) = self.session.current_take()
+            && !self.session.is_secure(take)
+        {
+            copy.said(take, self.session.so_far(), false);
+        }
         if !self.session.is_listening() {
             // finished or cancelled some other way: the shortcut, Escape
             self.ends_on_pause = None;
@@ -2287,8 +2410,8 @@ impl VoiceApp {
                         self.type_tidied(text, cx);
                     }
                     self.reader.warm();
-                    if self.saved.tidy == Tidy::Mac && self.demo.is_none() {
-                        tidy::warm();
+                    if self.demo.is_none() && self.session.reading().contains(&Language::English) {
+                        tidy::warm(self.saved.tidy);
                     }
                     self.session.set_words(word_list::load());
                     self.session.set_apps(AppCatalog::new(deliver::installed_apps()));
@@ -2300,6 +2423,7 @@ impl VoiceApp {
                 Effect::StopListening => {
                     self.ask_how_at = None;
                     self.mic = None;
+                    quieter::over();
                     self.silent = None;
                 }
                 Effect::Read { take, samples } => {
@@ -2308,6 +2432,13 @@ impl VoiceApp {
                     }
                     if let Some(folder) = &self.keep {
                         keep_recording(folder, &samples);
+                    }
+                    if let Some(copy) = &mut self.safety_copy
+                        && !self.session.is_secure(take)
+                        // one cut off has its copy already
+                        && self.cut_off_read.as_ref().is_none_or(|(of, ..)| *of != take)
+                    {
+                        copy.said(take, &samples, true);
                     }
                     self.ended = Some((take, std::time::Instant::now(), samples.len()));
                     self.unread.push((take, samples.clone(), false));
@@ -2329,6 +2460,14 @@ impl VoiceApp {
                             println!("then {command:?}");
                         }
                         Delivery::Pasted
+                    } else if self.cut_off_read.as_ref().is_some_and(|(of, ..)| *of == take) {
+                        if text.trim().is_empty() {
+                            // only a command, for an app that was in front then: what's on the clipboard stays
+                            Delivery::Done
+                        } else {
+                            let text = self.in_chosen_letters(&text);
+                            self.paster.copy(&text)
+                        }
                     } else if self.own.contains(&take) {
                         in_setup = true;
                         // not one they've let go of
@@ -2619,8 +2758,6 @@ fn icon() -> Result<Icon, tray_icon::BadIcon> {
     Icon::from_rgba(drawn.iter().flat_map(|&dark| [0, 0, 0, dark]).collect(), SIZE, SIZE)
 }
 
-gpui::actions!(loudpaper, [QuitLoudpaper, QuitCompletely, OpenSettings]);
-
 /// Loudpaper was opened, by hand or from the Dock, before its setup was finished: the setup window is to come forward.
 static SETUP_WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -2649,7 +2786,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         Some("--reader") => {
             let saved = settings::load();
-            reader::serve(&models(), saved.languages());
+            let english = match saved.english {
+                English::Cohere => voice_speech::English::Cohere,
+                English::Parakeet => voice_speech::English::Parakeet,
+            };
+            reader::serve(&models().with_english(english).settled(), saved.languages());
+            quieter::after_loudpaper();
             return Ok(());
         }
         // the setup window, every step, as if new
@@ -2730,26 +2872,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         // as Granola: quitting closes the window and the app goes on in the menu bar, or dictation would end, and a
         // meeting's notes half way. Quit Completely ends it
         quitting::watch();
-        cx.on_action(|_: &QuitLoudpaper, cx| {
-            meetings_window::close(cx);
-            onboarding::close();
-        });
-        cx.on_action(|_: &QuitCompletely, _| quitting::completely());
-        cx.bind_keys([gpui::KeyBinding::new("cmd-q", QuitLoudpaper, None)]);
-        cx.on_action(|_: &OpenSettings, cx| meetings_window::open_settings(preferences::Page::General, cx));
         // beside the Apple menu, while it's in the Dock
-        cx.set_menus(vec![gpui::Menu::new("Loudpaper").items([
-            gpui::MenuItem::action("Settings…", OpenSettings),
-            gpui::MenuItem::separator(),
-            gpui::MenuItem::action("Quit Completely", QuitCompletely),
-            gpui::MenuItem::separator(),
-            gpui::MenuItem::action("Quit Loudpaper", QuitLoudpaper),
-        ])]);
+        menus::set_up(cx);
         // kept for as long as the app runs
         cx.on_app_quit(move |_| {
             let _app = &app;
             // the copies made to hear a turn, gone with the app
             hear::close();
+            quieter::close();
             fetch::stop();
             own_ai::stop_all();
             async {}

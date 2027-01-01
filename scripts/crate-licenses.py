@@ -50,6 +50,10 @@ from pathlib import Path
 APP_PACKAGES = ["voice-app", "voice-mcp"]
 # The workspace's own crates, which are not third party.
 WORKSPACE_CRATES = {"voice-app", "voice-core", "voice-mcp", "voice-speech", "voice-notes"}
+# Other people's crates kept in this repo, changed a little: third party all the same.
+VENDORED_CRATES = {"tinyasr": "in this repo, in vendor/tinyasr, from https://github.com/dkaraush/tinyasr",
+                   "transcribe-cpp-sys": "in this repo, in vendor/transcribe-cpp-sys, from "
+                                         "https://github.com/handy-computer/transcribe.cpp"}
 PLATFORMS = ["aarch64-apple-darwin", "x86_64-apple-darwin"]
 
 # Clearly fine to distribute inside an AGPL-3.0-only app. Compared case-insensitively.
@@ -94,8 +98,9 @@ def main():
     for name, version in sorted(meta_keys - lock_keys):
         problems.append(f"{name} {version} is in cargo metadata but not in Cargo.lock")
     members = {p["name"] for p in pkgs.values() if p["source"] is None}
-    if members != WORKSPACE_CRATES:
-        problems.append(f"the workspace crates are {sorted(members)}, not {sorted(WORKSPACE_CRATES)}")
+    known = WORKSPACE_CRATES | set(VENDORED_CRATES)
+    if members != known:
+        problems.append(f"the workspace crates are {sorted(members)}, not {sorted(known)}")
 
     # The normal dependencies of the shipped packages.
     linked = set()
@@ -111,7 +116,7 @@ def main():
             if extra:
                 print(f"note: {p['name']} is not (yet) a dependency of {' or '.join(APP_PACKAGES)}, and it would add "
                       f"{len(extra)} crate(s): {', '.join(sorted(pkgs[j]['name'] for j in extra))}", file=sys.stderr)
-    third_party = sorted((pkgs[i] for i in linked if pkgs[i]["source"] is not None),
+    third_party = sorted((pkgs[i] for i in linked if pkgs[i]["name"] not in WORKSPACE_CRATES),
                          key=lambda p: (p["name"], p["version"]))
     excluded = len(every) - len(WORKSPACE_CRATES) - len(third_party)
 
@@ -124,10 +129,10 @@ def main():
             problems.append(f"{label}: source folder {src_dir} does not exist")
             continue
         expr = normalise_expr(p.get("license"))
-        files = find_licence_files(src_dir, p.get("license_file"), p["source"])
+        files = find_licence_files(src_dir, p.get("license_file"), p["source"] or "")
         if not expr and not files:
             problems.append(f"{label}: no licence expression and no licence file")
-        crates.append({"name": p["name"], "version": p["version"], "expr": expr, "source": describe_source(p["source"]),
+        crates.append({"name": p["name"], "version": p["version"], "expr": expr, "source": VENDORED_CRATES.get(p["name"]) or describe_source(p["source"]),
                        "files": files, "own_files": bool(files), "authors": authors(p), "project": project(p),
                        "dir": src_dir, "filled": [], "notes": []})
         c = crates[-1]

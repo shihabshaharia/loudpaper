@@ -14,7 +14,7 @@ use crate::{
     meeting_bar::Others,
     meetings_window::notes::{
         HeardTwice, Notes, Section, Turn, own_section, parse, unfinished, with_call, with_invited, with_length,
-        with_turns_before, write_whole,
+        with_place, with_turns_before, write_whole,
     },
     mic::{Mic, Microphone},
     reader::Spoken,
@@ -33,7 +33,7 @@ use std::{
 };
 use voice_core::{
     Language, Millis,
-    calls::CallApp,
+    calls::{CallApp, CallPlace},
     echo_detect::EchoDetector,
     known_voices::{KnownVoices, steady},
     names::{Names, Said},
@@ -361,6 +361,8 @@ pub struct Meeting {
     old_names: Vec<(Millis, Millis, Option<String>)>,
     /// The others invited, from the calendar: the notes keep them, for the summary to spell their names.
     invited: Vec<String>,
+    /// The app the call is in, as its notes keep it.
+    place: Option<CallPlace>,
     /// When the browser the call is in last had the microphone.
     call_had_mic: Option<Millis>,
     /// When the call was, from the notes before, for one read again.
@@ -501,6 +503,7 @@ impl Meeting {
             real: None,
             old_names: Vec::new(),
             invited: Vec::new(),
+            place: None,
             call_had_mic: None,
             call: InCall::default(),
             known: crate::voices::known(),
@@ -519,6 +522,7 @@ impl Meeting {
     fn take_over(&mut self, notes: Notes) {
         self.before = Some(Before::new(&notes, crate::kept_audio::ends_at(&self.file)));
         self.invited = notes.invited;
+        self.place = notes.place;
         self.mine = notes.mine;
         self.other = sections(&notes.sections, &[ONLY_YOURS]);
         if let Some(title) = notes.title {
@@ -556,6 +560,7 @@ impl Meeting {
         meeting.mine = notes.mine.clone();
         meeting.old_names = old_names(&notes.turns);
         meeting.invited = notes.invited.clone();
+        meeting.place = notes.place;
         meeting.call = notes.call;
         meeting.cut_short = notes.unfinished;
         let only = notes.sections.iter().find(|section| section.heading == ONLY_YOURS);
@@ -644,6 +649,7 @@ impl Meeting {
         self.mine = notes.mine;
         self.old_names = old_names(&notes.turns);
         self.invited = notes.invited;
+        self.place = notes.place;
         let audio = crate::kept_audio::folder(&real).ok_or("no folder for its sound")?;
         let before = (1..)
             .map(|n| audio.join(if n == 1 { format!("{BEFORE_AGAIN}.md") } else { format!("{BEFORE_AGAIN} {n}.md") }))
@@ -676,6 +682,15 @@ impl Meeting {
         let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
         if !title.is_empty() {
             self.title = title;
+            self.save();
+        }
+    }
+
+    /// The call it's of is in this app; `meet` when the calendar's link says it's in Google Meet.
+    pub fn is_in(&mut self, app: CallApp, meet: bool) {
+        // gone on with in another app: where it began is where they'd look for it
+        if self.place.is_none() {
+            self.place = Some(CallPlace::of(app, meet));
             self.save();
         }
     }
@@ -782,6 +797,10 @@ impl Meeting {
 
     fn look_at_names(&mut self) {
         for look in self.call_names.iter().flat_map(CallNames::looks) {
+            // only Meet's page has these in a browser
+            if self.place == Some(CallPlace::Browser) {
+                self.place = Some(CallPlace::Meet);
+            }
             self.names.add(look);
         }
     }
@@ -1358,6 +1377,7 @@ impl Meeting {
             said = with_turns_before(&said, &before.turns);
         }
         let mut notes = with_invited(&with_length(&said, self.ran_before() + self.ran), &self.invited);
+        notes = with_place(&notes, self.place);
         // once it's over: before that nobody knows whether they've left
         if self.over || self.real.is_some() {
             notes = with_call(&notes, call);

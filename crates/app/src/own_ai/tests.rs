@@ -343,7 +343,14 @@ fn a_real_one_answers_from_made_up_meetings() {
         Scope::Meeting(root.join("Clients/Meeting 2026-12-02 14.00.md")),
     ] {
         let since = Instant::now();
-        let answer = ask_with(ai, &program(ai).unwrap(), Some(server.clone()), "What discount did Acme get?", &scope);
+        let answer = ask_with(
+            ai,
+            &program(ai).unwrap(),
+            Some(server.clone()),
+            ("What discount did Acme get?", "What discount did Acme get?", None),
+            &scope,
+            &|_| {},
+        );
         eprintln!("{:.1} s: {answer:?}", since.elapsed().as_secs_f32());
         let (text, sources) = answer.unwrap();
         assert!(text.contains("12") && sources[0].ends_with("Clients/Meeting 2026-12-02 14.00.md"));
@@ -354,8 +361,13 @@ fn a_real_one_answers_from_made_up_meetings() {
             ai,
             &program(ai).unwrap(),
             Some(server.clone()),
-            &going_on("And which company was that?", &before),
+            (
+                &going_on("And which company was that?", &before),
+                "And which company was that?",
+                Some("What discount did Acme get?"),
+            ),
             &scope,
+            &|_| {},
         );
         eprintln!("{:.1} s: {more:?}", since.elapsed().as_secs_f32());
         assert!(more.unwrap().0.contains("Acme"));
@@ -375,7 +387,8 @@ fn a_real_one_writes_things_to_do_to_tick() {
         for scope in &both {
             let server = server.clone();
             threads.spawn(move || {
-                let (text, _) = ask_with(ai, &program(ai).unwrap(), Some(server), asks, scope).unwrap();
+                let (text, _) =
+                    ask_with(ai, &program(ai).unwrap(), Some(server), (asks, asks, None), scope, &|_| {}).unwrap();
                 println!("{text}\n");
                 assert!(
                     text.contains("- [ ] ")
@@ -437,5 +450,82 @@ fn why_it_failed_is_told_apart() {
     ];
     for (said, why) in says {
         assert_eq!(Trouble::of(said), why, "{said}");
+    }
+}
+
+#[test]
+fn an_answer_is_told_as_its_written_without_where_its_from() {
+    let _one = ONE.lock().unwrap();
+    let more = |text: &str| {
+        format!(
+            r#"{{"type":"stream_event","event":{{"type":"content_block_delta","delta":{{"type":"text_delta","text":"{text}"}}}}}}"#
+        )
+    };
+    let looks =
+        r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__loudpaper__get_meeting"}]}}"#;
+    let has = r#"{"type":"system","subtype":"init","tools":["mcp__loudpaper__get_meeting"]}"#;
+    let lines = [has.to_string(), more("Let me look."), looks.into(), more("Twelve"), more(" percent."), DONE.into()];
+    let claude = StandIn::new("tells", &says(&lines.each_ref().map(String::as_str)));
+    let asked = Asked::claude(Some(&server(Path::new("/m")))).telling();
+    let told = std::cell::RefCell::new(Vec::new());
+    let said = run_telling(&claude.program(), &asked, "?", &|text| told.borrow_mut().push(text.to_string())).unwrap();
+    assert_eq!(said.text, "Twelve percent.");
+    assert_eq!(told.into_inner(), ["Let me look.", "", "Twelve", "Twelve percent."]);
+    assert_eq!(without_from("Twelve.\nMeet"), "Twelve.");
+    assert_eq!(without_from("Twelve.\n**Meetings: a | b"), "Twelve.");
+    assert_eq!(without_from("Twelve.\n- Meetings are on Monday"), "Twelve.\n- Meetings are on Monday");
+    assert_eq!(without_from("Twelve.\n"), "Twelve.\n");
+}
+
+#[test]
+fn one_started_early_waits_for_its_words_and_is_ended_unused() {
+    let _one = ONE.lock().unwrap();
+    let claude = StandIn::new("early", &says(&[NOTHING, DONE]));
+    let mut early = Early::claude(&claude.program(), "Tidy it.").unwrap();
+    std::thread::sleep(Duration::from_millis(150));
+    assert!(early.is_there() && is_on());
+    // "Stop" on the Ask page is about questions
+    stop_asking();
+    assert_eq!(early.ask("so um hello", Duration::from_secs(5)).unwrap(), "Twelve percent.");
+    let asked: serde_json::Value = serde_json::from_str(claude.kept("asked").trim()).unwrap();
+    assert_eq!(asked["message"]["content"], "so um hello");
+    assert!(claude.kept("args").contains("Tidy it.") && !claude.kept("args").contains("so um"));
+    assert!(!is_on());
+    drop(Early::claude(&claude.program(), "Tidy it.").unwrap());
+    assert!(!is_on());
+}
+
+/// A dictation tidied by the real Claude, started while they talk.
+#[test]
+#[ignore = "asks the person's own AI app"]
+fn a_real_one_tidies_a_dictation_quickly() {
+    let early = early("Fix grammar and punctuation. Reply with the cleaned text only.").unwrap();
+    std::thread::sleep(Duration::from_secs(4));
+    let since = Instant::now();
+    let tidied = early
+        .ask("so um we we should move the meeting to thursday because ana don't have time", Duration::from_secs(5));
+    eprintln!("{:.2} s: {tidied:?}", since.elapsed().as_secs_f32());
+    assert!(tidied.unwrap().contains("Thursday"));
+}
+
+/// How long a question about a whole week takes: `LOUDPAPER_TRY_MEETINGS`, a folder of made-up ones.
+#[test]
+#[ignore = "asks the person's own AI app"]
+fn a_real_one_answers_about_a_whole_week() {
+    let ai = if std::env::var("LOUDPAPER_TRY_AI").unwrap() == "codex" { OwnAi::Codex } else { OwnAi::Claude };
+    let scope = Scope::All(PathBuf::from(std::env::var_os("LOUDPAPER_TRY_MEETINGS").unwrap()));
+    let server = PathBuf::from(std::env::var_os("LOUDPAPER_TRY_SERVER").unwrap());
+    for asks in ["What did everyone agree to do last week, and who is waiting on whom?", "Sum up this week"] {
+        let (since, first) = (Instant::now(), std::cell::Cell::new(None));
+        let told = |text: &str| {
+            if !text.is_empty() && first.get().is_none() {
+                first.set(Some(since.elapsed().as_secs_f32()));
+            }
+        };
+        let answer = ask_with(ai, &program(ai).unwrap(), Some(server.clone()), (asks, asks, None), &scope, &told);
+        eprintln!("first words {:?}, all in {:.1} s: {answer:?}", first.get(), since.elapsed().as_secs_f32());
+        // Codex now and then leaves out which meetings
+        let (text, sources) = answer.unwrap();
+        assert!(!text.is_empty() && (ai == OwnAi::Codex || !sources.is_empty()));
     }
 }

@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Shihab Shaharia
 # SPDX-License-Identifier: AGPL-3.0-only
 
-# Downloads the speech models into models/ (about 500 MB to download, more once unpacked).
+# Downloads the speech models into models/ (about 830 MB to download, more once unpacked).
 # Pass "small" to fetch only the silence filter and wake-word model (about 18 MB), or "compare" to also fetch the
 # multilingual model that the compare example tests against (about 490 MB more).
 set -eu
@@ -34,6 +34,14 @@ kws=sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01
 [ -d models/$kws ] || { fetch $base/kws-models/$kws.tar.bz2 -; unpack $kws.tar.bz2; }
 
 [ "${1:-}" = small ] && exit 0
+
+# what English is read with: Cohere Transcribe 2.0 Nano (Apache-2.0), packed for transcribe.cpp by Handy Computer
+cohere=cohere-transcribe-2.0-nano
+[ -f models/$cohere/$cohere-Q4_K_M.gguf ] || {
+  fetch https://huggingface.co/handy-computer/$cohere-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/$cohere-Q4_K_M.gguf \
+    96685bb54510d43e6cd7c729d02931a232466721cc4de3cec5d5d4f3438bcf81
+  mkdir -p models/$cohere && mv models/$cohere-Q4_K_M.gguf models/$cohere/
+}
 
 parakeet() {
   [ -d "models/$1" ] || { fetch "$base/asr-models/$1.tar.bz2" "$2"; unpack "$1.tar.bz2"; }

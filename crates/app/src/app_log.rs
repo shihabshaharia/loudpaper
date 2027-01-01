@@ -32,7 +32,10 @@ pub fn keep() {
     if !cfg!(target_os = "macos") || !is_lost() {
         return;
     }
-    let Some(file) = std::env::home_dir().map(|home| home.join("Library/Logs/Loudpaper/Loudpaper.log")) else { return };
+    let name = if crate::settings::is_test_copy() { "Loudpaper Test" } else { "Loudpaper" };
+    let Some(file) = std::env::home_dir().map(|home| home.join("Library/Logs").join(name).join("Loudpaper.log")) else {
+        return;
+    };
     if start(&file).is_err() {
         return;
     }

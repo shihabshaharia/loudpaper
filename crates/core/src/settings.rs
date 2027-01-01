@@ -56,6 +56,27 @@ impl OwnAi {
     }
 }
 
+/// The model that reads English.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum English {
+    /// Cohere Transcribe 2.0 Nano, where it's on this computer; else Parakeet.
+    #[default]
+    Cohere,
+    /// NVIDIA's Parakeet TDT 0.6B v2.
+    Parakeet,
+}
+
+impl English {
+    pub const ALL: [Self; 2] = [Self::Cohere, Self::Parakeet];
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::Cohere => "cohere",
+            Self::Parakeet => "parakeet",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub setup_done: bool,
@@ -120,6 +141,11 @@ pub struct Settings {
     pub count_down: bool,
     /// Who tidies a dictation's punctuation and grammar before it's typed.
     pub tidy: Tidy,
+    /// What happens to other sound while they dictate, and how quiet it gets, in hundredths of what it was.
+    pub other_sound: OtherSound,
+    pub quiet_to: u32,
+    /// Not in headphones, whose sound the microphone doesn't hear.
+    pub not_in_headphones: bool,
     pub look: Look,
     /// How many more meetings' sound is kept on this computer as it was heard, to check how they're read. For testing,
     /// in builds for development only. None unless turned on.
@@ -130,6 +156,7 @@ pub struct Settings {
     /// The languages they dictate in, in [`Language::ALL`]'s order, at least one. With more than one, each dictation is
     /// read in whichever of them it sounds like.
     languages: Vec<Language>,
+    pub english: English,
     /// The microphone to use by name, or the Mac's default.
     pub microphone: Option<String>,
     /// Which letters Bangla and Hindi are typed in, everywhere and app by app.
@@ -172,10 +199,14 @@ impl Default for Settings {
             remind_before: 1,
             count_down: true,
             tidy: Tidy::Off,
+            other_sound: OtherSound::Leave,
+            quiet_to: 20,
+            not_in_headphones: false,
             look: Look::System,
             keep_meeting_audio: 0,
             meeting_audio_days: None,
             languages: vec![Language::English],
+            english: English::default(),
             microphone: None,
             output: Outputs::default(),
             unknown: Vec::new(),
@@ -193,6 +224,8 @@ pub enum Tidy {
     /// Gemini, with their own key: the words of each dictation go to Google. A choice of its own, as a key given for
     /// meetings says nothing about what they dictate.
     Gemini,
+    /// Their own Claude, on their plan: the words of each dictation go to Anthropic. A choice of its own too.
+    Claude,
 }
 
 impl Tidy {
@@ -202,6 +235,32 @@ impl Tidy {
             Self::Mac => "yes",
             // a version from before this reads it as no
             Self::Gemini => "gemini",
+            Self::Claude => "claude",
+        }
+    }
+}
+
+/// Other sound while they dictate, so the microphone hears them and little else.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OtherSound {
+    /// As it is: the volume is theirs, until they ask for this.
+    #[default]
+    Leave,
+    Quieter,
+    Silent,
+}
+
+/// How quiet other sound may get, in hundredths of what it was, as offered.
+pub const QUIET_TO: [u32; 4] = [10, 20, 35, 50];
+
+impl OtherSound {
+    pub const ALL: [Self; 3] = [Self::Leave, Self::Quieter, Self::Silent];
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::Leave => "leave",
+            Self::Quieter => "quieter",
+            Self::Silent => "silent",
         }
     }
 }
@@ -211,6 +270,15 @@ fn yes(value: &str) -> bool {
 }
 
 impl Settings {
+    /// The share of its volume other sound keeps while they dictate; None when it's left alone.
+    pub fn quiet_share(&self) -> Option<f32> {
+        match self.other_sound {
+            OtherSound::Leave => None,
+            OtherSound::Quieter => Some(self.quiet_to as f32 / 100.),
+            OtherSound::Silent => Some(0.),
+        }
+    }
+
     /// Whether a new version is fetched and put in place without asking.
     pub fn updates_itself(&self) -> bool {
         self.look_for_updates && self.auto_update
@@ -268,10 +336,21 @@ impl Settings {
                 "tidy dictations" => {
                     settings.tidy = match value {
                         "gemini" => Tidy::Gemini,
+                        "claude" => Tidy::Claude,
                         _ if yes(value) => Tidy::Mac,
                         _ => Tidy::Off,
                     }
                 }
+                "other sound while dictating" => match OtherSound::ALL.into_iter().find(|does| does.word() == value) {
+                    Some(does) => settings.other_sound = does,
+                    None => settings.unknown.push(line.to_string()),
+                },
+                "how quiet other sound gets" => settings.quiet_to = value.parse::<u32>().unwrap_or(20).min(90),
+                "leave sound in headphones" => settings.not_in_headphones = yes(value),
+                "english is read by" => match English::ALL.into_iter().find(|model| model.word() == value) {
+                    Some(model) => settings.english = model,
+                    None => settings.unknown.push(line.to_string()),
+                },
                 "look" => match Look::ALL.into_iter().find(|look| look.name() == value) {
                     Some(look) => settings.look = look,
                     None => settings.unknown.push(line.to_string()),
@@ -356,10 +435,14 @@ impl Settings {
             format!("minutes to remind before meetings = {}", self.remind_before),
             format!("count down to meetings = {}", on(self.count_down)),
             format!("tidy dictations = {}", self.tidy.word()),
+            format!("other sound while dictating = {}", self.other_sound.word()),
+            format!("how quiet other sound gets = {}", self.quiet_to),
+            format!("leave sound in headphones = {}", on(self.not_in_headphones)),
             format!("look = {}", self.look.name()),
             format!("hold to talk = {}", self.talk_key.word()),
             format!("keep audio of meetings = {}", self.keep_meeting_audio),
             format!("language = {language}"),
+            format!("english is read by = {}", self.english.word()),
         ];
         lines.extend(self.meeting_audio_days.map(|days| format!("days to keep the sound of meetings = {days}")));
         lines.extend(self.summaries.map(|yes| format!("write meeting summaries = {}", on(yes))));
@@ -417,6 +500,7 @@ mod tests {
         assert!(settings.stop_with_call && settings.show_bar, "as before they could be turned off");
         assert!(settings.show_calendar, "offered; macOS asks before any of it is read");
         assert_eq!(settings.remind_before, 1, "a minute before a meeting");
+        assert_eq!(settings.quiet_share(), None, "the volume is theirs");
         assert!(!settings.ai_apps, "no AI reads a meeting until they let it");
         assert_eq!(settings.answers_by, None, "nor answers here");
         let claude = Settings { answers_by: Some(OwnAi::Claude), ..Settings::default() };
@@ -459,11 +543,15 @@ mod tests {
             talk_key: TalkKey::RightCommand,
             remind_before: 5,
             count_down: false,
+            other_sound: OtherSound::Quieter,
+            quiet_to: 35,
+            not_in_headphones: true,
             tidy: Tidy::Gemini,
             look: Look::Dark,
             keep_meeting_audio: 7,
             meeting_audio_days: Some(7),
             languages: vec![Language::Bangla],
+            english: English::Parakeet,
             microphone: Some("MacBook Pro Microphone".into()),
             output: Outputs::default(),
             unknown: Vec::new(),

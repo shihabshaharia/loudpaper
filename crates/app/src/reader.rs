@@ -22,9 +22,11 @@ use voice_core::{
     Language,
     common_words::{commonness, english_commonness, is_english_word, zipf},
     session::{ReadError, TakeId},
-    spelled_english::{in_english, with_english_from_english_model, worth_reading_hinglish},
+    sounds_like::{with_words_heard, worth_hearing_again},
+    spelled_english::in_english,
+    words::built_in_hints,
 };
-use voice_speech::{Error, LanguageId, Models, Parakeet, Spotter, Transcriber};
+use voice_speech::{English, Error, LanguageId, Models, Spotter, Transcriber};
 
 /// How long after the last dictation the helper, and its memory, goes away.
 const QUIET: Duration = Duration::from_secs(3 * 60);
@@ -405,13 +407,19 @@ impl Helper {
         spoken: Spoken,
         kind: u8,
     ) -> io::Result<(Answer, Language)> {
+        let began = Instant::now();
         let long = Duration::from_secs_f32(samples.len() as f32 / voice_core::session::SAMPLE_RATE as f32);
-        self.within(longest(long, kind == MEETING), |helper| {
+        let answer = self.within(longest(long, kind == MEETING), |helper| {
             helper.ask.write_all(&asking(languages, spoken, kind))?;
             send_text(&mut helper.ask, &hints.join("\n"))?;
             send_samples(&mut helper.ask, samples)?;
             receive_answer(&mut helper.answers)
-        })
+        });
+        if kind != MEETING {
+            let (long, took) = (long.as_secs_f32(), began.elapsed().as_secs_f32());
+            eprintln!("speech: {long:.1} s of sound, ready {took:.2} s after it was asked for");
+        }
+        answer
     }
 }
 
@@ -514,7 +522,7 @@ fn transcriber<'a>(
 ) -> &'a Result<Transcriber, ReadError> {
     loaded[usize::from(code(language))].get_or_insert_with(|| {
         let transcriber = match language {
-            Language::English => Transcriber::parakeet(models, Parakeet::V2English),
+            Language::English => Transcriber::english(models),
             Language::Bangla => Transcriber::bangla(models),
             Language::Hindi => Transcriber::hindi(models),
         };
@@ -742,19 +750,106 @@ fn maybe_english(text: &str, language: Language, leaning: Leaning) -> bool {
 }
 
 /// What was read in Bangla or Hindi, or what the English model `heard` if it was English after all.
-fn or_english(
-    answer: Answer,
-    language: Language,
-    heard: Answer,
-    leaning: Leaning,
-) -> (Answer, Language, Option<String>) {
+fn or_english(answer: Answer, language: Language, heard: Answer, leaning: Leaning) -> (Answer, Language) {
     match (answer, heard) {
         (Ok(text), Ok(heard)) if really_english(&heard, &text, language, leaning) => {
             eprintln!("speech: English after all, not {language:?}");
-            (Ok(heard), Language::English, None)
+            (Ok(heard), Language::English)
         }
-        (answer, heard) => (answer, language, heard.ok()),
+        (answer, _) => (answer, language),
     }
+}
+
+/// Cohere writes fluent English of whatever it's given: of 720 pieces of Bangla and Hindi, 134 came out as English by its
+/// words, where Parakeet's nonsense gave 36 away. So its words alone don't make anything English. Whisper's chance of
+/// English and VoxLingua's do, added up, from this.
+const HEARD_ENGLISH: f32 = 0.5;
+/// Under that, an accent both miss: the small English model, which writes only what it hears, wrote this much the same,
+/// and Cohere was this sure (the mean log chance of its tokens).
+const SAME_ENGLISH: f32 = 0.85;
+const COHERE_SURE: f32 = -0.1;
+/// Less the same and less sure will do if they heard a little English after all.
+const SOME_ENGLISH: f32 = 0.15;
+const ALIKE_ENGLISH: f32 = 0.75;
+const COHERE_LESS_SURE: f32 = -0.2;
+/// With fewer words than this, two models can agree by chance.
+const SAME_WORDS: usize = 4;
+
+/// Whether English was said where Cohere `wrote` some, as `sure` as it was. `heard` is Whisper's chance of English and
+/// VoxLingua's together, `nearby` VoxLingua's of Bangla, Hindi and their neighbours, and `small` what the small model
+/// wrote, asked for only when needed.
+fn english_said(wrote: &str, sure: Option<f32>, (heard, nearby): (f32, f32), small: impl FnOnce() -> String) -> bool {
+    if heard >= HEARD_ENGLISH {
+        return true;
+    }
+    let sure = sure.unwrap_or(f32::NEG_INFINITY);
+    let some = heard >= SOME_ENGLISH && nearby < CLEARLY_OTHER;
+    if sure < COHERE_LESS_SURE || sure < COHERE_SURE && !some || wrote.split_whitespace().count() < SAME_WORDS {
+        return false;
+    }
+    let same = alike(wrote, &small());
+    same >= SAME_ENGLISH && sure >= COHERE_SURE || same >= ALIKE_ENGLISH && some
+}
+
+/// Languages VoxLingua hears in Bangla's and Hindi's place, and those two. It often shares its chances out among them.
+const NEARBY: [&str; 10] = ["bn", "as", "hi", "ur", "sd", "pa", "mr", "ne", "gu", "sa"];
+
+/// VoxLingua's chance of all of those together.
+fn nearby(chances: &[(String, f32)]) -> f32 {
+    chances.iter().filter(|(c, _)| NEARBY.contains(&c.as_str())).map(|(_, p)| *p).sum()
+}
+
+/// Which of `others` a sentence Cohere made up English for was in, and what was said: one, if VoxLingua hears them or
+/// their neighbours, or its model wrote enough of its own words. `read` is what a language's model wrote. Nothing, where
+/// VoxLingua hears them and no model knows the words: better than a sentence nobody said.
+fn instead_of_english(
+    others: &[Language],
+    chances: &[(String, f32)],
+    settled_english: bool,
+    mut read: impl FnMut(Language) -> String,
+) -> Option<(Language, String)> {
+    let clearly = nearby(chances) >= CLEARLY_OTHER;
+    let mut others: Vec<(Language, f32)> = others.iter().map(|l| (*l, group_chance(chances, *l))).collect();
+    others.sort_by(|a, b| b.1.total_cmp(&a.1));
+    // clearly one: the other needn't be read
+    if others.len() > 1 && others[0].1 >= CLEARLY_OTHER && others[0].1 >= 2. * others[1].1 {
+        others.truncate(1);
+    }
+    let likeliest = others.first()?.0;
+    let read: Vec<(Language, String)> =
+        others.iter().map(|(l, _)| (*l, read(*l))).filter(|(_, text)| !text.trim().is_empty()).collect();
+    let best = read.into_iter().reduce(|best, next| {
+        let (a, b) = (known_words(&best.1, best.0), known_words(&next.1, next.0));
+        if b > a + NEAR { next } else { best }
+    });
+    let Some((language, text)) = best else { return clearly.then(|| (likeliest, String::new())) };
+    let (own, all) = own_words(&text, language);
+    let least = if settled_english { CLEARLY_OWN_WORDS } else { MEETING_OWN_WORDS };
+    (clearly || own >= least && own * 10 >= all * 6).then_some((language, text))
+}
+
+/// How much of two texts is the same, from 0 to 1, letter by letter in order, whatever their capitals and punctuation.
+fn alike(a: &str, b: &str) -> f32 {
+    let letters = |text: &str| -> Vec<char> {
+        let words = text.split_whitespace().map(|w| w.chars().filter(|c| c.is_alphanumeric()).collect::<String>());
+        let words: Vec<String> = words.filter(|w| !w.is_empty()).collect();
+        words.join(" ").to_lowercase().chars().collect()
+    };
+    let (a, b) = (letters(a), letters(b));
+    if a.is_empty() || b.is_empty() {
+        return 0.;
+    }
+    // the longest they have in common
+    let mut row = vec![0_usize; b.len() + 1];
+    for x in &a {
+        let mut corner = 0;
+        for (n, y) in b.iter().enumerate() {
+            let above = row[n + 1];
+            row[n + 1] = if x == y { corner + 1 } else { above.max(row[n]) };
+            corner = above;
+        }
+    }
+    2. * row[b.len()] as f32 / (a.len() + b.len()) as f32
 }
 
 /// VoxLingua's chance of Bangla or Hindi from which a window is that, whatever Whisper would say.
@@ -886,6 +981,7 @@ fn quiet_points(samples: &[f32], from: usize, to: usize, most: usize) -> Vec<usi
 /// in, and whether any was in English. `None` if it was all in one, to be read whole as before.
 fn read_switching(
     loaded: &mut [Loaded; Language::ALL.len()],
+    live: &mut Live,
     tells: &mut Tellers,
     models: &Models,
     languages: &[Language],
@@ -969,6 +1065,8 @@ fn read_switching(
     // A switch stands only if its language's model writes clearly more everyday words there than the language it
     // switched from: Whisper hears English in Bangla full of English words ("লাপটপটা চার্জে দিয়ে আসছি").
     let mut said: HashMap<(usize, usize, Language), String> = HashMap::new();
+    // how sure the English model was of each stretch
+    let mut sure: HashMap<(usize, usize), Option<f32>> = HashMap::new();
     let mut checked = 0;
     while checked < runs.len() && runs.len() > 1 {
         let (language, from, to) = runs[checked];
@@ -1015,6 +1113,9 @@ fn read_switching(
                 && let Ok(text) = read(loaded, models, l, &samples[from..to], hints)
             {
                 said.insert((from, to, l), text);
+                if l == Language::English {
+                    sure.insert((from, to), english_sureness(loaded));
+                }
             }
         }
         let wrote = |l: Language| said.get(&(from, to, l)).map_or("", String::as_str);
@@ -1025,7 +1126,9 @@ fn read_switching(
         // letters: "people in Gaza survive this winter" was "ফুল ইন গউজা survive দিস উইন্টার".
         let beside_english = language != Language::English && instead == Language::English;
         let stays = if beside_english {
-            !really_english(wrote(Language::English), wrote(language), language, Leaning::Much)
+            let (heard, sure) = (wrote(Language::English), sure.get(&(from, to)).copied().flatten());
+            !(really_english(heard, wrote(language), language, Leaning::Much)
+                && was_english((live, tells, models), &samples[from..to], (heard, sure), None))
         } else {
             pick_short(&[(language, score(language)), (instead, score(instead))], None, instead) == language
         };
@@ -1155,6 +1258,31 @@ fn mostly_words(text: &str, language: Language) -> bool {
     all > 0 && known * 2 >= all
 }
 
+/// The share of letters, in what each of the Bangla and Hindi models wrote, that are English ones in an English
+/// dictation. They write English in its own letters and their languages in theirs, so for speech that mixes them they
+/// tell far better than how it sounds does.
+const ENGLISH_LETTERS: f32 = 0.9;
+
+/// Under this chance of English from Whisper, it isn't where something else says so too. Of 300 sentences read aloud in
+/// English none was under 0.8, but names alone, or an accent, can be.
+const WHISPER_NOT_ENGLISH: f32 = 0.35;
+
+/// Whether a dictation is English, from what the chosen Bangla and Hindi models wrote: only if each that wrote
+/// anything wrote mostly English letters. `None` when none did.
+fn english_by_letters<'a>(wrote: impl Iterator<Item = &'a str>) -> Option<bool> {
+    let shares: Vec<f32> = wrote
+        .filter_map(|text| {
+            let (mut english, mut all) = (0, 0);
+            for c in text.chars().filter(|c| c.is_alphabetic()) {
+                all += 1;
+                english += usize::from(c.is_ascii());
+            }
+            (all > 0).then(|| english as f32 / all as f32)
+        })
+        .collect();
+    (!shares.is_empty()).then(|| shares.iter().all(|share| *share > ENGLISH_LETTERS))
+}
+
 /// The order to read a dictation in, among `languages`: English first if Whisper's `english` chance says so (last if
 /// not, or if there's no Whisper and the dictation before wasn't English), the others by `chances`.
 fn decide(
@@ -1187,7 +1315,66 @@ fn read(
     samples: &[f32],
     hints: &[String],
 ) -> Answer {
-    transcriber(loaded, models, language).as_ref().map(|t| t.read(samples, hints)).map_err(|error| *error)
+    let transcriber = transcriber(loaded, models, language).as_ref().map_err(|error| *error)?;
+    if language != Language::English || models.english() != English::Cohere {
+        return Ok(transcriber.read(samples, hints));
+    }
+    // Cohere bends ordinary words to the ones it listens for, so it reads without them first. What it then writes where
+    // it listens for them is only taken where something that sounds like them was read. The built-in words make it miss
+    // the person's own, and are left to the spelling after.
+    let text = transcriber.read(samples, &[]);
+    let own = own_hints(hints);
+    if !worth_hearing_again(&text, &own) {
+        return Ok(text);
+    }
+    Ok(with_words_heard(&text, &transcriber.read(samples, &own), &own))
+}
+
+/// The person's own words among `hints`, where the built-in ones come together, after theirs.
+fn own_hints(hints: &[String]) -> Vec<String> {
+    let built_in = built_in_hints();
+    let at = (0..hints.len()).find(|at| hints[*at..].starts_with(built_in));
+    at.map_or_else(|| hints.to_vec(), |at| [&hints[..at], &hints[at + built_in.len()..]].concat())
+}
+
+/// The small English model, loaded when first asked for.
+type Live = Option<Result<Transcriber, ()>>;
+
+fn read_live(live: &mut Live, models: &Models, samples: &[f32]) -> String {
+    let model = live.get_or_insert_with(|| {
+        let loading = Instant::now();
+        let model = Transcriber::live(models).map_err(|error| eprintln!("speech: no live model: {error}"));
+        eprintln!("speech: live model loaded in {:.1} s", loading.elapsed().as_secs_f32());
+        model
+    });
+    model.as_ref().map_or(String::new(), |model| model.read_with_sureness(samples).0)
+}
+
+/// How sure the English model was of what it last read.
+fn english_sureness(loaded: &[Loaded; Language::ALL.len()]) -> Option<f32> {
+    loaded[usize::from(code(Language::English))].as_ref()?.as_ref().ok()?.sureness()
+}
+
+/// Whether English was said in `samples`, where the English model `wrote` some: [`english_said`] for Cohere, and always
+/// for Parakeet, whose words tell. `whisper` is Whisper's chance of English, if it was asked already.
+fn was_english(
+    (live, tells, models): (&mut Live, &mut Tellers, &Models),
+    samples: &[f32],
+    (wrote, sure): (&str, Option<f32>),
+    whisper: Option<f32>,
+) -> bool {
+    if models.english() != English::Cohere {
+        return true;
+    }
+    let vox = tells.vox(models).map_or(Vec::new(), |vox| vox.chances(samples));
+    let heard = chance(&vox, Language::English)
+        + whisper
+            .unwrap_or_else(|| tells.whisper(models).map_or(0., |w| chance(&w.chances(samples), Language::English)));
+    let said = english_said(wrote, sure, (heard, nearby(&vox)), || read_live(live, models, samples));
+    if !said {
+        eprintln!("speech: the English isn't what was said: heard {heard:.2}, sure {:.2}", sure.unwrap_or(-9.));
+    }
+    said
 }
 
 /// The order to try `languages` in: likeliest first by the spotter's `chances`, or the language before first when the
@@ -1215,7 +1402,7 @@ fn top(chances: &[(String, f32)]) -> String {
 pub fn serve(models: &Models, languages: &[Language]) {
     let mut loaded: [Loaded; Language::ALL.len()] = Default::default();
     // the small English model, for words shown before a meeting's sentence ends: loaded when first asked for
-    let mut live: Option<Result<Transcriber, ()>> = None;
+    let mut live: Live = None;
     let mut tells = Tellers::default();
     tells.load_for(models, languages);
     for language in languages {
@@ -1231,13 +1418,7 @@ pub fn serve(models: &Models, languages: &[Language]) {
         let (Ok(hints), Ok(samples)) = (receive_text(&mut ask), receive_samples(&mut ask)) else { return };
         let hints: Vec<String> = hints.lines().map(String::from).collect();
         if which[0] == LIVE {
-            let model = live.get_or_insert_with(|| {
-                let loading = Instant::now();
-                let model = Transcriber::live(models).map_err(|error| eprintln!("speech: no live model: {error}"));
-                eprintln!("speech: live model loaded in {:.1} s", loading.elapsed().as_secs_f32());
-                model
-            });
-            let said = model.as_ref().map_or(String::new(), |model| model.read_with_sureness(&samples).0);
+            let said = read_live(&mut live, models, &samples);
             if send_answer(&mut answers, &Ok(said), Language::English).is_err() {
                 return;
             }
@@ -1250,8 +1431,12 @@ pub fn serve(models: &Models, languages: &[Language]) {
         // settled in English: VoxLingua's chances, once they're needed
         let settled_english = settled == Some(Language::English);
         let mut heard_in: Option<Vec<(String, f32)>> = None;
+        // Whisper's chance of English, once it was asked
+        let mut whisper_english = None;
         let meeting = which[0] & AMONG != 0 && which[0] & MEETING != 0;
         let going_on = which[0] & AMONG != 0 && which[0] & GOING_ON != 0;
+        // whether a dictation is English, by the letters the other models wrote it in
+        let mut by_letters: Option<bool> = None;
         // whether there's a reason to think it's English, when it comes out in Bangla or Hindi
         let mut leaning =
             if going_on && from_code(before[0]) == Language::English { Leaning::Much } else { Leaning::No };
@@ -1288,6 +1473,7 @@ pub fn serve(models: &Models, languages: &[Language]) {
             if leaning == Leaning::No && english.is_some_and(|p| p >= MIXED_FROM) {
                 leaning = Leaning::Some;
             }
+            let chances = tells.vox(models).map_or(Vec::new(), |vox| vox.chances(&samples));
             let reads: Vec<(Language, Answer)> =
                 among.iter().map(|l| (*l, read(&mut loaded, models, *l, &samples, &hints))).collect();
             let wrote = |l: Language| {
@@ -1308,8 +1494,36 @@ pub fn serve(models: &Models, languages: &[Language]) {
                 })
                 .collect();
             let mut pick = pick_dictation(&scores, &words, &heard, english, from_code(before[0]));
-            if pick != Language::English && really_english(wrote(Language::English), wrote(pick), pick, leaning) {
+            // What the others wrote is in their own letters, and it doesn't sound English. Three words or more: one or two
+            // are too little to go by ("yes" is ইয়েস, and Whisper isn't sure of it).
+            let others = || among.iter().copied().filter(|l| *l != Language::English);
+            let not_english = english.is_some_and(|p| p < WHISPER_NOT_ENGLISH)
+                && others().any(|l| wrote(l).split_whitespace().count() >= 3)
+                && english_by_letters(others().map(wrote)) == Some(false);
+            if pick != Language::English
+                && !not_english
+                && really_english(wrote(Language::English), wrote(pick), pick, leaning)
+            {
                 pick = Language::English;
+            }
+            // nor if it's only Cohere that says so, and another is clearly heard and wrote enough to go by
+            let not_english = not_english
+                || pick == Language::English
+                    && others().any(|l| {
+                        group_chance(&chances, l) >= CLEARLY_OTHER && wrote(l).split_whitespace().count() >= 3
+                    })
+                    && !was_english(
+                        (&mut live, &mut tells, models),
+                        &samples,
+                        (wrote(Language::English), english_sureness(&loaded)),
+                        english,
+                    );
+            if pick == Language::English && not_english {
+                let without = |all: &[Language]| -> Vec<Language> {
+                    all.iter().copied().filter(|l| *l != Language::English).collect()
+                };
+                let scores: Vec<_> = scores.iter().copied().filter(|(l, _)| *l != Language::English).collect();
+                pick = pick_dictation(&scores, &without(&words), &without(&heard), None, from_code(before[0]));
             }
             // The end of a dictation in Bangla or Hindi is that still, if Whisper hears no English: the English model
             // wrote "Passing the hole." of "वापस आता हूँ", in common words.
@@ -1325,7 +1539,7 @@ pub fn serve(models: &Models, languages: &[Language]) {
             let english = english.map_or("?".into(), |p| format!("{p:.2}"));
             eprintln!("speech: short; English {english}, words {}; read as {pick:?}", shown.join(", "));
             let answer = reads.into_iter().find(|(l, _)| *l == pick).map_or(Ok(String::new()), |(_, read)| read);
-            let answer = finish(answer, &mut loaded, models, &samples, None);
+            let answer = finish(answer);
             if send_answer(&mut answers, &answer, pick).is_err() {
                 return;
             }
@@ -1352,11 +1566,43 @@ pub fn serve(models: &Models, languages: &[Language]) {
             }
             let mut order = decide(&among, english, &chances, samples.len(), from_code(before[0]));
             let english_chance = english;
+            whisper_english = english;
             if leaning == Leaning::No && english.is_some_and(|p| p >= MIXED_FROM) {
                 leaning = Leaning::Some;
             }
             let english = english.map_or("?".into(), |p| format!("{p:.2}"));
-            eprintln!("speech: English {english}, heard {}; reading as {order:?}", top(&chances));
+            if !meeting && among.contains(&Language::English) {
+                for l in among.iter().copied().filter(|l| *l != Language::English) {
+                    let text = read(&mut loaded, models, l, &samples, &hints);
+                    read_already.insert(l, text);
+                }
+                by_letters = english_by_letters(read_already.values().filter_map(|text| text.as_deref().ok()));
+                // Hindi that's nearly all English words comes out in their letters, while both that go by the sound say
+                // it isn't
+                let other = among.iter().copied().filter(|l| *l != Language::English);
+                let sounds = other.max_by(|a, b| group_chance(&chances, *a).total_cmp(&group_chance(&chances, *b)));
+                let sounds = sounds.filter(|l| {
+                    group_chance(&chances, *l) >= VOX_SURE && english_chance.is_some_and(|p| p < WHISPER_NOT_ENGLISH)
+                });
+                if let Some(language) = sounds {
+                    by_letters = Some(false);
+                    // its model wasn't sure of the words, but the others know the language less
+                    if let Some(Ok(text)) = read_already.get_mut(&language)
+                        && text.trim().is_empty()
+                        && let Ok(model) = transcriber(&mut loaded, models, language)
+                    {
+                        *text = model.read_unsure(&samples);
+                    }
+                }
+                if let Some(is_english) = by_letters {
+                    order.retain(|l| *l != Language::English);
+                    order.insert(if is_english { 0 } else { order.len() }, Language::English);
+                }
+            }
+            eprintln!(
+                "speech: English {english}, by letters {by_letters:?}, heard {}; reading as {order:?}",
+                top(&chances)
+            );
             // Clearly Hindi to start with, and not English: one read by the Hindi model, with the English model's for
             // its English, does as well as looking for where it switches, and saves over half a second
             let hindi_led = among.contains(&Language::Hindi)
@@ -1415,17 +1661,27 @@ pub fn serve(models: &Models, languages: &[Language]) {
             if (SWITCH_FROM..SWITCH_UNTIL).contains(&samples.len())
                 && !hindi_led
                 && !kept_english
+                // both others wrote English, all of it: nowhere to switch
+                && by_letters != Some(true)
                 && let Some((text, most, has_english)) =
-                    read_switching(&mut loaded, &mut tells, models, &among, &samples, &hints)
+                    read_switching(&mut loaded, &mut live, &mut tells, models, &among, &samples, &hints)
             {
-                let (answer, most, heard) =
-                    if has_english || !among.contains(&Language::English) || !maybe_english(&text, most, leaning) {
-                        (Ok(text), most, None)
-                    } else {
-                        let heard = read(&mut loaded, models, Language::English, &samples, &[]);
+                let (answer, most) = if has_english
+                    || by_letters == Some(false)
+                    || !among.contains(&Language::English)
+                    || !maybe_english(&text, most, leaning)
+                {
+                    (Ok(text), most)
+                } else {
+                    let heard = read(&mut loaded, models, Language::English, &samples, &hints);
+                    let wrote = (heard.as_deref().unwrap_or_default(), english_sureness(&loaded));
+                    if was_english((&mut live, &mut tells, models), &samples, wrote, english_chance) {
                         or_english(Ok(text), most, heard, leaning)
-                    };
-                let answer = finish(answer, &mut loaded, models, &samples, heard);
+                    } else {
+                        (Ok(text), most)
+                    }
+                };
+                let answer = finish(answer);
                 if send_answer(&mut answers, &answer, most).is_err() {
                     return;
                 }
@@ -1435,6 +1691,7 @@ pub fn serve(models: &Models, languages: &[Language]) {
             // English ("मैं अभी घर से निकल रहा हूँ, I should be there in twenty minutes" came out only the English),
             // so if the next language's model wrote plenty of its own words, it's that, English and all
             if order[0] == Language::English
+                && by_letters.is_none()
                 && !in_english
                 && english_chance.is_some_and(|p| p < ENGLISH_SURE)
                 && chance(&chances, Language::English) < VOX_NOT_ENGLISH
@@ -1512,52 +1769,68 @@ pub fn serve(models: &Models, languages: &[Language]) {
             }
         }
         let (answer, language) = answer;
-        let (answer, language, heard) = if language != Language::English
+        let (answer, language) = if language != Language::English
+            && by_letters != Some(false)
             && order.contains(&Language::English)
             && answer.as_ref().is_ok_and(|text| maybe_english(text, language, leaning))
         {
             let heard = read_already
                 .remove(&Language::English)
-                .unwrap_or_else(|| read(&mut loaded, models, Language::English, &samples, &[]));
-            or_english(answer, language, heard, leaning)
+                .unwrap_or_else(|| read(&mut loaded, models, Language::English, &samples, &hints));
+            let wrote = (heard.as_deref().unwrap_or_default(), english_sureness(&loaded));
+            if was_english((&mut live, &mut tells, models), &samples, wrote, whisper_english) {
+                or_english(answer, language, heard, leaning)
+            } else {
+                (answer, language)
+            }
+        } else if language == Language::English
+            && order.len() > 1
+            && samples.len() >= MEETING_SHORT
+            && let Ok(wrote) = &answer
+            && !wrote.trim().is_empty()
+            && models.english() == English::Cohere
+        {
+            // what Cohere made up, where Bangla or Hindi is heard
+            let chances =
+                heard_in.get_or_insert_with(|| tells.vox(models).map_or(Vec::new(), |vox| vox.chances(&samples)));
+            let wrote = (wrote.as_str(), english_sureness(&loaded));
+            let others: Vec<Language> = order.iter().copied().filter(|l| *l != Language::English).collect();
+            if was_english((&mut live, &mut tells, models), &samples, wrote, whisper_english) {
+                (answer, language)
+            } else {
+                let other = instead_of_english(&others, chances, settled_english, |l| {
+                    let text = read_already
+                        .remove(&l)
+                        .unwrap_or_else(|| read(&mut loaded, models, l, &samples, &hints))
+                        .unwrap_or_default();
+                    // it leaves out what it isn't sure of, but what English there is was made up
+                    match transcriber(&mut loaded, models, l) {
+                        Ok(model) if text.trim().is_empty() => model.read_unsure(&samples),
+                        _ => text,
+                    }
+                });
+                match other {
+                    Some((other, text)) => {
+                        eprintln!("speech: {other:?}, not English");
+                        (Ok(text), other)
+                    }
+                    None => (answer, language),
+                }
+            }
         } else {
-            (answer, language, None)
+            (answer, language)
         };
-        let answer = finish(answer, &mut loaded, models, &samples, heard);
+        let answer = finish(answer);
         if send_answer(&mut answers, &answer, language).is_err() {
             return;
         }
     }
 }
 
-/// The last touches on what the models wrote. A dictation the Hindi model read with English in it is read again by the
-/// English model, already in memory, and its stretches of English go in; then English words Hindi's or Bangla's model
-/// wrote in its own letters go back in English. Recordings longer than a dictation (meeting notes) aren't read again.
-/// `heard` is what the English model wrote, if it has read it already.
-fn finish(
-    answer: Answer,
-    loaded: &mut [Loaded; Language::ALL.len()],
-    models: &Models,
-    samples: &[f32],
-    heard: Option<String>,
-) -> Answer {
-    let mut text = answer?;
-    let has_bangla = text.chars().any(|c| ('\u{0980}'..='\u{09FF}').contains(&c));
-    if samples.len() <= SWITCH_UNTIL && !has_bangla && worth_reading_hinglish(&text) {
-        let reading = Instant::now();
-        if let Ok(heard) = heard.map_or_else(|| read(loaded, models, Language::English, samples, &[]), Ok) {
-            let merged = with_english_from_english_model(&text, &heard);
-            let latin = |t: &str| t.split_whitespace().filter(|w| w.chars().any(|c| c.is_ascii_alphabetic())).count();
-            eprintln!(
-                "speech: read again in English in {:.1} s; English words {} before, {} after",
-                reading.elapsed().as_secs_f32(),
-                latin(&text),
-                latin(&merged)
-            );
-            text = merged;
-        }
-    }
-    Ok(in_english(&text))
+/// The last touch on what the models wrote: English words Hindi's or Bangla's model wrote in its own letters go back
+/// in English.
+fn finish(answer: Answer) -> Answer {
+    Ok(in_english(&answer?))
 }
 
 // Before each recording, its language as one byte; for several, a byte with AMONG and a second with the language to
@@ -1629,28 +1902,71 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_stretch_with_no_common_words_of_either_language_keeps_the_one_it_has() {
-        use Language::{Bangla as B, Hindi as H};
-        for (a, b) in [(B, H), (H, B)] {
-            assert!(!is_rather([(a, 0.), (b, 0.)]), "or it never ends");
-            assert!(!is_rather([(a, 4.), (b, 4.)]) && !is_rather([(a, 4.), (b, 0.)]));
-            assert!(is_rather([(a, 0.), (b, 4.)]));
-        }
+    fn coheres_english_needs_more_than_its_words() {
+        let wrote = "We should ask Maya about the second part first.";
+        let small = || "we should ask maya about the second part first".to_string();
+        let never = || -> String { unreachable!("the small model isn't needed") };
+        assert!(english_said(wrote, Some(-0.5), (0.9, 0.), never));
+        // an accent: neither hears English, and the small model wrote the same
+        assert!(english_said(wrote, Some(-0.05), (0.05, 0.), small));
+        assert!(!english_said(wrote, Some(-0.05), (0.05, 0.), || "ami tomake bolechilam je".into()));
+        // not sure of it, or too little to compare
+        assert!(!english_said(wrote, Some(-0.4), (0.3, 0.), never));
+        assert!(!english_said(wrote, None, (0.3, 0.), never));
+        assert!(!english_said("Yes, okay.", Some(-0.01), (0.3, 0.), never));
+        // a little English heard, and nearly the same written
+        let nearly = || "we should ask my about a second part".to_string();
+        assert!(english_said(wrote, Some(-0.15), (0.2, 0.), nearly));
+        assert!(!english_said(wrote, Some(-0.15), (0.1, 0.), never));
+        // not where Bangla or Hindi is clearly heard
+        assert!(!english_said(wrote, Some(-0.15), (0.2, 0.9), never));
     }
 
-    #[cfg(unix)]
     #[test]
-    fn a_helper_that_never_answers_is_stopped() {
-        let mut process = Command::new("/bin/cat").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("cat");
-        let (ask, answers) = (process.stdin.take().expect("its input"), process.stdout.take().expect("its output"));
-        let process = Arc::new(Mutex::new(process));
-        let mut helper = Helper { process, ask: BufWriter::new(ask), answers: BufReader::new(answers) };
-        let began = Instant::now();
-        let answer = helper.within(Duration::from_millis(200), |helper| receive_answer(&mut helper.answers));
-        assert!(answer.is_err() && began.elapsed() < Duration::from_secs(5));
-        // its output closes a moment before it has ended
-        let ended = helper.process.lock().expect("the helper").wait().expect("its end");
-        assert!(!ended.success() && !helper.is_alive());
+    fn made_up_english_gives_way_to_what_was_heard() {
+        use Language::{Bangla, Hindi};
+        let heard = |chances: &[(&str, f32)]| chances.iter().map(|(c, p)| (c.to_string(), *p)).collect::<Vec<_>>();
+        let wrote = |l: Language| {
+            if l == Bangla {
+                "আমি কাল যাব না".to_string()
+            } else {
+                "अम काल जब".to_string()
+            }
+        };
+        // shared out among the neighbours, the words say which
+        let shared = heard(&[("ur", 0.36), ("bn", 0.29), ("hi", 0.11)]);
+        assert_eq!(instead_of_english(&[Hindi, Bangla], &shared, true, wrote).map(|o| o.0), Some(Bangla));
+        // clearly one, and the other isn't read
+        let clear = heard(&[("hi", 0.97)]);
+        let only = |l: Language| if l == Hindi { "नहीं चाहिए".to_string() } else { unreachable!() };
+        assert_eq!(instead_of_english(&[Bangla, Hindi], &clear, true, only).map(|o| o.0), Some(Hindi));
+        // not heard: only by enough words of its own, more in an English meeting
+        let none = heard(&[("hy", 0.6)]);
+        assert_eq!(instead_of_english(&[Bangla], &none, false, wrote).map(|o| o.0), Some(Bangla));
+        assert_eq!(instead_of_english(&[Bangla], &none, true, wrote), None);
+        assert_eq!(instead_of_english(&[Bangla], &none, false, |_| String::new()), None);
+        // heard, but no model knows the words
+        let empty = instead_of_english(&[Bangla, Hindi], &clear, false, |_| String::new());
+        assert_eq!(empty, Some((Hindi, String::new())));
+    }
+
+    #[test]
+    fn alike_goes_by_letters_in_order() {
+        assert_eq!(alike("Okay, so Friday.", "okay so friday"), 1.);
+        assert_eq!(alike("", "okay"), 0.);
+        assert!((alike("abcd", "abxd") - 0.75).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_persons_own_words_are_told_from_the_built_in_ones() {
+        let words = voice_core::words::parse_words("Nusrat\nRavi");
+        let own = voice_core::words::hints(&words);
+        let mut all = voice_core::words::all_hints(&words);
+        assert_eq!(own_hints(&all), own);
+        all.push("Loudpaper".into());
+        assert_eq!(own_hints(&all), [own, vec!["Loudpaper".to_string()]].concat());
+        assert_eq!(own_hints(&["Ravi".to_string()]), ["Ravi"]);
+        assert!(own_hints(&[]).is_empty());
     }
 
     #[test]
@@ -1809,6 +2125,40 @@ mod tests {
         assert_eq!(without_strays(opening, after_quiet), [(H, 0, s(7.6))]);
         let switched = vec![(E, 0, s(4.)), (B, s(4.), s(6.4))];
         assert_eq!(without_strays(switched.clone(), all), switched);
+    }
+
+    #[test]
+    fn a_stretch_with_no_common_words_of_either_language_keeps_the_one_it_has() {
+        use Language::{Bangla as B, Hindi as H};
+        for (a, b) in [(B, H), (H, B)] {
+            assert!(!is_rather([(a, 0.), (b, 0.)]), "or it never ends");
+            assert!(!is_rather([(a, 4.), (b, 4.)]) && !is_rather([(a, 4.), (b, 0.)]));
+            assert!(is_rather([(a, 0.), (b, 4.)]));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_helper_that_never_answers_is_stopped() {
+        let mut process = Command::new("/bin/cat").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("cat");
+        let (ask, answers) = (process.stdin.take().expect("its input"), process.stdout.take().expect("its output"));
+        let process = Arc::new(Mutex::new(process));
+        let mut helper = Helper { process, ask: BufWriter::new(ask), answers: BufReader::new(answers) };
+        let began = Instant::now();
+        let answer = helper.within(Duration::from_millis(200), |helper| receive_answer(&mut helper.answers));
+        assert!(answer.is_err() && began.elapsed() < Duration::from_secs(5));
+        // its output closes a moment before it has ended
+        let ended = helper.process.lock().expect("the helper").wait().expect("its end");
+        assert!(!ended.success() && !helper.is_alive());
+    }
+
+    #[test]
+    fn a_dictation_is_english_only_when_every_other_model_wrote_english_letters() {
+        let told = |wrote: &[&str]| english_by_letters(wrote.iter().copied());
+        assert_eq!(told(&["Send the report today", "send the report today"]), Some(true));
+        assert_eq!(told(&["আমি report টা পাঠাব", "ami report ta pathabo"]), Some(false));
+        assert_eq!(told(&["", "Send it"]), Some(true), "one that heard nothing has no say");
+        assert_eq!(told(&["", "12 …"]), None);
     }
 
     #[test]

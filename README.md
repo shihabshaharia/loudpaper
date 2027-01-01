@@ -141,11 +141,11 @@ macOS doesn't stop it. [Read the script](site/install.sh) first if you like.
 
 **Or by hand:**
 
-1. Download `Loudpaper-0.1.3.dmg` from the [Releases page](https://github.com/shihabshaharia/loudpaper/releases), open it, and drag Loudpaper into Applications.
+1. Download `Loudpaper-0.2.0.dmg` from the [Releases page](https://github.com/shihabshaharia/loudpaper/releases), open it, and drag Loudpaper into Applications.
 2. Open Loudpaper from Applications. macOS says it can't check the app. Click **Done**.
 3. Open **System Settings > Privacy & Security**, scroll down, and click **Open Anyway** beside Loudpaper.
-4. Follow the setup. It asks which languages you speak, and downloads their speech models: 830 MB for English, 268 MB
-   more for Bangla, 1.3 GB more for Hindi.
+4. Follow the setup. It asks which languages you speak, and downloads their speech models: 500 MB for English, 170 MB
+   more for Bangla, 165 MB more for Hindi.
 
 macOS asks for step 3 because Loudpaper isn't registered with Apple yet. Only the first time: new versions come by
 themselves, and go in place when Loudpaper restarts.
@@ -153,12 +153,27 @@ themselves, and go in place when Loudpaper restarts.
 ## What's new
 
 <!-- what's new: from CHANGELOG.md, by scripts/whats-new.py -->
-**0.1.3**, 1 January 2027
+**0.2.0**, 2 January 2027
 
-- **No more crash on mixed words**: a word with English and Bangla or Hindi letters in it, like "app-টা", closed Loudpaper and lost what you'd said
-- **No more stuck dictations**: some Bangla and Hindi went on being read for ever. If reading ever stops answering, it's now stopped and tried again
-- **Allowing typing on macOS 27.3**: the list in System Settings has changed, and setup now shows how to add Loudpaper to it
-- **Scrolling up stays up**: with the cursor at the end of a long question or note, the box kept jumping back down
+- **Quicker English**: a new speech model, Cohere Transcribe 2.0 Nano, for dictation and meetings. In our tests it was a third faster, took far less memory, and got a third fewer words wrong over noise. It downloads by itself, and English goes on working with the one you have until it's in. Parakeet is still there to choose in Settings
+- **Better Bangla and Hindi**: a new speech model for each, for dictation and meetings. In our test on recordings of people reading aloud, about a quarter fewer Bangla words came out wrong, and an eighth fewer in Hindi. Mixing languages inside one sentence is still less reliable. Sentences now get commas and full stops
+- **Quieter while you talk**: music, videos and calls can go down while you dictate, and come back to where they were. Off until you turn it on in Settings, under Sound, where you choose how quiet and can try it
+- **Settings you can find your way in**: six pages, General, Dictation, Sound, Words, Meetings and AI. Type an everyday word like "music" or "dark" in the new search box, or in ⌘K, and it takes you to the setting
+- **New icons**: clearer ones all through the app
+- **Quicker answers from Claude and Codex**: Loudpaper finds the right meetings first and sends them along, so there’s less to wait for, and Claude’s answer shows as it’s written
+- **Tidy grammar with Claude**: fix slips in what you dictate with your own Claude, in about a second. English only, and off until you choose it in Settings, as the text goes to Anthropic
+- **Nothing you said is lost**: if Loudpaper closes before a dictation is typed, it offers to finish it next time. The sound waits on your Mac only, and is deleted once the words are typed, or after a day
+- **Smaller downloads**: on a new Mac, English went from 830 MB to about 500 MB, Hindi from 1.3 GB to about 165 MB, and Bangla from 268 MB to about 170 MB. On a Mac that had Loudpaper before, the old Bangla and Hindi models are removed by themselves, and the old English one stays as a spare
+- **Ticking off feels like something**: the circle pops, a line runs through the words, and the day's tally gets a dot. Finish everything and the face is happy for you. With two soft sounds, which the Sounds switch in Settings turns off
+- **A week to look back on**: the Action items page shows what you finished day by day, with a bar for each of the last seven days
+- **Find a call quickly**: each one shows the app it was in and how long it took, and a call with one person goes by their name. Buttons on Home show only WhatsApp, Google Meet or Slack calls, and search knows the app too
+- **Who was this?** A call whose other person isn't known asks once, right in the list
+- **More like a Mac app**: undo and redo in every box, the Mac's usual editing keys, a full menu bar with shortcuts, and right-click menus on meetings, folders and text
+- **Works without the mouse**: Tab goes from button to button, Return or Space presses, and arrows and Page Down scroll. Buttons, lists and boxes have names for VoiceOver to read
+- **Small things**: scrollbars you can drag, switches that slide, a window that opens where you left it, and an Ask page ready to type in
+- **Fixed**: losing the internet during a download made Loudpaper give up on it, on macOS 27. It now goes on once the internet is back
+- **Fixed**: spoken commands in Bangla and Hindi with an English word in them, like "undo करो" or "screenshot নাও", were often typed instead of done
+- **Fixed**: the box that offers to join a meeting moved down for other apps' messages and stayed there. Now it goes back up once they've gone
 <!-- end of what's new -->
 
 Every version is in [CHANGELOG.md](CHANGELOG.md).
@@ -176,13 +191,13 @@ Yes, once the speech models have downloaded. What you say is turned into text on
 
 ### Can I type Bangla by voice on a Mac?
 
-Yes. Tick Bangla in setup or in Settings, and it downloads its speech model (268 MB). Choose Bangla letters or English
-letters, for everywhere or app by app. There's no punctuation in Bangla yet, and Bijoy (SutonnyMJ) isn't supported yet.
+Yes. Tick Bangla in setup or in Settings, and it downloads its speech model (170 MB). Choose Bangla letters or English
+letters, for everywhere or app by app. Bijoy (SutonnyMJ) isn't supported yet.
 
 ### Can I type Hindi or Hinglish by voice on a Mac?
 
-Yes. Tick Hindi, and it downloads its speech model (1.3 GB). Choose Hindi letters, or English letters for Hinglish.
-There's no punctuation in Hindi yet, and Kruti Dev isn't supported yet.
+Yes. Tick Hindi, and it downloads its speech model (165 MB). Choose Hindi letters, or English letters for Hinglish.
+Kruti Dev isn't supported yet.
 
 ### Can I switch between English, Bangla and Hindi?
 

@@ -15,12 +15,13 @@ use super::{
     to_do::stem,
     weave,
 };
+use crate::scroll_bar::scroll_bar;
 use crate::{
     ai_apps::{self, APPS, App},
     chats::{About, Chat, Chats, Reply, Source, Turn},
     look::{
-        CARD, CLAY, EDGE, FIELD, HAIRLINE, INK, INK_BODY, INK_QUIET, Icon, LINE, LINE_POINTED, PAGE, SOFT, VOICE,
-        YOURS, app_icon, icon, rgb, rgba,
+        CARD, CLAY, EDGE, FIELD, HAIRLINE, INK, INK_BODY, INK_QUIET, Icon, LINE, LINE_POINTED, PAGE, Press, SOFT,
+        VOICE, YOURS, app_icon, icon, rgb, rgba,
     },
     own_ai,
 };
@@ -47,6 +48,9 @@ type Waiting = (u64, usize, Option<OwnAi>, Instant);
 
 /// The questions being answered, as their chat and place in it, and by which of their own AI apps if it's one: a window opened meanwhile says so too.
 static WAITING: Mutex<Vec<Waiting>> = Mutex::new(Vec::new());
+
+/// What's written so far of the answers being written, by their chat and place in it.
+static SO_FAR: Mutex<Vec<((u64, usize), String)>> = Mutex::new(Vec::new());
 
 /// What the window holds of what was asked.
 pub(super) struct Answers {
@@ -92,6 +96,22 @@ impl Answers {
         if let Ok(mut waiting) = WAITING.lock() {
             waiting.retain(|(of, at, ..)| (*of, *at) != (id, turn));
         }
+        Self::wrote(id, turn, "");
+    }
+
+    /// Keeps what's written so far of an answer: nothing, for "".
+    fn wrote(id: u64, turn: usize, text: &str) {
+        if let Ok(mut so_far) = SO_FAR.lock() {
+            so_far.retain(|(of, _)| *of != (id, turn));
+            if !text.trim().is_empty() {
+                so_far.push(((id, turn), text.to_string()));
+            }
+        }
+    }
+
+    fn so_far(id: u64, turn: usize) -> Option<String> {
+        let so_far = SO_FAR.lock().ok()?;
+        so_far.iter().find(|(of, _)| *of == (id, turn)).map(|(_, text)| text.clone())
     }
 
     /// Whether it's still being answered, by whom, and since when.
@@ -390,7 +410,9 @@ impl MeetingsWindow {
         Answers::waits(id, turn, own);
         let backend = self.backend.clone();
         // the real one reads every note, and may take a while: the window stays usable meanwhile
-        let asking = cx.background_executor().spawn(async move { backend.ask(&question, &before, scope) });
+        let asking = cx
+            .background_executor()
+            .spawn(async move { backend.ask(&question, &before, scope, &|text| Answers::wrote(id, turn, text)) });
         cx.spawn(async move |this, cx| {
             let mut reply = Some(asking.await);
             Answers::came(id, turn);
@@ -541,12 +563,10 @@ impl MeetingsWindow {
             .tooltip(tip(if empty { "Type or say a question first" } else { what }))
             .when(empty, |d| d.opacity(0.4))
             .when(!empty, |d| {
-                d.cursor_pointer().on_click(cx.listener(
-                    |this, _, window, cx| match this.listens_in(MicBox::Question) {
-                        true => this.stop_mic(true, cx),
-                        false => this.ask_typed(window, cx),
-                    },
-                ))
+                d.press().on_click(cx.listener(|this, _, window, cx| match this.listens_in(MicBox::Question) {
+                    true => this.stop_mic(true, cx),
+                    false => this.ask_typed(window, cx),
+                }))
             })
             .child(icon(Icon::Arrow, 15., PAGE))
     }
@@ -571,7 +591,7 @@ impl MeetingsWindow {
     }
 
     /// The box of the Ask page: the question, who answers it, the mic and send.
-    fn ask_box(&self, placeholder: &'static str, cx: &mut Cx) -> Div {
+    fn ask_box(&self, placeholder: &'static str, wide: f32, cx: &mut Cx) -> Div {
         self.question.update(cx, |field, _| field.set_placeholder(placeholder));
         let hears = self.listens_in(MicBox::Question);
         let edge = if hears { rgb(VOICE) } else { rgb(EDGE) };
@@ -579,21 +599,21 @@ impl MeetingsWindow {
         let chatting = self.open_chat().is_some();
         let all = self.asks_about().0 == About::All;
         let who = self.who_button(self.who_there(), by, chatting, false, cx);
-        // nobody else yet: how there could be
-        let connect = (all && !self.ai.any()).then(|| {
+        // nobody else yet: how there could be, where there's room to say it
+        let connect = (all && wide >= 620. && !self.ai.any()).then(|| {
             div()
                 .id("connect-to-ask")
                 .text_size(px(13.))
                 .line_height(px(18.))
                 .text_color(rgb(CLAY))
-                .cursor_pointer()
+                .press()
                 .hover(|style| style.text_color(rgb(INK)))
                 .on_click(cx.listener(|this, _, window, cx| this.go(Page::AiApps, window, cx)))
                 .child("Use other AI apps")
         });
         // one line, cut short in a narrow window: the list says it too
         let says = quiet(by.says(crate::gemini::chosen())).text_size(px(13.));
-        let says = div().flex_1().min_w_0().child(says.truncate());
+        let says = (wide >= 400.).then(|| div().flex_1().min_w_0().child(says.truncate()));
         let ends = div()
             .flex()
             .flex_none()
@@ -635,7 +655,7 @@ impl MeetingsWindow {
                             .gap(px(10.))
                             .children(who)
                             .children(connect)
-                            .child(says),
+                            .children(says),
                     )
                     .child(ends),
             )
@@ -678,7 +698,17 @@ impl MeetingsWindow {
                 says(By::answer_is_there(name), there.then(|| format!("Ask it in {name} again")), cx)
             }
             (None, None) => match Answers::waiting(id, n) {
-                Some((by, since)) => self.thinking(key, by, since, cx),
+                Some((by, since)) => {
+                    let lines: Vec<_> =
+                        Answers::so_far(id, n).iter().flat_map(|text| text.lines()).filter_map(weave::line).collect();
+                    if lines.is_empty() {
+                        self.thinking(key, by, since, cx)
+                    } else {
+                        let text = written_with(&lines, false, None, |_| None);
+                        let stop = div().flex().child(self.stop_answer(key, cx));
+                        div().flex().flex_col().gap(px(10.)).child(text).child(stop).into_any_element()
+                    }
+                }
                 None => says(failed.unwrap_or_else(|| "This wasn’t answered.".into()), again(), cx),
             },
         };
@@ -698,7 +728,7 @@ impl MeetingsWindow {
             .justify_center()
             .size(px(28.))
             .rounded_full()
-            .cursor_pointer()
+            .press()
             .hover(|style| style.bg(rgba(SOFT)))
             .tooltip(tip("Copy the answer"))
             .on_click(cx.listener(move |this, _, _, cx| this.copy(&what, text.clone(), cx)))
@@ -722,7 +752,7 @@ impl MeetingsWindow {
                 chip("source", Icon::Doc, label).id(("source", key * 100 + n)).map(|d| match path {
                     Some(path) => d
                         .bg(rgb(CARD))
-                        .cursor_pointer()
+                        .press()
                         .hover(|style| style.border_color(rgba(LINE_POINTED)))
                         .on_click(cx.listener(move |this, _, window, cx| this.show(&path, window, cx))),
                     None => d.text_color(rgb(INK_QUIET)),
@@ -740,16 +770,16 @@ impl MeetingsWindow {
             .into_any_element()
     }
 
-    pub(super) fn ask_page(&self, cx: &mut Cx) -> Div {
+    pub(super) fn ask_page(&self, wide: f32, cx: &mut Cx) -> Div {
         let page = div().size_full().flex().flex_col().child(self.top(Vec::new(), cx));
         match self.open_chat() {
-            Some(chat) => self.chat_page(page, chat, cx),
-            None => page.child(self.scrolls("ask-page", self.all_chats(cx))),
+            Some(chat) => self.chat_page(page, chat, wide, cx),
+            None => page.child(self.scrolls("ask-page", self.all_chats(wide, cx))),
         }
     }
 
     /// One chat, and the box to go on with it.
-    fn chat_page(&self, page: Div, chat: &Chat, cx: &mut Cx) -> Div {
+    fn chat_page(&self, page: Div, chat: &Chat, wide: f32, cx: &mut Cx) -> Div {
         let about = match &chat.about {
             About::All => None,
             About::Folder(name) => Some((Icon::Folder, name.replace('/', " / "), Page::Folder(name.clone()))),
@@ -763,7 +793,7 @@ impl MeetingsWindow {
         let there = self.can_go_on_chatting();
         let about = about.map(|(shape, name, to)| {
             let chip = chip("chat-about", shape, format!("About {name}")).when(there, |d| {
-                d.cursor_pointer()
+                d.press()
                     .hover(|style| style.border_color(rgba(LINE_POINTED)))
                     .on_click(cx.listener(move |this, _, window, cx| this.go(to.clone(), window, cx)))
             });
@@ -772,7 +802,7 @@ impl MeetingsWindow {
         let body =
             column().gap(px(28.)).children(about).children(self.turns(chat, cx)).children(self.asks_next(chat, cx));
         let end = if there {
-            self.ask_box("Ask another question", cx)
+            self.ask_box("Ask another question", wide, cx)
         } else {
             quiet("What this chat was about is deleted, so it can’t be asked more.").line_height(px(20.))
         };
@@ -785,7 +815,8 @@ impl MeetingsWindow {
                 .overflow_y_scroll()
                 .px(px(24.))
                 .pt(px(12.))
-                .child(body.pb(px(28.))),
+                .child(body.pb(px(28.)))
+                .child(scroll_bar("chat-bar", &self.scroll)),
         )
         .child(
             div()
@@ -797,7 +828,7 @@ impl MeetingsWindow {
     }
 
     /// The box, questions to try, and the chats before.
-    fn all_chats(&self, cx: &mut Cx) -> Div {
+    fn all_chats(&self, wide: f32, cx: &mut Cx) -> Div {
         let latest = self.meetings.iter().find(|meeting| !meeting.notes.turns.is_empty());
         let person = self.meetings.iter().find_map(|m| m.notes.others().0.first().map(|name| name.to_string()));
         let examples = match self.meetings.is_empty() {
@@ -812,7 +843,7 @@ impl MeetingsWindow {
                 // in the box first: to be changed, or sent
                 self.suggestion(n, ask).max_w(px(340.)).on_click(cx.listener(move |this, _, window, cx| {
                     this.drop_mic();
-                    this.question.update(cx, |field, cx| field.fill(&words, window, cx));
+                    this.question.update(cx, |field, cx| field.put(&words, window, cx));
                     window.focus(&this.question.read(cx).focus_handle(cx), cx);
                     cx.notify();
                 }))
@@ -824,7 +855,7 @@ impl MeetingsWindow {
         column()
             .gap(px(14.))
             .child(div().px(px(8.)).pb(px(4.)).child(title("Ask", 30.)))
-            .child(self.ask_box("Ask about your meetings", cx))
+            .child(self.ask_box("Ask about your meetings", wide, cx))
             .children(self.problem_line(false))
             .children(none.map(|none| none.px(px(8.))))
             .when(!examples.is_empty(), |d| d.child(div().flex().flex_wrap().gap(px(6.)).children(examples)))
@@ -837,7 +868,7 @@ impl MeetingsWindow {
             div().flex().gap(px(8.)).text_size(px(13.)).child(quiet("Chat deleted.")).child(
                 still(div().id("undo-chat"))
                     .text_color(rgb(CLAY))
-                    .cursor_pointer()
+                    .press()
                     .hover(|style| style.text_color(rgb(INK)))
                     .on_click(cx.listener(|this, _, _, cx| this.undo_delete(cx)))
                     .child("Undo"),
@@ -891,7 +922,7 @@ impl MeetingsWindow {
             .flex_col()
             .gap(px(2.))
             .py(px(10.))
-            .cursor_pointer()
+            .press()
             .on_click(cx.listener(move |this, _, window, cx| this.show_chat(Some(id), window, cx)))
             .child(
                 div()
@@ -909,7 +940,7 @@ impl MeetingsWindow {
             .rounded(px(8.))
             .text_size(px(13.))
             .text_color(rgb(INK_QUIET))
-            .cursor_pointer()
+            .press()
             .hover(|style| style.bg(rgba(SOFT)).text_color(rgb(INK)))
             .on_click(cx.listener(move |this, _, _, cx| this.delete_chat(id, cx)))
             .child("Delete");

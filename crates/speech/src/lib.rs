@@ -5,6 +5,7 @@
 //!
 //! All audio is 16 kHz mono, samples from -1 to 1.
 
+mod cohere;
 mod language_id;
 mod listener;
 mod models;
@@ -16,7 +17,7 @@ mod voiceprint;
 
 pub use language_id::LanguageId;
 pub use listener::{Eagerness, Heard, Listener};
-pub use models::{Models, Parakeet};
+pub use models::{English, Models, Parakeet};
 pub use spotter::Spotter;
 pub use transcriber::Transcriber;
 pub use voiceprint::Voiceprints;

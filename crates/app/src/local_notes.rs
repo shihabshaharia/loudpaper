@@ -325,7 +325,13 @@ pub fn is_writing_any() -> bool {
 pub struct LocalAsk;
 
 impl AskBackend for LocalAsk {
-    fn ask(&self, question: &str, before: &[(String, String)], scope: Scope) -> Result<(String, Vec<PathBuf>), String> {
+    fn ask(
+        &self,
+        question: &str,
+        before: &[(String, String)],
+        scope: Scope,
+        _: &dyn Fn(&str),
+    ) -> Result<(String, Vec<PathBuf>), String> {
         let scope = match scope {
             Scope::Meeting(path) => voice_notes::Scope::Meeting(path),
             Scope::Folder(path) => voice_notes::Scope::Folder(path),
@@ -372,7 +378,7 @@ mod tests {
     fn ask_answers_from_the_meetings_with_where_it_found_it() {
         let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../notes/tests/fixtures");
         let (text, sources) =
-            LocalAsk.ask("What discount did Acme get?", &[], Scope::All(fixtures.clone())).expect("an answer");
+            LocalAsk.ask("What discount did Acme get?", &[], Scope::All(fixtures.clone()), &|_| {}).expect("an answer");
         eprintln!("{text}\n{sources:?}");
         assert!(sources[0].ends_with("Clients/Meeting 2026-12-02 14.00.md"), "{sources:?}");
     }

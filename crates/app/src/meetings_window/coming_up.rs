@@ -11,7 +11,7 @@ use super::{
 };
 use crate::{
     calendar::{self, Event},
-    look::{CARD, CLAY, INK_QUIET, Icon, LINE, SOFTER, button, icon, rgb, rgba},
+    look::{CARD, CLAY, INK_QUIET, Icon, LINE, Press, SOFTER, button, icon, rgb, rgba},
     motion::{Ease, Glide},
     onboarding::open_settings,
     settings,
@@ -283,7 +283,7 @@ impl MeetingsWindow {
             .border_t_1()
             .border_color(rgba(LINE))
             .text_size(px(13.))
-            .cursor_pointer()
+            .press()
             .hover(|style| style.text_color(rgb(CLAY)))
             .on_click(cx.listener(move |this, _, window, cx| this.show(&path, window, cx)))
             .child(div().flex_none().font_weight(FontWeight::SEMIBOLD).child("Last time"))
@@ -377,7 +377,7 @@ impl MeetingsWindow {
                 quiet(people).flex_none().max_w(px(190.)).truncate().text_size(px(13.)).opacity(1. - out)
             }))
             .child(arrow);
-        let row = div().id(("later", n)).rounded(px(12.)).bg(under).cursor_pointer();
+        let row = div().id(("later", n)).rounded(px(12.)).bg(under).press();
         still(row.when(out == 0., |row| row.hover(|style| style.bg(rgba(SOFTER)))))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.coming_up.fold(which.clone());

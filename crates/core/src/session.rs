@@ -360,6 +360,29 @@ impl Session {
         self.finish()
     }
 
+    /// Reads a dictation that was cut off when the app closed, all of it, as if it had just been said. Not while there's
+    /// another.
+    pub fn recover(&mut self, samples: Vec<f32>) -> Vec<Effect> {
+        if self.current.is_some() {
+            return Vec::new();
+        }
+        self.cancelled = None;
+        self.note_until = None;
+        self.current = Some(Take {
+            id: self.next_id,
+            samples,
+            ms: 0,
+            finishing: false,
+            escape_at: None,
+            replaced_at: None,
+            secure: false,
+            text: String::new(),
+            give_up_at: None,
+        });
+        self.next_id += 1;
+        self.finish()
+    }
+
     /// Ends the current dictation without a word: a slip of the key, part of a shortcut, or nothing said.
     pub fn cancel(&mut self) -> Vec<Effect> {
         let mut effects = self.end();
@@ -757,6 +780,22 @@ mod tests {
         let typed = Effect::Deliver { take, text: "Hello there.".into(), then: None };
         assert_eq!(s.read_done(take, Ok("Hello there.".into()), 2_500), [typed]);
         assert_eq!(s.undo(), [], "once");
+    }
+
+    #[test]
+    fn one_cut_off_is_read_but_never_over_another() {
+        let mut s = session();
+        let effects = s.recover(seconds(3));
+        let (take, samples) = read_take(&effects).expect("a read");
+        assert_eq!(samples, 3 * SAMPLE_RATE);
+        assert!(s.recover(seconds(3)).is_empty(), "one is being read");
+        let effects = s.read_done(take, Ok("the rest of it".into()), 5_000);
+        assert!(matches!(&effects[..], [Effect::Deliver { take: of, .. }] if *of == take));
+        let effects = s.delivered(take, Delivery::Copied, 5_010);
+        assert!(effects.iter().any(|effect| matches!(effect, Effect::Save { .. })), "and kept in the list");
+        assert!(!s.waits(take));
+        s.press(6_000, false);
+        assert!(s.recover(seconds(3)).is_empty(), "they're saying something");
     }
 
     #[test]

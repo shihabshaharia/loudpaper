@@ -180,6 +180,12 @@ impl Asked {
         self
     }
 
+    /// Says what it writes as it writes it. Codex only says each thing whole.
+    pub fn telling(mut self) -> Self {
+        self.args.push("--include-partial-messages".into());
+        self
+    }
+
     /// To write something up from what it's sent, with nothing to call.
     pub fn to_write(ai: OwnAi) -> Self {
         let mut asked = match ai {
@@ -272,6 +278,42 @@ impl Asked {
             "codex/read_mcp_resource",
         ]));
         Self { ai: OwnAi::Codex, args, may, cut: false, longest: LONGEST, writes: false }
+    }
+}
+
+/// One started before there's anything to ask it, so the answer comes sooner.
+pub struct Early {
+    running: Running,
+    asked: Asked,
+    _folder: Folder,
+}
+
+impl Early {
+    /// Claude, quick and with nothing to call, for a few lines of text. It waits for them as long as it takes.
+    pub fn claude(program: &Path, about: &str) -> Result<Self, Trouble> {
+        let mut asked = Asked::claude(None);
+        if let Some(says) = asked.args.iter_mut().find(|arg| *arg == ANSWERS) {
+            *says = about.into();
+        }
+        // asked in plain text it gives up after three seconds
+        asked.args.extend(words(&["--model", "haiku", "--effort", "low", "--input-format", "stream-json"]));
+        // "Stop" on the Ask page isn't about this one
+        asked.writes = true;
+        let folder = Folder::new().map_err(|_| Trouble::Other)?;
+        let running = start(program, &asked.args, &folder.0, asked.writes)?;
+        Ok(Self { running, asked, _folder: folder })
+    }
+
+    pub fn is_there(&mut self) -> bool {
+        matches!(self.running.0.try_wait(), Ok(None))
+    }
+
+    pub fn ask(self, prompt: &str, within: Duration) -> Result<String, Trouble> {
+        let message = json!({"type": "user", "message": {"role": "user", "content": prompt}});
+        match finish(self.running, &self.asked, &format!("{message}\n"), Instant::now() + within, &|_| {})? {
+            End::Said(said) => Ok(said.text),
+            End::Has(_) => Err(Trouble::TooMuch),
+        }
     }
 }
 
@@ -428,6 +470,8 @@ pub(super) enum Heard {
     Has(Vec<String>),
     Calls(Vec<String>),
     Text(String),
+    /// The next few letters of what it's writing.
+    More(String),
     /// The end: its answer, or how it failed.
     Ends(Result<Option<String>, Trouble>),
 }
@@ -440,6 +484,11 @@ pub(super) fn heard(ai: OwnAi, line: &str) -> Heard {
         return match kind {
             "system" if line["subtype"] == "init" => {
                 Heard::Has(line["tools"].as_array().into_iter().flatten().filter_map(text).collect())
+            }
+            "stream_event" => {
+                let more = &line["event"]["delta"];
+                let is_text = line["event"]["type"] == "content_block_delta" && more["type"] == "text_delta";
+                is_text.then(|| text(&more["text"])).flatten().map_or(Heard::Nothing, Heard::More)
             }
             "assistant" => {
                 let parts = line["message"]["content"].as_array().into_iter().flatten();
@@ -506,9 +555,14 @@ enum End {
 
 /// Asks, and waits for the answer.
 pub fn run(program: &Path, asked: &Asked, prompt: &str) -> Result<Said, Trouble> {
+    run_telling(program, asked, prompt, &|_| {})
+}
+
+/// The same, told all it has written so far each time there's more: "" when that wasn't the answer yet.
+pub fn run_telling(program: &Path, asked: &Asked, prompt: &str, so_far: &dyn Fn(&str)) -> Result<Said, Trouble> {
     let until = Instant::now() + asked.longest;
     if !asked.cut {
-        return match once(program, asked, &asked.args, prompt, until)? {
+        return match once(program, asked, &asked.args, prompt, until, so_far)? {
             End::Said(said) => Ok(said),
             End::Has(_) => Err(Trouble::TooMuch),
         };
@@ -520,7 +574,7 @@ pub fn run(program: &Path, asked: &Asked, prompt: &str) -> Result<Said, Trouble>
             args.push("--disallowedTools".into());
             args.extend(away.iter().cloned());
         }
-        match once(program, asked, &args, prompt, until)? {
+        match once(program, asked, &args, prompt, until, so_far)? {
             End::Said(said) => {
                 if let Ok(mut kept) = AWAY.lock() {
                     *kept = away;
@@ -533,11 +587,28 @@ pub fn run(program: &Path, asked: &Asked, prompt: &str) -> Result<Said, Trouble>
     Err(Trouble::TooMuch)
 }
 
-fn once(program: &Path, asked: &Asked, args: &[String], prompt: &str, until: Instant) -> Result<End, Trouble> {
+fn once(
+    program: &Path,
+    asked: &Asked,
+    args: &[String],
+    prompt: &str,
+    until: Instant,
+    so_far: &dyn Fn(&str),
+) -> Result<End, Trouble> {
     let folder = Folder::new().map_err(|_| Trouble::Other)?;
-    let mut running = start(program, args, &folder.0, asked.writes)?;
+    let running = start(program, args, &folder.0, asked.writes)?;
+    finish(running, asked, prompt, until, so_far)
+}
+
+fn finish(
+    mut running: Running,
+    asked: &Asked,
+    prompt: &str,
+    until: Instant,
+    so_far: &dyn Fn(&str),
+) -> Result<End, Trouble> {
     let (lines, errors) = listen(&mut running, prompt);
-    let (mut text, mut called, mut told) = (None, Vec::new(), false);
+    let (mut text, mut called, mut told, mut written) = (None, Vec::new(), false, String::new());
     loop {
         if running.was_stopped() {
             return Err(Trouble::Stopped);
@@ -574,8 +645,17 @@ fn once(program: &Path, asked: &Asked, args: &[String], prompt: &str, until: Ins
                     return Err(Trouble::TooMuch);
                 }
                 called.extend(tools);
+                // what it said before it looked something up isn't the answer
+                written.clear();
+                so_far("");
             }
             Heard::Text(said) => text = Some(said),
+            Heard::More(more) => {
+                written.push_str(&more);
+                if told {
+                    so_far(&written);
+                }
+            }
             // Claude says what it was given before anything else: an answer without that can't be trusted to be cut down
             Heard::Ends(Ok(_)) if asked.ai == OwnAi::Claude && !told => return Err(Trouble::TooOld),
             Heard::Ends(Ok(said)) => {

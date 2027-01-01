@@ -4,7 +4,7 @@
 //! Ask: a question about one meeting, a folder of them, or all of them, answered by the model with the meetings it
 //! drew from. Across meetings the answer cites numbered parts; those become the meetings it names, in order.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -12,10 +12,11 @@ use regex::Regex;
 use crate::chat::{ANSWER_TOKENS, MARGIN_TOKENS};
 use crate::day::Day;
 use crate::engine::{Engine, Message};
+use crate::library::chunks::Part;
 use crate::library::filters::{has_word, parse_filters};
-use crate::library::prompt::{by_meeting, cited_in, library_prompt_with, tidy_citations};
+use crate::library::prompt::{by_meeting, cited_in, library_prompt_with, source_label, tidy_citations};
 use crate::library::retrieve::{Item, retrieve};
-use crate::meeting::{Meeting, meetings_in};
+use crate::meeting::{Meeting, id_of, meetings_in};
 use crate::{Answer, Error, Scope, chat};
 
 /// The questions before this one that the model reads with it, and the most of each answer, in letters: more would take
@@ -63,6 +64,74 @@ pub fn ask_on(
     };
     let raw = engine.chat(&[Message::user(prompt)], ANSWER_TOKENS)?;
     Ok(cite_meetings(&tidy_citations(&raw, &items), &items))
+}
+
+/// The most of all that's gathered, in letters: more would be slower to read than looking for it.
+const GATHERED: usize = 60_000;
+/// The most of one meeting's summary in it.
+const GATHERED_SUMMARY: usize = 4_000;
+/// A meeting where no more letters than this were said is there whole: with only some of it, the AI looks up the rest.
+const GATHERED_WHOLE: usize = 8_000;
+/// The latest meetings, whose summaries are there whatever is asked, and those there are only the names of.
+const LATEST: usize = 10;
+const NAMED: usize = 60;
+
+/// What a larger AI reads with a question about the meetings in `root`, so it can mostly answer at once, with nothing
+/// to look up: the parts found for it, the latest summaries, and the names of the latest meetings. Each meeting goes
+/// by its id. Empty when there are no meetings.
+pub fn gather(root: &Path, scoped: bool, question: &str, before: Option<&str>, today: Day) -> Result<String, Error> {
+    let meetings = meetings_in(root)?;
+    let sought = before.map_or(question.to_string(), |before| format!("{before} {question}"));
+    let found = by_meeting(retrieve(&meetings, &sought, today, scoped).items);
+    let label = |meeting: &Meeting| {
+        let title = if meeting.title.is_empty() { "Untitled" } else { &meeting.title };
+        let day = meeting.day.map(|day| format!(" · {day}")).unwrap_or_default();
+        format!("{} | {title}{day}", id_of(root, &meeting.path))
+    };
+    let mut order: Vec<&Meeting> = Vec::new();
+    for item in &found {
+        if !order.iter().any(|meeting| meeting.path == item.path) {
+            order.extend(meetings.iter().find(|meeting| meeting.path == item.path));
+        }
+    }
+    let latest = meetings.iter().take(LATEST).filter(|meeting| !order.iter().any(|m| m.path == meeting.path));
+    let latest: Vec<&Meeting> = latest.collect();
+    order.extend(latest);
+    let mut text = String::new();
+    for meeting in order {
+        let mut one = format!("## {}\n", label(meeting));
+        if let Some(summary) = &meeting.summary {
+            let summary: String = summary.chars().take(GATHERED_SUMMARY).collect();
+            one += &format!("Its summary:\n{}\n", summary.trim());
+        }
+        let parts = found.iter().filter(|item| item.path == meeting.path && item.part != Part::Summary);
+        let said: usize = meeting.lines.iter().map(|line| line.text.len() + line.who.len() + 3).sum();
+        if said <= GATHERED_WHOLE {
+            for typed in &meeting.typed {
+                one += &format!("You typed: {typed}\n");
+            }
+            one += "All that was said:\n";
+            for line in &meeting.lines {
+                one += &format!("{}: {}\n", line.who, line.text);
+            }
+        }
+        for item in parts.filter(|_| said > GATHERED_WHOLE) {
+            // numbered for the small model, which cites them; here a meeting goes by its id
+            let label = source_label(item, 0);
+            one += &format!("{}:\n{}\n", label.trim_start_matches("[0] "), item.text.trim());
+        }
+        if text.len() + one.len() > GATHERED {
+            break;
+        }
+        text += &one;
+        text.push('\n');
+    }
+    if !meetings.is_empty() {
+        let names: Vec<String> = meetings.iter().take(NAMED).map(label).collect();
+        let more = if meetings.len() > NAMED { ", of more there are" } else { "" };
+        text += &format!("## The latest {} meetings{more}\n{}\n", names.len(), names.join("\n"));
+    }
+    Ok(text)
 }
 
 /// Names in the question (capitalised past its first word, like "Acme") that no meeting searched says anywhere, nor
@@ -186,6 +255,33 @@ mod tests {
         let many = vec![("When?".to_string(), "long ".repeat(4_000)); 5];
         ask_on(&mut e, "Who does it?", &many, &Scope::Meeting(path), today()).unwrap();
         assert!(e.seen[0][0].content.len() < 40_000);
+    }
+
+    #[test]
+    fn what_a_larger_ai_reads_has_the_parts_found_and_each_meetings_id() {
+        let text = gather(&fixtures(), false, "What discount did Acme get?", None, today()).unwrap();
+        let first = text.lines().next().unwrap();
+        assert!(first.starts_with("## Clients/Meeting 2026-12-02 14.00 | "), "{first}");
+        let long = |meeting: &Meeting| meeting.lines.iter().map(|line| line.text.len()).sum::<usize>() > GATHERED_WHOLE;
+        let some = meetings_in(&fixtures()).unwrap().iter().any(long);
+        assert_eq!(text.contains("into the meeting:\n"), some);
+        assert!(text.contains("12"), "the discount itself");
+        assert!(text.contains("## The latest "));
+        assert!(!text.contains("[0]") && text.len() <= GATHERED + 10_000);
+        let folder = gather(&fixtures().join("Clients"), true, "What discount?", None, today()).unwrap();
+        assert!(folder.contains("## Meeting 2026-12-02 14.00 | "), "by its place in the folder: {folder}");
+    }
+
+    #[test]
+    fn what_a_larger_ai_reads_has_the_latest_summaries_whatever_is_asked() {
+        let dir = std::env::temp_dir().join(format!("loudpaper-gather-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(gather(&dir, false, "What now?", None, today()).unwrap(), "");
+        std::fs::write(dir.join("Meeting 2026-12-02 14.00.md"), "# Plans\n\n**You** · 0:03\nHello.\n").unwrap();
+        std::fs::write(dir.join("Meeting 2026-12-02 14.00.summary.md"), "Ana sends the list.\n").unwrap();
+        let text = gather(&dir, false, "Zebras?", None, today()).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(text.contains("Its summary:\nAna sends the list.\nAll that was said:\nYou: Hello.\n"), "{text}");
     }
 
     #[test]

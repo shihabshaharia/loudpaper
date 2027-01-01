@@ -18,7 +18,18 @@ pub fn folder() -> Option<PathBuf> {
         // TODO(windows): check this is the right folder
         PathBuf::from(std::env::var_os("APPDATA")?)
     };
-    Some(data.join("Loudpaper"))
+    Some(data.join(if is_test_copy() { "Loudpaper Test" } else { "Loudpaper" }))
+}
+
+/// Whether this is a copy to try beside the real one, built by `scripts/test-copy-mac.sh`: it has a folder of its own, so
+/// nothing it does changes the real one's meetings, words or settings. It's known by its identifier, whatever it's called.
+pub fn is_test_copy() -> bool {
+    static TEST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *TEST.get_or_init(|| {
+        let about =
+            crate::onboarding::bundle().and_then(|app| fs::read_to_string(app.join("Contents/Info.plist")).ok());
+        about.is_some_and(|about| about.contains("<string>app.loudpaper.test</string>"))
+    })
 }
 
 /// What the app was called before, newest first.
@@ -28,6 +39,9 @@ const BEFORE: [&str; 2] = ["Sayvis", "Voice App"];
 /// Only for the installed app, as it starts: a copy being tried mustn't take them from the one in use.
 /// Says what came of it, for the log, which isn't kept yet by then.
 pub fn carry_over() -> Option<String> {
+    if is_test_copy() {
+        return None;
+    }
     move_from_before(&folder()?)
 }
 

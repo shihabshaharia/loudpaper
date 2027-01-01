@@ -12,9 +12,9 @@ pub enum State {
     Blocked,
 }
 
-/// `None` outside the app bundle: a bare binary can't be opened at login.
+/// `None` outside the app bundle: a bare binary can't be opened at login. Nor in a copy to try beside the real one.
 pub fn state() -> Option<State> {
-    crate::onboarding::bundle().map(|_| system::state())
+    crate::onboarding::bundle().filter(|_| !crate::settings::is_test_copy()).map(|_| system::state())
 }
 
 pub fn set(on: bool) -> Result<(), String> {

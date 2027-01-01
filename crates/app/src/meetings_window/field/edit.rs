@@ -26,6 +26,8 @@ pub enum Command {
     Copy,
     Cut,
     Paste,
+    Undo,
+    Redo,
 }
 
 /// How far a move or delete goes.
@@ -35,6 +37,8 @@ pub enum Step {
     Word,
     /// To the start or end of the line.
     Line,
+    /// To the start or end of everything.
+    All,
 }
 
 /// The command for a key, as GPUI names it, or None for keys the field leaves alone (letters among them: they
@@ -56,6 +60,20 @@ pub fn command(key: &str, shift: bool, alt: bool, platform: bool, control: bool)
         // the Mac's own line keys, in every text field
         "a" if control && !platform => go(Step::Line, false),
         "e" if control && !platform => go(Step::Line, true),
+        "b" if control && !platform => go(Step::Letter, false),
+        "f" if control && !platform => go(Step::Letter, true),
+        "h" if control && !platform => Command::Delete { step: Step::Letter, forward: false },
+        "d" if control && !platform => Command::Delete { step: Step::Letter, forward: true },
+        "k" if control && !platform => Command::Delete { step: Step::Line, forward: true },
+        "up" if platform => go(Step::All, false),
+        "down" if platform => go(Step::All, true),
+        "z" if platform && !alt && !control => {
+            if shift {
+                Command::Redo
+            } else {
+                Command::Undo
+            }
+        }
         "backspace" if !control => Command::Delete { step, forward: false },
         "delete" if !control => Command::Delete { step, forward: true },
         "a" if platform => Command::SelectAll,
@@ -127,6 +145,18 @@ impl Edit {
         self.selected = anchor.min(at)..anchor.max(at);
     }
 
+    /// What a click here chooses: the place itself, or the word or the line it's in.
+    pub fn around(&self, at: usize, by: Step) -> Range<usize> {
+        match by {
+            Step::Letter => at..at,
+            Step::Word => {
+                let end = next_word(&self.text, at);
+                prev_word(&self.text, end).min(at)..end
+            }
+            Step::Line | Step::All => self.step(at, by, false)..self.step(at, by, true),
+        }
+    }
+
     pub fn select_all(&mut self) {
         self.selected = 0..self.text.len();
         self.reversed = false;
@@ -139,6 +169,8 @@ impl Edit {
             (Step::Letter, true) => next_boundary(&self.text, at),
             (Step::Word, false) => prev_word(&self.text, at),
             (Step::Word, true) => next_word(&self.text, at),
+            (Step::All, false) => 0,
+            (Step::All, true) => self.text.len(),
             (Step::Line, false) => self.text[..at].rfind('\n').map_or(0, |line| line + 1),
             (Step::Line, true) => self.text[at..].find('\n').map_or(self.text.len(), |end| at + end),
         }
@@ -648,6 +680,30 @@ mod tests {
         assert_eq!(c("space", false, false, false), None);
         assert_eq!(c("enter", false, false, false), None);
         assert_eq!(command("e", false, false, false, true), go(Step::Line, true, false));
+    }
+
+    #[test]
+    fn the_other_keys_of_the_mac() {
+        let held = |key| command(key, false, false, false, true);
+        assert_eq!(held("k"), Some(Command::Delete { step: Step::Line, forward: true }));
+        assert_eq!(held("d"), Some(Command::Delete { step: Step::Letter, forward: true }));
+        assert_eq!(command("z", false, false, true, false), Some(Command::Undo));
+        assert_eq!(command("z", true, false, true, false), Some(Command::Redo));
+        let mut e = edit("one\ntwo\nthree", 5);
+        e.lines = true;
+        e.go(Step::All, true, true);
+        assert_eq!(e.selected_text(), "wo\nthree");
+        e.go(Step::All, false, false);
+        assert_eq!(e.caret(), 0);
+    }
+
+    #[test]
+    fn a_click_takes_the_place_the_word_or_the_line() {
+        let e = edit("one two\nthree", 0);
+        assert_eq!(e.around(5, Step::Letter), 5..5);
+        assert_eq!(e.around(5, Step::Word), 4..7);
+        assert_eq!(e.around(5, Step::Line), 0..7);
+        assert_eq!(e.around(9, Step::Line), 8..13);
     }
 
     #[test]

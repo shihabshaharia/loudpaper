@@ -4,20 +4,32 @@
 //! Where the model files are. `scripts/fetch-models.sh` puts them there.
 
 use crate::Error;
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 const KEYWORDS: &str = "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01";
-/// AI4Bharat's Bangla IndicConformer (MIT), exported to ONNX by OpenVoiceOS: `scripts/fetch-language-models.sh indic-bn`.
-const BANGLA: &str = "indic-conformer-bn-openvoiceos";
-/// The same, for Hindi: `scripts/fetch-language-models.sh indic-hi`.
-const HINDI: &str = "indic-conformer-hi-openvoiceos";
-/// Srota-Conv (Apache-2.0), a Hinglish fine-tune of Alibaba's Qwen3-ASR 0.6B (Apache-2.0): Hindi in Devanagari and
-/// English in English. Exported to sherpa-onnx int8 by scazzy: `scripts/fetch-language-models.sh hinglish`.
-const HINGLISH: &str = "qwen3-asr-0.6b-hinglish-int8";
+/// TinyASR's models for Bangla and Hindi (Apache-2.0), packed as its makers publish them, and the silence filter it was
+/// made with: `scripts/fetch-language-models.sh tinyasr`.
+const TINY: &str = "tinyasr";
 /// OpenAI's Whisper (MIT), for telling languages apart: `scripts/fetch-language-models.sh tiny`.
 const WHISPER: &str = "sherpa-onnx-whisper-";
 /// VoxLingua107 language identification, from krut42/voice-lid-ecapa-voxlingua107.
 const LANGUAGE_ID: &str = "voxlingua107-ecapa-krut42";
+
+/// Cohere's small English model (Apache-2.0), packed for transcribe.cpp by Handy.
+const COHERE: &str = "cohere-transcribe-2.0-nano/cohere-transcribe-2.0-nano-Q4_K_M.gguf";
+
+/// What English is read with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum English {
+    /// Cohere Transcribe 2.0 Nano.
+    #[default]
+    Cohere,
+    /// NVIDIA's Parakeet TDT 0.6B v2.
+    Parakeet,
+}
 
 /// NVIDIA's Parakeet speech models. Neither covers Bangla or Hindi.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,14 +52,51 @@ impl Parakeet {
     }
 }
 
+/// Cohere's model is here and didn't load in this process: Parakeet reads in its place, where that's here.
+static WONT_LOAD: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn cohere_wont_load() {
+    WONT_LOAD.store(true, Ordering::Relaxed);
+}
+
 #[derive(Clone, Debug)]
 pub struct Models {
     root: PathBuf,
+    english: English,
 }
 
 impl Models {
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+        Self { root: root.into(), english: English::Parakeet }
+    }
+
+    /// With English read by this one.
+    pub fn with_english(mut self, english: English) -> Self {
+        self.english = english;
+        self
+    }
+
+    /// With what English is read by settled now: a model that arrives later isn't taken for the one that was loaded.
+    pub fn settled(self) -> Self {
+        let english = self.english();
+        self.with_english(english)
+    }
+
+    /// What English is read with: the one asked for, or the other until it's there.
+    pub fn english(&self) -> English {
+        // the last of its files to be fetched
+        let parakeet = || self.parakeet(Parakeet::V2English, "tokens.txt").is_ok();
+        match self.english {
+            English::Cohere if (self.cohere().is_err() || WONT_LOAD.load(Ordering::Relaxed)) && parakeet() => {
+                English::Parakeet
+            }
+            English::Parakeet if !parakeet() && self.cohere().is_ok() => English::Cohere,
+            asked => asked,
+        }
+    }
+
+    pub(crate) fn cohere(&self) -> Result<String, Error> {
+        existing(&self.root.join(COHERE))
     }
 
     pub(crate) fn silence(&self) -> Result<String, Error> {
@@ -62,16 +111,9 @@ impl Models {
         existing(&self.root.join(KEYWORDS).join(file))
     }
 
-    pub(crate) fn bangla(&self, file: &str) -> Result<String, Error> {
-        existing(&self.root.join(BANGLA).join(file))
-    }
-
-    pub(crate) fn hindi(&self, file: &str) -> Result<String, Error> {
-        existing(&self.root.join(HINDI).join(file))
-    }
-
-    pub(crate) fn hinglish(&self, file: &str) -> Result<String, Error> {
-        existing(&self.root.join(HINGLISH).join(file))
+    /// `name`: a packed file, without its `.gz`.
+    pub(crate) fn tiny(&self, name: &str) -> Result<String, Error> {
+        existing(&self.root.join(TINY).join(format!("{name}.gz")))
     }
 
     /// `size`: tiny, base or small.

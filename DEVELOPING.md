@@ -11,7 +11,7 @@ voice-app. It has only been tried on macOS 27; the bundled llama-server is built
 | Part | State |
 | --- | --- |
 | `crates/core`: text cleanup, own-word spelling, built-in vocabulary, dictation session, command router, hands-free states, transcript, voice grouping | Working |
-| `crates/speech`: silence filter, Parakeet, voiceprints | Working |
+| `crates/speech`: silence filter, the speech models (Cohere or Parakeet for English, TinyASR for Bangla and Hindi), voiceprints | Working |
 | Dictation: hold Fn, or Fn+Space for hands-free (Space any time while Fn is down); spoken commands (send it, open Slack, undo, new tab, volume 50, press command c, start notes…) | Working in English. Bangla and Hindi can be chosen in Settings: no punctuation yet. "English + বাংলা" tells the two apart per dictation. Tabs, sound, screen, keys and notes only after "Benji" |
 | The pill: which microphone it hears, with a list to change it there, buttons to end or cancel hands-free, Undo, recent dictations, and warnings for a silent microphone, a closed lid or a microphone another app keeps to itself | Working on a Mac; the lid and the other app not yet tried for real |
 | Wake word "Benji": say it, then a command or something to type; the pill shows when it's listening | Working; off until turned on, as the microphone stays open |
@@ -24,20 +24,18 @@ voice-app. It has only been tried on macOS 27; the bundled llama-server is built
 | Main window: meetings by day and by folder, each with its summary and what was said; search (⌘K); Ask about one meeting, a folder or all, with sources (⌘J) | Working with a local model (Gemma 4 E2B through llama.cpp's llama-server, which comes inside the app), or Gemini with their own key: right on two long made-up meetings where the local model got numbers wrong |
 | Notes of your own, written during a call or after it, shown among the summary's lines. Ask reads them, for one meeting and across them; the summary doesn't | Working |
 | The last 500 dictations to copy again (`Dictations.txt`, never what went into a password field), and deleted meetings to put back from the Mac's Trash | Working |
-| Bangla and Hindi speech models | Chosen on synthetic voices (AI4Bharat's IndicConformers). Both are built in for dictation |
+| Bangla and Hindi speech models | TinyASR's, for dictation and meetings |
 | Windows | Not built or tried yet |
 
 ## Build
 
 Needs Rust; `rust-toolchain.toml` picks the version. If `cargo` isn't found, run `. "$HOME/.cargo/env"` first.
 
-    scripts/fetch-models.sh         # 500 MB of speech models, into models/: enough for the app
+    scripts/fetch-models.sh         # 830 MB of speech models, into models/: enough for the app
     scripts/fetch-models.sh compare # 490 MB more, for the tests and hands-free example
-    scripts/fetch-language-models.sh indic-bn  # 137 MB more, for Bangla dictation
-    scripts/fetch-language-models.sh indic-hi  # 137 MB more, for Hindi dictation
+    scripts/fetch-language-models.sh tinyasr   # 70 MB more, for Bangla and Hindi
     scripts/fetch-language-models.sh voxlingua # tells Bangla from Hindi when several languages are chosen
     scripts/fetch-language-models.sh tiny      # Whisper tiny, tells English from the others
-    scripts/fetch-language-models.sh hinglish  # 952 MB more: English said inside Hindi comes out in English
     cargo test -- --include-ignored # everything, with the real models
 
 Run the Mac app:
@@ -134,7 +132,7 @@ open /Applications/Loudpaper.app --args --keep "$PWD/recordings"   # quit the ap
 cargo run -p voice-speech --example compare -- recordings scripts/voice-test.txt
 ```
 
-Read each line as its own dictation, or the tool can't match it to a sentence. The app uses Parakeet v2 (English only)
+Read each line as its own dictation, or the tool can't match it to a sentence. The app used Parakeet v2 (English only) before Cohere Transcribe 2.0 Nano
 because of this test: on one 107 s recording of 182 words, v2 differed from the script in 13 and v3 in 34, and v3 left
 out a whole sentence. The speaker's own stumbles count in both.
 

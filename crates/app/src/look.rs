@@ -4,18 +4,20 @@
 //! How Loudpaper looks: its fonts, colours and small icons, and the parts its windows are made of. Sizes and
 //! colours are the ones in the mock-up.
 
+use crate::motion::{Ease, Glide, mix};
 use gpui::{
-    AnyElement, App, BoxShadow, Div, FontWeight, Hsla, Image, ImageFormat, Rgba, Stateful, Svg, WindowAppearance, div,
-    img, point, prelude::*, px, svg,
+    AnyElement, App, BoxShadow, Div, ElementId, FontWeight, Hsla, Image, ImageFormat, MouseButton, Rgba, Role,
+    SharedString, Stateful, Svg, Toggled, Window, WindowAppearance, div, img, point, prelude::*, px, svg,
 };
 use std::{
     borrow::Cow,
+    cell::Cell,
     sync::{
         Arc, LazyLock,
         atomic::{AtomicBool, Ordering},
     },
 };
-use voice_core::settings::Look;
+use voice_core::{calls::CallPlace, settings::Look};
 
 /// Everything but titles.
 pub const FONT: &str = "Hanken Grotesk";
@@ -187,13 +189,19 @@ pub enum Icon {
     Again,
     Good,
     Bad,
+    /// Calls.
+    Video,
+    /// AI, whoever's.
+    Sparkles,
 }
 
+// Lucide's, but for Stop: https://lucide.dev, version 0.563.0, ISC and MIT (licenses/lucide-ISC.txt). A little thinner
+// than they come, to go with the letters.
 macro_rules! drawn {
     ($shape:literal) => {
         concat!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="black" "#,
-            r#"stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">"#,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" "#,
+            r#"stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">"#,
             $shape,
             "</svg>"
         )
@@ -204,75 +212,103 @@ impl Icon {
     fn drawing(self) -> &'static str {
         match self {
             Self::Mic => drawn!(
-                r#"<rect x="5.75" y="1.75" width="4.5" height="7.5" rx="2.25"/><path d="M3.25 7.5a4.75 4.75 0 0 0 9.5 0M8 12.25v2"/>"#
+                r#"<path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/>"#
             ),
-            Self::Speaker => drawn!(
-                r#"<path d="M2.25 6.25v3.5h2.25L8 12.75v-9.5L4.5 6.25zM10.5 6a2.75 2.75 0 0 1 0 4M12.25 4a5.5 5.5 0 0 1 0 8"/>"#
-            ),
-            Self::Close => drawn!(r#"<path d="m4 4 8 8M12 4l-8 8"/>"#),
-            Self::Check => drawn!(r#"<path d="m3 8.5 3.25 3.25L13 4.75"/>"#),
-            Self::Down => drawn!(r#"<path d="m4.5 6.25 3.5 3.5 3.5-3.5"/>"#),
+            Self::Close => drawn!(r#"<path d="M18 6 6 18"/><path d="m6 6 12 12"/>"#),
+            Self::Check => drawn!(r#"<path d="M20 6 9 17l-5-5"/>"#),
+            Self::Down => drawn!(r#"<path d="m6 9 6 6 6-6"/>"#),
             Self::Copy => drawn!(
-                r#"<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/>"#
+                r#"<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>"#
             ),
-            Self::Warn => drawn!(r#"<path d="M8 2.5 14 13H2zM8 6.5V9.5M8 11.25v.01"/>"#),
-            Self::Stop => drawn!(r#"<rect x="4" y="4" width="8" height="8" rx="1.5" fill="black"/>"#),
+            Self::Warn => drawn!(
+                r#"<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>"#
+            ),
+            Self::Clock => drawn!(r#"<path d="M12 6v6l4 2"/><circle cx="12" cy="12" r="10"/>"#),
             Self::Shrink => {
-                drawn!(r#"<path d="M9.5 6.5l4-4M9.5 3v3.5H13M6.5 9.5l-4 4M6.5 13V9.5H3"/>"#)
+                drawn!(r#"<path d="m14 10 7-7"/><path d="M20 10h-6V4"/><path d="m3 21 7-7"/><path d="M4 14h6v6"/>"#)
             }
-            Self::Search => drawn!(r#"<circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3.25 3.25"/>"#),
-            Self::Home => drawn!(r#"<path d="M2.5 7 8 2.5 13.5 7v6a.5.5 0 0 1-.5.5H10V9.5H6v4H3a.5.5 0 0 1-.5-.5z"/>"#),
+            Self::Search => drawn!(r#"<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>"#),
+            Self::Home => drawn!(
+                r#"<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>"#
+            ),
             Self::Chat => drawn!(
-                r#"<path d="M2.5 4.5a1.5 1.5 0 0 1 1.5-1.5h8a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 12 11H7l-3 2.5V11a1.5 1.5 0 0 1-1.5-1.5z"/>"#
+                r#"<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/>"#
             ),
             Self::Folder => drawn!(
-                r#"<path d="M2 4.5A1 1 0 0 1 3 3.5h3L7.5 5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/>"#
+                r#"<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>"#
             ),
-            Self::Trash => {
-                drawn!(r#"<path d="M2.75 4.25h10.5M6 4V2.5h4V4M4 4.25l.6 8.8h6.8l.6-8.8M6.75 6.75v4M9.25 6.75v4"/>"#)
-            }
+            Self::Trash => drawn!(
+                r#"<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>"#
+            ),
             Self::Gear => drawn!(
-                r#"<circle cx="8" cy="8" r="2"/><path d="M6.68 3.7L6.92 1.89L9.08 1.89L9.32 3.7A4.5 4.5 0 0 1 11.07 4.71L12.75 4.01L13.83 5.88L12.38 6.99A4.5 4.5 0 0 1 12.38 9.01L13.83 10.12L12.75 11.99L11.07 11.29A4.5 4.5 0 0 1 9.32 12.3L9.08 14.11L6.92 14.11L6.68 12.3A4.5 4.5 0 0 1 4.93 11.29L3.25 11.99L2.17 10.12L3.62 9.01A4.5 4.5 0 0 1 3.62 6.99L2.17 5.88L3.25 4.01L4.93 4.71A4.5 4.5 0 0 1 6.68 3.7z"/>"#
+                r#"<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>"#
             ),
-            Self::Plus => drawn!(r#"<path d="M8 3v10M3 8h10"/>"#),
-            Self::Side => drawn!(r#"<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M6 3v10"/>"#),
-            Self::Left => drawn!(r#"<path d="m9.75 4.5-3.5 3.5 3.5 3.5"/>"#),
-            Self::More => drawn!(r#"<path stroke-width="2.2" d="M3.5 8h.01M8 8h.01M12.5 8h.01"/>"#),
-            Self::Doc => drawn!(r#"<path d="M4 2.5h5l3 3v8H4zM9 2.5v3h3M6 8.5h4M6 11h3"/>"#),
+            Self::Plus => drawn!(r#"<path d="M5 12h14"/><path d="M12 5v14"/>"#),
+            Self::Side => drawn!(r#"<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>"#),
+            Self::Left => drawn!(r#"<path d="m15 18-6-6 6-6"/>"#),
+            Self::More => drawn!(
+                r#"<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>"#
+            ),
+            Self::Doc => drawn!(
+                r#"<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>"#
+            ),
             Self::People => drawn!(
-                r#"<circle cx="6" cy="5.5" r="2.25"/><path d="M2 13c0-2.2 1.8-3.75 4-3.75S10 10.8 10 13M10.5 3.5a2.2 2.2 0 0 1 0 4.1M11.75 9.5c1.4.5 2.25 1.8 2.25 3.5"/>"#
+                r#"<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/>"#
             ),
             Self::Calendar => drawn!(
-                r#"<rect x="2.5" y="3.5" width="11" height="10" rx="1.5"/><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3"/>"#
+                r#"<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>"#
             ),
-            Self::Arrow => drawn!(r#"<path d="M8 13V3.5M4 7.25 8 3.25l4 4"/>"#),
+            Self::Arrow => drawn!(r#"<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>"#),
             Self::Lock => drawn!(
-                r#"<rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>"#
+                r#"<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>"#
             ),
-            Self::Pen => drawn!(r#"<path d="m3 13 .6-2.6L10.8 3.2a1.4 1.4 0 0 1 2 2L5.6 12.4z"/>"#),
+            Self::Pen => drawn!(
+                r#"<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>"#
+            ),
             Self::Globe => drawn!(
-                r#"<circle cx="8" cy="8" r="5.75"/><path d="M2.25 8h11.5M8 2.25c4 3.5 4 8 0 11.5M8 2.25c-4 3.5-4 8 0 11.5"/>"#
+                r#"<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>"#
             ),
             Self::Book => drawn!(
-                r#"<path d="M8 4.25C6.75 3.25 5 2.75 2.25 2.75v9.5c2.75 0 4.5.5 5.75 1.5 1.25-1 3-1.5 5.75-1.5v-9.5C11 2.75 9.25 3.25 8 4.25zM8 4.25v9.5"/>"#
+                r#"<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><path d="m8 13 4-7 4 7"/><path d="M9.1 11h5.7"/>"#
             ),
-            Self::Plug => drawn!(r#"<path d="M6 2v3M10 2v3M4 5h8v2.5a4 4 0 0 1-8 0zM8 11.5V14"/>"#),
-            Self::Play => drawn!(r#"<path d="M5 3.25v9.5L12.5 8z" fill="black"/>"#),
+            Self::Speaker => drawn!(
+                r#"<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/>"#
+            ),
             Self::Link => drawn!(
-                r#"<path d="M7 9a2.75 2.75 0 0 0 4 .3l2-2a2.75 2.75 0 0 0-3.9-3.9l-1 1M9 7a2.75 2.75 0 0 0-4-.3l-2 2a2.75 2.75 0 0 0 3.9 3.9l1-1"/>"#
+                r#"<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>"#
             ),
-            Self::Download => drawn!(r#"<path d="M8 2.5v7.25M4.75 6.75 8 10l3.25-3.25M2.75 13.25h10.5"/>"#),
-            Self::Wave => drawn!(r#"<path d="M2.25 6.75v2.5M5.125 4.5v7M8 2.25v11.5M10.875 5v6M13.75 6.75v2.5"/>"#),
-            Self::Points => drawn!(r#"<path d="M6 4h7.5M6 8h7.5M6 12h4.5M2.75 4h.01M2.75 8h.01M2.75 12h.01"/>"#),
-            Self::Task => drawn!(r#"<circle cx="8" cy="8" r="5.5"/><path d="m5.6 8.2 1.7 1.7 3.2-3.5"/>"#),
-            Self::Again => drawn!(r#"<path d="M13.25 8A5.25 5.25 0 1 1 11.7 4.3L13.25 5.75M13.25 2.5v3.25H10"/>"#),
+            Self::Plug => drawn!(
+                r#"<path d="M12 22v-5"/><path d="M15 8V2"/><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"/><path d="M9 8V2"/>"#
+            ),
+            Self::Play => drawn!(
+                r#"<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" fill="black"/>"#
+            ),
+            Self::Download => drawn!(
+                r#"<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>"#
+            ),
+            Self::Wave => drawn!(
+                r#"<path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/>"#
+            ),
+            Self::Points => drawn!(
+                r#"<path d="M3 5h.01"/><path d="M3 12h.01"/><path d="M3 19h.01"/><path d="M8 5h13"/><path d="M8 12h13"/><path d="M8 19h13"/>"#
+            ),
+            Self::Task => drawn!(r#"<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>"#),
+            Self::Again => {
+                drawn!(r#"<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>"#)
+            }
             Self::Good => drawn!(
-                r#"<path d="M5 7.25v6H2.75v-6zM5 7.25 7.75 2.5c1.1 0 1.75.8 1.6 1.8L9 6.5h3a1.25 1.25 0 0 1 1.2 1.5l-.9 4.2a1.3 1.3 0 0 1-1.25 1.05H5"/>"#
+                r#"<path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/><path d="M7 10v12"/>"#
             ),
             Self::Bad => drawn!(
-                r#"<path d="M5 8.75v-6H2.75v6zM5 8.75l2.75 4.75c1.1 0 1.75-.8 1.6-1.8L9 9.5h3A1.25 1.25 0 0 0 13.2 8l-.9-4.2a1.3 1.3 0 0 0-1.25-1.05H5"/>"#
+                r#"<path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/><path d="M17 14V2"/>"#
             ),
-            Self::Clock => drawn!(r#"<circle cx="8" cy="8" r="5.75"/><path d="M8 4.75V8l2.25 1.5"/>"#),
+            Self::Video => drawn!(
+                r#"<path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>"#
+            ),
+            Self::Sparkles => drawn!(
+                r#"<path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/>"#
+            ),
+            Self::Stop => drawn!(r#"<rect x="6" y="6" width="12" height="12" rx="2.25" fill="black"/>"#),
         }
     }
 }
@@ -291,6 +327,18 @@ pub enum Logo {
     Meet,
     Slack,
     WhatsApp,
+}
+
+impl Logo {
+    /// The app a call was in; none for a browser, where the site isn't known.
+    pub fn of(place: CallPlace) -> Option<Self> {
+        match place {
+            CallPlace::WhatsApp => Some(Self::WhatsApp),
+            CallPlace::Meet => Some(Self::Meet),
+            CallPlace::Slack => Some(Self::Slack),
+            CallPlace::Browser => None,
+        }
+    }
 }
 
 /// Claude's own colour, the same in both looks.
@@ -361,7 +409,6 @@ pub fn light_button(id: &'static str, label: &'static str, height: f32) -> State
         .text_color(rgb(DARK))
         .text_size(px(12.))
         .font_weight(FontWeight::MEDIUM)
-        .cursor_pointer()
         .child(label)
 }
 
@@ -377,7 +424,6 @@ pub fn round_button(id: &'static str, shape: Icon, size: f32, light: bool) -> St
         .rounded_full()
         .when(light, |d| d.bg(rgb(BUTTON)).hover(|style| style.bg(rgb(0xffffff))))
         .when(!light, |d| d.hover(|style| style.bg(rgba(0xffffff1f))))
-        .cursor_pointer()
         .child(icon(shape, 14., if light { DARK } else { 0xd5d5d2 }))
 }
 
@@ -407,6 +453,45 @@ pub fn app_icon(size: f32) -> AnyElement {
         Arc::new(Image::from_bytes(ImageFormat::Svg, include_bytes!("../icon/loudpaper/app.svg").to_vec()))
     });
     img(IMAGE.clone()).size(px(size)).flex_none().into_any_element()
+}
+
+thread_local! {
+    /// What's drawn now is under something open over it: Tab passes it by.
+    static BEHIND: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Says whether what's made from now on is under something open over it.
+pub fn behind(is: bool) {
+    BEHIND.set(is);
+}
+
+/// The ring around what Tab has come to.
+fn ring() -> Vec<BoxShadow> {
+    // inside its edge: one outside would be cut off by what scrolls, and shows through what's see-through
+    vec![BoxShadow {
+        color: rgb(CLAY).into(),
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: px(2.),
+        inset: true,
+    }]
+}
+
+/// Something to click in an ordinary window, as the system's own are: Tab goes to it, Space and Return press it, and a
+/// click leaves the caret in the field it was in. The pointer stays an arrow; a hand is for links.
+pub trait Press: Sized {
+    fn press(self) -> Self;
+}
+
+impl<E: StatefulInteractiveElement> Press for E {
+    fn press(self) -> Self {
+        self.role(Role::Button)
+            .tab_index(0)
+            .tab_stop(!BEHIND.get())
+            .focus_visible(|style| style.shadow(ring()))
+            .active(|style| style.opacity(0.75))
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+    }
 }
 
 /// A button on a light window: filled in with ink, or soft.
@@ -444,7 +529,8 @@ fn filled_button(
         .font_weight(FontWeight::MEDIUM)
         // pressed, it answers at once
         .active(|style| style.opacity(0.75))
-        .cursor_pointer()
+        .press()
+        .aria_label(label)
         .child(label)
 }
 
@@ -454,19 +540,55 @@ pub fn red_button(id: &'static str, label: &'static str) -> Stateful<Div> {
 }
 
 /// On or off.
-pub fn switch(id: impl Into<gpui::ElementId>, on: bool) -> Stateful<Div> {
+pub fn switch(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
+    let id = id.into();
+    let name = SharedString::from(id.to_string());
     div()
         .id(id)
-        .flex()
         .flex_none()
-        .w(px(34.))
-        .h(px(20.))
-        .p(px(2.))
         .rounded_full()
-        .bg(rgb(if on { SWITCH_ON } else { SWITCH_OFF }))
-        .when(on, |d| d.justify_end())
-        .cursor_pointer()
-        .child(div().size(px(16.)).rounded_full().bg(rgb(0xffffff)))
+        .press()
+        .role(Role::Switch)
+        .aria_toggled(if on { Toggled::True } else { Toggled::False })
+        .child(Knob { name, on })
+}
+
+/// The knob of a switch, which slides across as it's turned on or off.
+#[derive(IntoElement)]
+struct Knob {
+    name: SharedString,
+    on: bool,
+}
+
+/// How long it takes, in milliseconds.
+const SWITCHES: u64 = 160;
+
+impl RenderOnce for Knob {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let to = f32::from(self.on);
+        let slid = window.use_keyed_state(self.name, cx, |_, _| Glide::at(to));
+        let glide = slid.update(cx, |glide, _| {
+            if glide.to() != to {
+                glide.go(to, SWITCHES, Ease::InOut);
+            }
+            *glide
+        });
+        if glide.moves() {
+            window.request_animation_frame();
+        }
+        let at = glide.now();
+        let knob = |colour: Rgba| div().absolute().inset_0().rounded_full().bg(colour);
+        div()
+            .relative()
+            .w(px(34.))
+            .h(px(20.))
+            .rounded_full()
+            .bg(rgb(SWITCH_OFF))
+            .child(knob(rgb(SWITCH_ON)).opacity(at))
+            .child(
+                div().absolute().top(px(2.)).left(px(mix(2., 16., at))).size(px(16.)).rounded_full().bg(rgb(0xffffff)),
+            )
+    }
 }
 
 /// A key of the keyboard.
@@ -495,7 +617,7 @@ pub fn quiet_button(id: &'static str, shape: Icon, size: f32) -> Stateful<Div> {
         .size(px(size))
         .rounded_full()
         .hover(|style| style.bg(rgba(SOFT)))
-        .cursor_pointer()
+        .press()
         .child(icon(shape, 14., INK_BODY))
 }
 

@@ -3,7 +3,7 @@
 
 //! Speech to text, one sentence at a time.
 
-use crate::{Error, Models, Parakeet, SAMPLE_RATE};
+use crate::{English, Error, Models, Parakeet, SAMPLE_RATE, cohere::Cohere};
 use sherpa_onnx::{
     OfflineRecognizer, OfflineRecognizerConfig, SileroVadModelConfig, VadModelConfig, VoiceActivityDetector,
 };
@@ -11,14 +11,15 @@ use std::{
     collections::HashSet,
     fmt::Write,
     fs,
+    io::Read,
     sync::atomic::{AtomicU32, Ordering},
 };
 
+/// Threads for the live model: it reads beside the others.
+const LIVE_THREADS: i32 = 2;
 /// Longer recordings are read in pieces cut at pauses. The model's memory grows with what it reads at once: on one 107 s
 /// dictation it peaked at 2.5 GB read whole and 1.56 GB in pieces of up to 40 s, with as many words right. Pieces of
 /// 20 s got three more words wrong where they joined.
-/// Threads for the live model: it reads beside the others.
-const LIVE_THREADS: i32 = 2;
 const PIECE: usize = 40 * SAMPLE_RATE as usize;
 /// Only cut when it's this long, so most dictations are read whole, with all their context.
 const CUT_FROM: usize = 45 * SAMPLE_RATE as usize;
@@ -26,73 +27,95 @@ const CUT_FROM: usize = 45 * SAMPLE_RATE as usize;
 /// How strongly hinted words are preferred. From 2 up, the model starts hearing them in silence, over and over.
 const HINT_SCORE: f32 = 1.5;
 
+/// TinyASR's threads: more than the fast cores of the smallest Apple chip make it slower.
+const TINY_THREADS: usize = 4;
+/// How many readings TinyASR weighs up as it goes. With its usual 4 it ends up with nothing for some stretches: 43% of
+/// the longer Bangla lines of real meetings came out empty, against 4% with 1, which is also quicker, and as right.
+const TINY_BEAM: usize = 1;
+
+enum Engine {
+    Sherpa(OfflineRecognizer),
+    /// TinyASR, and the language it reads.
+    Tiny(Box<tinyasr::Models>, &'static str),
+    Cohere(Box<Cohere>),
+}
+
 pub struct Transcriber {
-    recognizer: OfflineRecognizer,
+    engine: Engine,
     speech: VoiceActivityDetector,
     /// Letters and signs the model can write.
     letters: HashSet<char>,
-    /// Silence put before and after each piece, in samples.
-    pad: usize,
     /// The longest piece read at once, in samples; longer recordings are cut at pauses.
     piece: usize,
 }
 
 impl Transcriber {
-    /// For Bangla: no punctuation, takes no hints, and writes English words in Bangla letters. It read a clip in 0.28 s
-    /// and held 426 MB in the language test, against 3.5 s and 2.3 GB for a Bangla Whisper, as accurate.
-    ///
-    /// Read whole, a long recording loses most of its words: on seven real Bangla dictations of 4–38 s, 120 words came
-    /// out read whole and 222 in pieces of up to 12 s cut at pauses, with broken letters down from 9 to 2. Shorter
-    /// pieces added little.
+    /// For Bangla: TinyASR's model, with punctuation and no hints. English words come out in English or as they sound in
+    /// Bangla. On 58 public clips it got 16% of the words wrong, against 32% for AI4Bharat's IndicConformer before it.
     pub fn bangla(models: &Models) -> Result<Self, Error> {
-        Ok(Self::indic(models, models.bangla("model.int8.onnx")?, models.bangla("tokens.txt")?, 0)?.in_pieces_of(12.))
+        Self::tiny(models, "bn.tzf", "bn")
     }
 
-    /// For Hindi: AI4Bharat's model of the same family as Bangla's, so the same holds: no punctuation, no hints, and
-    /// English words in Devanagari.
-    ///
-    /// Words said right at the start or end of a recording come out cut short ("नई लाइन" as "न लान"), so it hears
-    /// half a second of silence either side.
+    /// For Hindi, and Hindi with English in it, which mostly comes out in English: TinyASR's model for Hindi, Marathi
+    /// and Urdu. On 58 public clips it got 17% of the words wrong, against 21% for the model before it.
     pub fn hindi(models: &Models) -> Result<Self, Error> {
-        Self::indic(models, models.hindi("model.int8.onnx")?, models.hindi("tokens.txt")?, SAMPLE_RATE as usize / 2)
+        Self::tiny(models, "hi-mr-ur.tzf", "hi")
     }
 
-    /// For Hindi with English in it, read a second time: Srota-Conv, a Hinglish Qwen3-ASR, writes English words in
-    /// English where the Hindi model writes them as they sound in Devanagari. It's less sure of Hindi than the Hindi
-    /// model, so the app takes only its English. Read whole it takes a quarter of the recording's length on four
-    /// threads; it loads in about 5 s and holds about 2.5 GB.
-    ///
-    /// It writes at most 1024 tokens of 4096 in all, so 25 s of speech isn't cut short; longer recordings go in pieces
-    /// of up to 20 s.
-    pub fn hinglish(models: &Models) -> Result<Self, Error> {
-        let mut config = OfflineRecognizerConfig::default();
-        let qwen = &mut config.model_config.qwen3_asr;
-        qwen.conv_frontend = Some(models.hinglish("conv_frontend.onnx")?);
-        qwen.encoder = Some(models.hinglish("encoder.int8.onnx")?);
-        qwen.decoder = Some(models.hinglish("decoder.int8.onnx")?);
-        let tokenizer = models.hinglish("tokenizer/tokenizer_config.json")?;
-        qwen.tokenizer = Some(tokenizer.trim_end_matches("/tokenizer_config.json").to_string());
-        qwen.max_new_tokens = 1024;
-        qwen.max_total_len = 4096;
-        config.model_config.num_threads = 4;
-        let recognizer = OfflineRecognizer::create(&config).ok_or(Error::ModelRejected("speech"))?;
-        Ok(Self { recognizer, speech: silence_filter(models)?, letters: HashSet::new(), pad: 0, piece: PIECE }
-            .in_pieces_of(20.))
+    fn tiny(models: &Models, file: &str, language: &'static str) -> Result<Self, Error> {
+        let rejected = |why: &str| {
+            eprintln!("speech: {file}: {why}");
+            Error::ModelRejected("speech")
+        };
+        let unpacked = |name: &str| -> Result<Vec<u8>, Error> {
+            let packed = fs::File::open(models.tiny(name)?).map_err(|error| rejected(&error.to_string()))?;
+            let mut bytes = Vec::new();
+            flate2::read::GzDecoder::new(packed)
+                .read_to_end(&mut bytes)
+                .map_err(|error| rejected(&error.to_string()))?;
+            Ok(bytes)
+        };
+        let (asr, vad) = (unpacked(file)?, unpacked("silero_vad.onnx")?);
+        let mut model = tinyasr::Models::load(tinyasr::Files { asr: &asr, vad: &vad }).map_err(rejected)?;
+        model.set_threads(TINY_THREADS);
+        Ok(Self {
+            engine: Engine::Tiny(Box::new(model), language),
+            speech: silence_filter(models)?,
+            letters: HashSet::new(),
+            piece: usize::MAX,
+        })
     }
 
-    /// One of AI4Bharat's IndicConformers, exported as a NeMo CTC model.
-    fn indic(models: &Models, model: String, tokens: String, pad: usize) -> Result<Self, Error> {
-        let mut config = OfflineRecognizerConfig::default();
-        config.model_config.nemo_ctc.model = Some(model);
-        config.model_config.tokens = Some(tokens);
-        config.model_config.num_threads = 4;
-        config.decoding_method = Some("greedy_search".into());
-        let recognizer = OfflineRecognizer::create(&config).ok_or(Error::ModelRejected("speech"))?;
-        // with no letters to spell them in, every hint is left out
-        Ok(Self { recognizer, speech: silence_filter(models)?, letters: HashSet::new(), pad, piece: PIECE })
+    /// For English, by the model [`Models::english`] says.
+    pub fn english(models: &Models) -> Result<Self, Error> {
+        match models.english() {
+            English::Cohere => Self::cohere(models).or_else(|error| {
+                crate::models::cohere_wont_load();
+                match models.english() {
+                    English::Parakeet => {
+                        eprintln!("speech: Cohere didn't load ({error}), so Parakeet reads");
+                        Self::parakeet(models, Parakeet::V2English)
+                    }
+                    English::Cohere => Err(error),
+                }
+            }),
+            English::Parakeet => Self::parakeet(models, Parakeet::V2English),
+        }
     }
 
-    /// For English.
+    /// Cohere Transcribe 2.0 Nano. Against Parakeet v2 on the same clips it got as many words of read-aloud English wrong
+    /// (3.6% and 3.9%) and fewer over noise (7.0% and 9.9%), in a fifth of the memory and an eighth of the time.
+    pub fn cohere(models: &Models) -> Result<Self, Error> {
+        Ok(Self {
+            engine: Engine::Cohere(Box::new(Cohere::load(&models.cohere()?)?)),
+            speech: silence_filter(models)?,
+            letters: HashSet::new(),
+            // it cuts long recordings at quiet moments by itself
+            piece: usize::MAX,
+        })
+    }
+
+    /// For English, by Parakeet.
     pub fn parakeet(models: &Models, which: Parakeet) -> Result<Self, Error> {
         Self::parakeet_with(models, which, 4, true)
     }
@@ -138,10 +161,9 @@ impl Transcriber {
 
         let letters = tokens.iter().filter_map(|t| t.chars().next().filter(|c| t.len() == c.len_utf8())).collect();
         Ok(Self {
-            recognizer: recognizer.ok_or_else(rejected)?,
+            engine: Engine::Sherpa(recognizer.ok_or_else(rejected)?),
             speech: silence_filter(models)?,
             letters,
-            pad: 0,
             piece: PIECE,
         })
     }
@@ -181,6 +203,14 @@ impl Transcriber {
         if speech.is_empty() {
             return String::new();
         }
+        if let Engine::Cohere(cohere) = &self.engine {
+            return pieces(samples.len(), &speech, self.piece)
+                .into_iter()
+                .map(|(from, to)| cohere.read(&samples[from..to], hints).0)
+                .filter(|text| !text.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ");
+        }
         // one hint it can't spell and the engine drops them all; a slash separates them
         let can_spell = |hint: &&String| hint.chars().all(|c| c == ' ' || (c != '/' && self.letters.contains(&c)));
         let hints: Vec<&str> = hints.iter().filter(can_spell).map(String::as_str).collect();
@@ -197,33 +227,91 @@ impl Transcriber {
         if samples.len() < LEAST {
             return (String::new(), None);
         }
-        let stream = self.recognizer.create_stream();
+        let recognizer = match &self.engine {
+            Engine::Sherpa(recognizer) => recognizer,
+            Engine::Cohere(cohere) => return cohere.read(samples, &[]),
+            Engine::Tiny(..) => return (self.read_piece(samples, ""), None),
+        };
+        let stream = recognizer.create_stream();
         stream.accept_waveform(SAMPLE_RATE, samples);
-        self.recognizer.decode(&stream);
+        recognizer.decode(&stream);
         let Some(result) = stream.get_result() else { return (String::new(), None) };
         let logs = &result.ys_log_probs;
         let sure = (!logs.is_empty()).then(|| logs.iter().sum::<f32>() / logs.len() as f32);
         (result.text.trim().to_string(), sure)
     }
 
+    /// How sure the model was of what it last wrote without hints: the mean log chance of its tokens. `None` when it wrote
+    /// nothing, or its kind of model doesn't say.
+    pub fn sureness(&self) -> Option<f32> {
+        match &self.engine {
+            Engine::Cohere(cohere) => cohere.sureness(),
+            Engine::Sherpa(_) | Engine::Tiny(..) => None,
+        }
+    }
+
+    /// What the model made of `samples`, however unsure it was: for when something else says that its language was spoken,
+    /// and [`Self::read`] left the words out as made up.
+    pub fn read_unsure(&self, samples: &[f32]) -> String {
+        match &self.engine {
+            Engine::Tiny(models, language) if samples.len() >= LEAST && !self.speech(samples).is_empty() => {
+                read_tiny(models, language, samples, f32::NEG_INFINITY)
+            }
+            _ => String::new(),
+        }
+    }
+
     fn read_piece(&self, samples: &[f32], hints: &str) -> String {
         if samples.len() < LEAST {
             return String::new();
         }
-        let stream = if hints.is_empty() {
-            self.recognizer.create_stream()
-        } else {
-            self.recognizer.create_stream_with_hotwords(hints)
+        let recognizer = match &self.engine {
+            Engine::Sherpa(recognizer) => recognizer,
+            Engine::Tiny(models, language) => return read_tiny(models, language, samples, HEARD),
+            Engine::Cohere(cohere) => return cohere.read(samples, &[]).0,
         };
-        if self.pad > 0 {
-            let silence = vec![0.0; self.pad];
-            stream.accept_waveform(SAMPLE_RATE, &[&silence[..], samples, &silence[..]].concat());
-        } else {
-            stream.accept_waveform(SAMPLE_RATE, samples);
-        }
-        self.recognizer.decode(&stream);
+        let stream =
+            if hints.is_empty() { recognizer.create_stream() } else { recognizer.create_stream_with_hotwords(hints) };
+        stream.accept_waveform(SAMPLE_RATE, samples);
+        recognizer.decode(&stream);
         stream.get_result().map(|r| r.text.trim().to_string()).unwrap_or_default()
     }
+}
+
+/// TinyASR cuts long recordings at pauses by itself. A sentence it's less sure of than `least` is left out.
+fn read_tiny(models: &tinyasr::Models, language: &str, samples: &[f32], least: f32) -> String {
+    let Ok(mut reading) = tinyasr::Transcription::new(models, language, TINY_BEAM) else { return String::new() };
+    reading.push(samples);
+    reading.finish();
+    let mut text = String::new();
+    for sentence in reading.by_ref() {
+        if !is_heard(sentence.iter().map(|word| word.logp), least) {
+            continue;
+        }
+        for word in sentence {
+            if !text.is_empty() && !word.join {
+                text.push(' ');
+            }
+            text.push_str(&word.text);
+        }
+    }
+    without_trailing_off(&text)
+}
+
+/// Under this mean log chance TinyASR didn't hear words, it made some up: from noise, or another language, it writes
+/// "बहुत अच्छा है" (very good) at -1.3. Measured on 481 recordings: read-aloud sentences were never under -0.2.
+const HEARD: f32 = -1.;
+
+fn is_heard(sure: impl ExactSizeIterator<Item = f32>, least: f32) -> bool {
+    let words = sure.len();
+    words > 0 && sure.sum::<f32>() / words as f32 >= least
+}
+
+/// `text` without the "..." TinyASR ends a sentence with when it doesn't sound over: nobody said it.
+fn without_trailing_off(text: &str) -> String {
+    let text = text.trim();
+    let trails = text.ends_with("..") || text.ends_with('…');
+    if trails { text.trim_end_matches(['…', '.']) } else { text }.to_string()
 }
 
 /// Fewer samples than this and the models write nothing worth having; Whisper crashes on under 80.
@@ -287,6 +375,21 @@ mod tests {
         let cut = pieces(len, &[(0, len)], PIECE);
         assert_eq!(cut.last().unwrap().1, len);
         assert!(cut.iter().all(|(from, to)| to - from >= TAIL), "{cut:?}");
+    }
+
+    #[test]
+    fn a_sentence_the_model_made_up_is_left_out() {
+        let heard = |sure: &[f32]| is_heard(sure.iter().copied(), HEARD);
+        assert!(heard(&[-0.1, -0.7]) && heard(&[-0.05, -2., -0.1]), "one unclear word isn't a made-up sentence");
+        assert!(!heard(&[-0.9, -1.2, -1.8]) && !heard(&[]));
+    }
+
+    #[test]
+    fn a_sentence_that_isnt_over_ends_with_no_dots() {
+        for (wrote, text) in [("चलो...", "चलो"), ("ठीक है.", "ठीक है."), ("ঠিক আছে।", "ঠিক আছে।"), ("", "")]
+        {
+            assert_eq!(without_trailing_off(wrote), text);
+        }
     }
 
     #[test]

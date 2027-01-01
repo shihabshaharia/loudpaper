@@ -125,6 +125,22 @@ pub fn dress(window: &Window, dark: bool) -> impl FnOnce() + use<> {
     }
 }
 
+/// Puts an ordinary window where it was when it was last open, and has the Mac remember where it goes from now on.
+#[cfg(target_os = "macos")]
+pub fn keep_place(window: &Window) -> impl FnOnce() + use<> {
+    use objc2::msg_send;
+    use objc2_foundation::NSString;
+
+    let native = native(window);
+    // run after GPUI has let go of the window: macOS calls back into it
+    move || {
+        // a copy being tried out has no place of its own to keep
+        let Some(native) = native.filter(|_| crate::onboarding::bundle().is_some()) else { return };
+        // SAFETY: an NSWindow method that takes a name, on the main thread
+        let _: bool = unsafe { msg_send![&*native, setFrameAutosaveName: &*NSString::from_str("Loudpaper")] };
+    }
+}
+
 /// Where the mouse is in the window, from its top left, and whether a button is down.
 #[cfg(target_os = "macos")]
 fn mouse(window: &Window) -> Option<(Point<Pixels>, bool)> {
@@ -239,6 +255,12 @@ fn mouse(_window: &Window) -> Option<(Point<Pixels>, bool)> {
 // TODO(windows): DWMWA_USE_IMMERSIVE_DARK_MODE
 #[cfg(not(target_os = "macos"))]
 pub fn dress(_window: &Window, _dark: bool) -> impl FnOnce() + use<> {
+    || {}
+}
+
+// TODO(windows): GetWindowPlacement, kept beside the settings
+#[cfg(not(target_os = "macos"))]
+pub fn keep_place(_window: &Window) -> impl FnOnce() + use<> {
     || {}
 }
 

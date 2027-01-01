@@ -14,8 +14,7 @@
 use std::{
     cell::Cell,
     collections::VecDeque,
-    fs,
-    io::{self, Write},
+    fs, io,
     path::{Path, PathBuf},
     process::{Child, Command, ExitStatus, Stdio},
     sync::{
@@ -25,7 +24,10 @@ use std::{
     thread,
     time::Duration,
 };
-use voice_core::{lang::Language, settings::Settings};
+use voice_core::{
+    lang::Language,
+    settings::{English, Settings},
+};
 
 const CURL: &str = "/usr/bin/curl";
 const SHASUM: &str = "/usr/bin/shasum";
@@ -36,10 +38,10 @@ const TAR: &str = "/usr/bin/tar";
 pub enum Pack {
     /// Dictation, meetings and the wake word, in English: always wanted.
     English,
+    /// The model that read English before, for those who choose it.
+    Parakeet,
     Bangla,
     Hindi,
-    /// Hindi dictations with English in them, read again for their English: with Hindi and English both chosen.
-    Hinglish,
     /// The model that writes meeting summaries and answers questions about them.
     Summaries,
 }
@@ -48,9 +50,9 @@ impl Pack {
     pub fn name(self) -> &'static str {
         match self {
             Self::English => "English",
+            Self::Parakeet => "Parakeet v2",
             Self::Bangla => "Bangla",
             Self::Hindi => "Hindi",
-            Self::Hinglish => "Hindi with English",
             Self::Summaries => "Summaries",
         }
     }
@@ -63,9 +65,9 @@ impl Pack {
     fn parts(self) -> &'static [Part] {
         match self {
             Self::English => ENGLISH,
+            Self::Parakeet => PARAKEET,
             Self::Bangla => BANGLA,
             Self::Hindi => HINDI,
-            Self::Hinglish => HINGLISH,
             Self::Summaries => SUMMARIES,
         }
     }
@@ -78,9 +80,6 @@ impl Pack {
         }
         if languages.contains(&Language::Hindi) {
             packs.push(Pack::Hindi);
-            if languages.contains(&Language::English) {
-                packs.push(Pack::Hinglish);
-            }
         }
         packs
     }
@@ -103,18 +102,39 @@ pub fn can_read_some(languages: &[Language]) -> bool {
     languages.iter().any(|language| can_read(&[*language]))
 }
 
-/// Whether what's said in these languages can be read. Hindi can before the model for the English in it is here.
+/// Whether what's said in these languages can be read.
 pub fn can_read(languages: &[Language]) -> bool {
-    Pack::for_languages(languages).into_iter().all(|pack| pack == Pack::Hinglish || here(pack))
+    let Some(root) = fetcher().map(Fetcher::root) else { return false };
+    Pack::for_languages(languages).into_iter().all(|pack| reads(root, pack))
+}
+
+/// Whether what `pack` is for can be read with what's in `root`. English can by Parakeet too: a Mac that had it before goes
+/// on with it until Cohere's model is in.
+fn reads(root: &Path, pack: Pack) -> bool {
+    let is_in = |part: &Part| part.is_in(root);
+    match pack {
+        Pack::English => {
+            let others = ENGLISH.iter().filter(|part| !is_cohere(part)).all(is_in);
+            others && (ENGLISH.iter().all(is_in) || PARAKEET.iter().all(is_in))
+        }
+        _ => ready(root, pack),
+    }
+}
+
+fn is_cohere(part: &Part) -> bool {
+    matches!(part.how, How::File(path) if path.starts_with("cohere"))
 }
 
 /// Every pack, in the order they're fetched.
-pub const ALL: [Pack; 5] = [Pack::English, Pack::Bangla, Pack::Hindi, Pack::Hinglish, Pack::Summaries];
+pub const ALL: [Pack; 5] = [Pack::English, Pack::Bangla, Pack::Hindi, Pack::Parakeet, Pack::Summaries];
 
 /// The packs these settings want: their languages', and the summary model if they said yes to it and nobody else writes them, or
 /// want dictations tidied on this Mac.
 pub fn wanted(settings: &Settings) -> Vec<Pack> {
     let mut packs = Pack::for_languages(settings.languages());
+    if settings.english == English::Parakeet {
+        packs.push(Pack::Parakeet);
+    }
     if settings.needs_model() {
         packs.push(Pack::Summaries);
     }
@@ -160,10 +180,6 @@ enum How {
     File(&'static str),
     /// A `.tar.bz2`: these files from it, by where they are in it and so where they go, with their checksums.
     Unpack(&'static [(&'static str, &'static str)]),
-    /// AI4Bharat's IndicConformer as OpenVoiceOS publishes it, saved as this file, with the facts about it that
-    /// sherpa-onnx needs added at its end (its vocabulary, the `tokens.txt` beside it, fetched first). Then checked as
-    /// a whole against the second checksum.
-    Indic(&'static str, &'static str),
 }
 
 impl Part {
@@ -176,7 +192,6 @@ impl Part {
         match &self.how {
             How::File(path) => vec![(path, self.sha256.unwrap_or_default())],
             How::Unpack(files) => files.to_vec(),
-            How::Indic(path, whole) => vec![(path, whole)],
         }
     }
 }
@@ -224,31 +239,12 @@ const ENGLISH: &[Part] = &[
             ),
         ]),
     },
-    // English dictation and meetings: NVIDIA's Parakeet TDT 0.6B v2. From one commit, which can't change: the archive on
-    // GitHub was replaced by another in December 2026
+    // English dictation and meetings: Cohere Transcribe 2.0 Nano (Apache-2.0), packed for transcribe.cpp by Handy Computer
     Part {
-        url: "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/encoder.int8.onnx",
-        sha256: Some("92a10bd9c23936ea0566c29f963bc57c2a5df4261b6a8921c39abea66557ca8b"),
-        size: 652_282_309,
-        how: How::File("sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/encoder.int8.onnx"),
-    },
-    Part {
-        url: "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/decoder.int8.onnx",
-        sha256: Some("4d097bae3bac5c96018d5293ba39f1b657296102b142affda40378f38b020f41"),
-        size: 7_257_753,
-        how: How::File("sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/decoder.int8.onnx"),
-    },
-    Part {
-        url: "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/joiner.int8.onnx",
-        sha256: Some("77a29f3e5ac7d37074e0af465391b80f314015d5b97f0f90c6c7767f1d56f428"),
-        size: 1_739_080,
-        how: How::File("sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/joiner.int8.onnx"),
-    },
-    Part {
-        url: "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/tokens.txt",
-        sha256: Some("ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d"),
-        size: 9_384,
-        how: How::File("sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/tokens.txt"),
+        url: "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q4_K_M.gguf",
+        sha256: Some("96685bb54510d43e6cd7c729d02931a232466721cc4de3cec5d5d4f3438bcf81"),
+        size: 334_728_224,
+        how: How::File("cohere-transcribe-2.0-nano/cohere-transcribe-2.0-nano-Q4_K_M.gguf"),
     },
     // the live text while dictating: Parakeet's 110M English model
     Part {
@@ -273,6 +269,35 @@ const ENGLISH: &[Part] = &[
                 "450e56bd2f036fe5b6aa821865838cc5aa9d8b0106134ce9a9ba0664abe6cd10",
             ),
         ]),
+    },
+];
+
+/// NVIDIA's Parakeet TDT 0.6B v2, which read English before January 2027. From one commit, which can't change: the archive
+/// on GitHub was replaced by another in December 2026.
+const PARAKEET: &[Part] = &[
+    Part {
+        url: "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/encoder.int8.onnx",
+        sha256: Some("92a10bd9c23936ea0566c29f963bc57c2a5df4261b6a8921c39abea66557ca8b"),
+        size: 652_282_309,
+        how: How::File("sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/encoder.int8.onnx"),
+    },
+    Part {
+        url: "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/decoder.int8.onnx",
+        sha256: Some("4d097bae3bac5c96018d5293ba39f1b657296102b142affda40378f38b020f41"),
+        size: 7_257_753,
+        how: How::File("sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/decoder.int8.onnx"),
+    },
+    Part {
+        url: "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/joiner.int8.onnx",
+        sha256: Some("77a29f3e5ac7d37074e0af465391b80f314015d5b97f0f90c6c7767f1d56f428"),
+        size: 1_739_080,
+        how: How::File("sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/joiner.int8.onnx"),
+    },
+    Part {
+        url: "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/tokens.txt",
+        sha256: Some("ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d"),
+        size: 9_384,
+        how: How::File("sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/tokens.txt"),
     },
 ];
 
@@ -322,85 +347,47 @@ macro_rules! telling_apart {
 
 const TELLING_APART: [Part; 6] = telling_apart!();
 
-const BANGLA: &[Part] = &[
-    // AI4Bharat's Bangla IndicConformer (MIT), exported to ONNX by OpenVoiceOS
-    Part {
-        url: "https://huggingface.co/OpenVoiceOS/ai4bharat-indicconformer-bn-onnx/resolve/46053d8f1c1b1ed12eb1b34f3f7ccf8512fb08b1/vocab.txt",
-        sha256: Some("0d9b40979a36302b1e673fe45d90c81bc3f0a82882988b32ae004b866e30290a"),
-        size: 2_727,
-        how: How::File("indic-conformer-bn-openvoiceos/tokens.txt"),
-    },
-    Part {
-        url: "https://huggingface.co/OpenVoiceOS/ai4bharat-indicconformer-bn-onnx/resolve/46053d8f1c1b1ed12eb1b34f3f7ccf8512fb08b1/model.int8.onnx",
-        sha256: Some("800f1dd216bc85ebd0ab9b18f35e83d34665b61f24db382683a68616922bf753"),
-        size: 137_677_313,
-        how: How::Indic(
-            "indic-conformer-bn-openvoiceos/model.int8.onnx",
-            "302a1ebbbf32acf7ab59f0f51cf5163452aafb56ad3e4dcba9a2d877d1c31dcb",
-        ),
-    },
-    TELLING_APART[0],
-    TELLING_APART[1],
-    TELLING_APART[2],
-    TELLING_APART[3],
-    TELLING_APART[4],
-    TELLING_APART[5],
-];
-
-const HINDI: &[Part] = &[
-    // the same, for Hindi
-    Part {
-        url: "https://huggingface.co/OpenVoiceOS/ai4bharat-indicconformer-hi-onnx/resolve/8960b8611af5b8c375d442d52907360176410c8b/vocab.txt",
-        sha256: Some("152e58dc9469feb8f74fb006245616ad7cd91b3f7a5ace72ec53f970db10c981"),
-        size: 2_700,
-        how: How::File("indic-conformer-hi-openvoiceos/tokens.txt"),
-    },
-    Part {
-        url: "https://huggingface.co/OpenVoiceOS/ai4bharat-indicconformer-hi-onnx/resolve/8960b8611af5b8c375d442d52907360176410c8b/model.int8.onnx",
-        sha256: Some("c2044177b6d44494fe40be755466845a4c7bd1b5a5d1f6a15b33b2b4ba6011cd"),
-        size: 137_677_313,
-        how: How::Indic(
-            "indic-conformer-hi-openvoiceos/model.int8.onnx",
-            "3d9c96b436edb33abdf70ca683876fa6e868dd1f4c1853e622f2440455350e82",
-        ),
-    },
-    TELLING_APART[0],
-    TELLING_APART[1],
-    TELLING_APART[2],
-    TELLING_APART[3],
-    TELLING_APART[4],
-    TELLING_APART[5],
-];
-
-/// Srota-Conv (Apache-2.0), a Hinglish fine-tune of Qwen3-ASR 0.6B, exported to sherpa-onnx by scazzy.
-macro_rules! hinglish {
-    ($($file:literal, $sha:literal, $size:literal;)*) => {
-        &[$(Part {
+/// A file of TinyASR's (Apache-2.0), as its makers publish it.
+macro_rules! tiny {
+    ($file:literal, $sha:literal, $size:literal) => {
+        Part {
             url: concat!(
-                "https://huggingface.co/scazzy/qwen3-asr-0.6b-hinglish-hiacc-v1-sherpa-onnx-int8/resolve/",
-                "0b06309bc9fa7aa29ff0e45beae5f401bfef8ff0/",
+                "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/",
                 $file
             ),
             sha256: Some($sha),
             size: $size,
-            how: How::File(concat!("qwen3-asr-0.6b-hinglish-int8/", $file)),
-        }),*]
+            how: How::File(concat!("tinyasr/", $file)),
+        }
     };
 }
 
-const HINGLISH: &[Part] = hinglish! {
-    "conv_frontend.onnx", "4857c84b097cd37e180579c1fe75467e8a43d74ac8372b6ccc990f178fff0c41", 44_148_281;
-    "encoder.int8.onnx", "e96d02f4ad5c7a472bf29fd80894f96f96127361ca743b5b179dc7a5e1fded99", 6_529_560;
-    "encoder.int8.onnx.data", "876328991d89be00379720b522521bbb99240c9a5b0bd42b429eaff718f1aeaa", 175_982_080;
-    "decoder.int8.onnx", "7c2837203c68715e206ed6ba7eb3b37f12eb5f1c563b4e7d5f6496ed938b6734", 4_131_642;
-    "decoder.int8.onnx.data", "f1a713bcaf255f7eebd7746b35f726639a2d44f83faf9e58b43d422053079b80", 751_800_320;
-    "LICENSE", "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30", 11_358;
-    "tokenizer/config.json", "bb87b35c4e6a819686a531c39afe7cbce3b96beca395c02493dd2638a3c9f6af", 5_871;
-    "tokenizer/merges.txt", "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5", 1_671_853;
-    "tokenizer/tokenizer.json", "bd2a97b55c8f7f9c328c73ee9b9178771037e9f566dfca8e238a063d41cbac92", 11_429_377;
-    "tokenizer/tokenizer_config.json", "7f335cbd3b6f1036808e23613c1c1919f8d5570c11cb55420e5094e036f45669", 12_517;
-    "tokenizer/vocab.json", "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910", 2_776_833;
-};
+/// The silence filter TinyASR was made with, for either language.
+const TINY_SILENCE: Part =
+    tiny!("silero_vad.onnx.gz", "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13", 1_936_861);
+
+const BANGLA: &[Part] = &[
+    tiny!("bn.tzf.gz", "acf676cdf33b97072f83224a5af7af105f1a4d86d7e448b6a4afc5d387cba791", 35_834_382),
+    TINY_SILENCE,
+    TELLING_APART[0],
+    TELLING_APART[1],
+    TELLING_APART[2],
+    TELLING_APART[3],
+    TELLING_APART[4],
+    TELLING_APART[5],
+];
+
+/// Hindi, with the English in it.
+const HINDI: &[Part] = &[
+    tiny!("hi-mr-ur.tzf.gz", "e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed", 31_845_582),
+    TINY_SILENCE,
+    TELLING_APART[0],
+    TELLING_APART[1],
+    TELLING_APART[2],
+    TELLING_APART[3],
+    TELLING_APART[4],
+    TELLING_APART[5],
+];
 
 /// Google's Gemma 4 E2B, instruction-tuned and quantized to 4 bits by Google (Apache-2.0).
 const SUMMARIES: &[Part] = &[Part {
@@ -564,7 +551,10 @@ impl Fetcher {
                     drop(shared);
                     thread::sleep(TRY_AGAIN);
                 }
-                Ok(()) => eprintln!("fetch: {} is here", pack.name()),
+                Ok(()) => {
+                    eprintln!("fetch: {} is here", pack.name());
+                    clear_replaced(&self.root, pack);
+                }
                 Err(why) => {
                     eprintln!("fetch: {} couldn't be fetched: {why}", pack.name());
                     shared.status.failures.retain(|(p, _)| *p != pack);
@@ -576,7 +566,12 @@ impl Fetcher {
 
     fn fetch(&self, pack: Pack) -> Result<(), String> {
         let total = pack.size();
-        enough_room(&self.root, still_to_come(&self.root, pack))?;
+        let to_come = still_to_come(&self.root, pack);
+        if enough_room(&self.root, to_come).is_err() {
+            // what this takes the place of can't be read with any more, and may be all the room that's missing
+            remove_replaced(&self.root, pack);
+        }
+        enough_room(&self.root, to_come)?;
         let mut before = 0;
         for part in pack.parts() {
             if !part.is_in(&self.root) {
@@ -598,6 +593,39 @@ impl Fetcher {
     }
 }
 
+/// The models read by before January 2027, which `pack` does without: up to 1.1 GB, fetched by an older Loudpaper.
+fn replaced(pack: Pack) -> &'static [&'static str] {
+    match pack {
+        Pack::Bangla => &["indic-conformer-bn-openvoiceos"],
+        Pack::Hindi => &["indic-conformer-hi-openvoiceos", "qwen3-asr-0.6b-hinglish-int8"],
+        Pack::English | Pack::Parakeet | Pack::Summaries => &[],
+    }
+}
+
+/// Removes what `pack` replaced, once all of it is here.
+fn clear_replaced(root: &Path, pack: Pack) {
+    if ready(root, pack) {
+        remove_replaced(root, pack);
+    }
+}
+
+/// Removes the old models of languages that aren't chosen: nothing reads with them any more, and up to 1 GB would stay for ever.
+pub fn clear_unchosen(root: &Path, languages: &[Language]) {
+    let chosen = Pack::for_languages(languages);
+    [Pack::Bangla, Pack::Hindi].into_iter().filter(|pack| !chosen.contains(pack)).for_each(|pack| {
+        remove_replaced(root, pack);
+    });
+}
+
+fn remove_replaced(root: &Path, pack: Pack) {
+    for folder in replaced(pack).iter().map(|name| root.join(name)).filter(|folder| folder.is_dir()) {
+        match fs::remove_dir_all(&folder) {
+            Ok(()) => eprintln!("fetch: removed {}, which {} replaced", folder.display(), pack.name()),
+            Err(error) => eprintln!("fetch: {} couldn't be removed: {error}", folder.display()),
+        }
+    }
+}
+
 /// The bytes `pack` still takes: what's left to download, and what's unpacked from it.
 fn still_to_come(root: &Path, pack: Pack) -> u64 {
     let left = |part: &Part| {
@@ -608,11 +636,12 @@ fn still_to_come(root: &Path, pack: Pack) -> u64 {
     pack.parts().iter().filter(|part| !part.is_in(root)).map(left).sum()
 }
 
-/// Room for `size` (a download, and what's unpacked from it beside it), and 2 GB to spare for meetings.
+/// Room for `size` (a download, and what's unpacked from it beside it), and 2 GB to spare for meetings: less for a small
+/// one, as without it a language isn't read at all.
 fn enough_room(root: &Path, size: u64) -> Result<(), String> {
     fs::create_dir_all(root).map_err(|error| format!("no folder for the models: {error}"))?;
     let free = crate::kept_audio::free_kb(root).map(|kb| kb * 1024);
-    let wanted = size + 2_000_000_000;
+    let wanted = size + if size < 200_000_000 { 500_000_000 } else { 2_000_000_000 };
     match free {
         Some(free) if free < wanted => {
             Err(format!("{} GB free, {} GB needed", free / 1_000_000_000, wanted.div_ceil(1_000_000_000)))
@@ -668,21 +697,6 @@ fn fetch_part_once(root: &Path, part: &Part, progress: &impl Fn(u64)) -> Result<
     }
     match &part.how {
         How::File(path) => put(&download, &root.join(path)),
-        How::Indic(path, whole) => {
-            let tokens = root.join(path).with_file_name("tokens.txt");
-            let vocabulary =
-                fs::read_to_string(&tokens).map_err(|error| format!("no vocabulary for {path}: {error}"))?;
-            fs::OpenOptions::new()
-                .append(true)
-                .open(&download)
-                .and_then(|mut file| file.write_all(&indic_facts(vocabulary.lines().count())))
-                .map_err(|error| format!("{path} couldn't be made ready: {error}"))?;
-            if sha256(&download)? != *whole {
-                let _ = fs::remove_file(&download);
-                return Err(format!("{path} came out different from the one Loudpaper was tested with"));
-            }
-            put(&download, &root.join(path))
-        }
         How::Unpack(files) => {
             let unpacked = room.join(format!("{name}.unpacked"));
             let _ = fs::remove_dir_all(&unpacked);
@@ -751,10 +765,25 @@ fn wait_for(child: &Mutex<Child>, to: &Path, progress: impl Fn(u64)) -> Result<E
     }
 }
 
-/// Downloads `url` into `to`, going on from what's there, calling `progress` with how many bytes are in.
+/// As [`download_once`], twice more when the server itself had trouble.
 fn download_to(url: &str, to: &Path, progress: impl Fn(u64)) -> Result<(), String> {
+    for _ in 0..2 {
+        match download_once(url, to, &progress) {
+            Err(why) if why.contains("returned error: 5") || why.contains("returned error: 429") => {
+                thread::sleep(Duration::from_secs(2));
+            }
+            ended => return ended,
+        }
+    }
+    download_once(url, to, &progress)
+}
+
+/// Downloads `url` into `to`, going on from what's there, calling `progress` with how many bytes are in. Never with curl's
+/// own `--retry`: the curl in macOS 27 (8.14.1) then says all went well when it didn't, and a download that lost the
+/// internet was given up on, and what was in thrown away.
+fn download_once(url: &str, to: &Path, progress: impl Fn(u64)) -> Result<(), String> {
     let mut curl = Command::new(CURL);
-    curl.args(["--fail", "--location", "--silent", "--show-error", "--retry", "3", "--retry-delay", "2"])
+    curl.args(["--fail", "--location", "--silent", "--show-error"])
         // a connection that's gone quiet ends, rather than holding up every pack behind it
         .args(["--connect-timeout", "30", "--speed-limit", "1000", "--speed-time", "60"])
         .args(["--continue-at", "-", "--output"])
@@ -819,59 +848,10 @@ fn put(from: &Path, to: &Path) -> Result<(), String> {
     fs::rename(from, to).map_err(|error| format!("{} couldn't be put in place: {error}", to.display()))
 }
 
-/// The facts sherpa-onnx reads from an IndicConformer, as ONNX writes them at a model's end: its `metadata_props`
-/// (field 14), each a key and a value. Byte for byte what `onnx.save` added for `scripts/fetch-language-models.sh`.
-fn indic_facts(vocabulary: usize) -> Vec<u8> {
-    let vocabulary = vocabulary.to_string();
-    let facts = [
-        ("vocab_size", vocabulary.as_str()),
-        ("subsampling_factor", "4"),
-        ("normalize_type", "per_feature"),
-        ("model_type", "EncDecCTCModelBPE"),
-    ];
-    let mut out = Vec::new();
-    for (key, value) in facts {
-        let mut fact = Vec::new();
-        field(&mut fact, 1, key.as_bytes());
-        field(&mut fact, 2, value.as_bytes());
-        field(&mut out, 14, &fact);
-    }
-    out
-}
-
-/// A protobuf field of bytes: its number and kind, its length, then the bytes.
-fn field(out: &mut Vec<u8>, number: u64, bytes: &[u8]) {
-    varint(out, (number << 3) | 2);
-    varint(out, bytes.len() as u64);
-    out.extend_from_slice(bytes);
-}
-
-fn varint(out: &mut Vec<u8>, mut n: u64) {
-    while n >= 0x80 {
-        out.push((n as u8 & 0x7F) | 0x80);
-        n >>= 7;
-    }
-    out.push(n as u8);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use voice_core::settings::Tidy;
-
-    #[test]
-    fn the_facts_added_to_an_indic_model_are_the_ones_it_was_tested_with() {
-        let facts = indic_facts(257);
-        assert_eq!(facts.len(), 108);
-        assert_eq!(&facts[..14], b"\x72\x11\x0a\x0avocab_size");
-        // and on this Mac, the end of the models in models/
-        let root = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../models"));
-        for folder in ["indic-conformer-bn-openvoiceos", "indic-conformer-hi-openvoiceos"] {
-            let Ok(model) = fs::read(root.join(folder).join("model.int8.onnx")) else { continue };
-            let lines = fs::read_to_string(root.join(folder).join("tokens.txt")).unwrap().lines().count();
-            assert!(model.ends_with(&indic_facts(lines)), "{folder}");
-        }
-    }
 
     #[test]
     fn the_summary_model_is_only_fetched_to_be_used() {
@@ -890,12 +870,12 @@ mod tests {
     }
 
     #[test]
-    fn each_language_needs_english_and_hindi_with_english_its_mixed_model() {
+    fn each_language_needs_english() {
         use Language::*;
         assert_eq!(Pack::for_languages(&[English]), [Pack::English]);
         assert_eq!(Pack::for_languages(&[English, Bangla]), [Pack::English, Pack::Bangla]);
         assert_eq!(Pack::for_languages(&[Hindi]), [Pack::English, Pack::Hindi]);
-        assert_eq!(Pack::for_languages(&[English, Hindi]), [Pack::English, Pack::Hindi, Pack::Hinglish]);
+        assert_eq!(Pack::for_languages(&[English, Hindi]), [Pack::English, Pack::Hindi]);
     }
 
     #[test]
@@ -904,18 +884,23 @@ mod tests {
         if !root.is_dir() {
             return;
         }
-        for pack in [Pack::English, Pack::Bangla, Pack::Hindi, Pack::Hinglish, Pack::Summaries] {
+        for pack in ALL {
             assert!(ready(root, pack), "{}", pack.name());
         }
         // and each checksum is that file's
-        for (path, sha) in
-            ENGLISH.iter().chain(BANGLA).flat_map(Part::files).filter(|(path, _)| !path.contains("LICENSE"))
+        for (path, sha) in ENGLISH
+            .iter()
+            .chain(PARAKEET)
+            .chain(BANGLA)
+            .chain(HINDI)
+            .flat_map(Part::files)
+            .filter(|(path, _)| !path.contains("LICENSE"))
         {
             assert_eq!(sha256(&root.join(path)).unwrap(), sha, "{path}");
         }
     }
 
-    /// The real thing, about 830 MB: `LOUDPAPER_FETCH_INTO=/empty/folder cargo test -p voice-app -- --ignored fetches`.
+    /// The real thing, about 500 MB: `LOUDPAPER_FETCH_INTO=/empty/folder cargo test -p voice-app -- --ignored fetches`.
     #[test]
     #[ignore = "downloads the English models"]
     fn fetches_english_for_real() {
@@ -939,7 +924,9 @@ mod tests {
         // nothing left waiting, and the models load and hear
         assert!(fs::read_dir(waiting_room(&root)).map_or(true, |mut room| room.next().is_none()));
         let models = voice_speech::Models::new(&root);
-        let english = voice_speech::Transcriber::parakeet(&models, voice_speech::Parakeet::V2English).unwrap();
+        let models = models.with_english(voice_speech::English::Cohere);
+        assert_eq!(models.english(), voice_speech::English::Cohere);
+        let english = voice_speech::Transcriber::english(&models).unwrap();
         let wav = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../models"))
             .join("sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/test_wavs/0.wav");
         if let Some(samples) = voice_speech::read_wav(wav.to_str().unwrap()) {
@@ -948,6 +935,53 @@ mod tests {
         voice_speech::Listener::new(&models, Some("hey loudpaper")).unwrap();
         voice_speech::Transcriber::live(&models).unwrap();
         voice_speech::Voiceprints::new(&models).unwrap();
+    }
+
+    /// What a Mac with 0.1.2 and three languages goes through: `LOUDPAPER_FETCH_INTO` is a folder with that version's
+    /// models. With `https_proxy=http://127.0.0.1:1` there's no internet, and English has to work all the same.
+    #[test]
+    #[ignore = "downloads the new English, Bangla and Hindi models"]
+    fn a_mac_with_the_last_version_is_brought_up_to_date() {
+        let Some(root) = std::env::var_os("LOUDPAPER_FETCH_INTO").map(PathBuf::from) else { return };
+        let offline = std::env::var_os("https_proxy").is_some();
+        let wav = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../models"))
+            .join("sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/test_wavs/0.wav");
+        let samples = voice_speech::read_wav(wav.to_str().unwrap()).unwrap();
+        let read = || {
+            let models = voice_speech::Models::new(&root).with_english(voice_speech::English::Cohere);
+            let text = voice_speech::Transcriber::english(&models).unwrap().read(&samples, &[]);
+            eprintln!("{:?}: {text}", models.english());
+            assert!(text.split_whitespace().count() > 5);
+            models.english()
+        };
+        assert!(reads(&root, Pack::English) && !ready(&root, Pack::English) && !ready(&root, Pack::Bangla));
+        assert_eq!(read(), voice_speech::English::Parakeet, "before anything is in");
+        let fetcher = Fetcher::new(root.clone());
+        let packs = Pack::for_languages(&Language::ALL);
+        packs.iter().for_each(|pack| fetcher.want(*pack));
+        if offline {
+            thread::sleep(Duration::from_secs(15));
+            let status = fetcher.status();
+            assert!(status.offline && status.failures.is_empty() && status.waiting.len() == 3, "{status:?}");
+            assert_eq!(read(), voice_speech::English::Parakeet);
+            assert!(
+                replaced(Pack::Hindi).iter().any(|old| root.join(old).is_dir()),
+                "nothing goes before the new one is in"
+            );
+            return;
+        }
+        let started = std::time::Instant::now();
+        while !packs.iter().all(|pack| ready(&root, *pack)) {
+            assert!(fetcher.status().failures.is_empty(), "{:?}", fetcher.status());
+            assert!(started.elapsed().as_secs() < 900, "{:?}", fetcher.status());
+            thread::sleep(Duration::from_millis(500));
+        }
+        eprintln!("up to date in {:?}", started.elapsed());
+        thread::sleep(Duration::from_secs(2));
+        assert_eq!(read(), voice_speech::English::Cohere);
+        for old in [Pack::Bangla, Pack::Hindi].into_iter().flat_map(replaced) {
+            assert!(!root.join(old).exists(), "{old}");
+        }
     }
 
     #[test]
@@ -969,7 +1003,7 @@ mod tests {
     /// commit, and the archives still on GitHub are judged by the files in them alone.
     #[test]
     fn the_models_come_from_addresses_that_cant_change() {
-        for part in ENGLISH.iter().chain(BANGLA).chain(HINDI).chain(HINGLISH).chain(SUMMARIES) {
+        for part in ENGLISH.iter().chain(PARAKEET).chain(BANGLA).chain(HINDI).chain(SUMMARIES) {
             let commit = part.url.split("/resolve/").nth(1).and_then(|rest| rest.split('/').next());
             let pinned = commit.is_some_and(|c| c.len() == 40 && c.chars().all(|c| c.is_ascii_hexdigit()));
             assert!(pinned || part.size < 110_000_000, "{}", part.url);
@@ -982,11 +1016,68 @@ mod tests {
         assert_eq!(Pack::adds(English, &[English]), Pack::English.size());
         assert_eq!(Pack::adds(Bangla, &[English]), Pack::Bangla.size());
         assert_eq!(Pack::adds(Hindi, &[Bangla]), Pack::Hindi.size());
-        assert_eq!(
-            Pack::adds(Hindi, &[English, Hindi]),
-            Pack::Hindi.size() + Pack::Hinglish.size(),
-            "with English too, the model for both at once comes as well"
-        );
+        assert_eq!(Pack::adds(Hindi, &[English, Hindi]), Pack::Hindi.size());
+    }
+
+    #[test]
+    fn an_old_model_goes_only_once_the_new_one_is_here() {
+        let root = std::env::temp_dir().join(format!("loudpaper-replaced-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let old = root.join("indic-conformer-bn-openvoiceos");
+        fs::create_dir_all(&old).unwrap();
+        fs::create_dir_all(root.join("indic-conformer-hi-openvoiceos")).unwrap();
+        clear_replaced(&root, Pack::Bangla);
+        assert!(old.is_dir(), "the new one isn't here yet");
+        for (path, _) in BANGLA.iter().flat_map(Part::files) {
+            fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
+            fs::write(root.join(path), "").unwrap();
+        }
+        clear_replaced(&root, Pack::Bangla);
+        assert!(!old.exists());
+        assert!(root.join("indic-conformer-hi-openvoiceos").is_dir(), "Hindi's stays until Hindi's new one is here");
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_mac_with_the_old_english_model_goes_on_with_it_until_the_new_one_is_in() {
+        let root = std::env::temp_dir().join(format!("loudpaper-old-english-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let put = |part: &Part| {
+            for (path, _) in part.files() {
+                fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
+                fs::write(root.join(path), "").unwrap();
+            }
+        };
+        ENGLISH.iter().filter(|part| !is_cohere(part)).for_each(put);
+        assert!(!reads(&root, Pack::English), "nothing to read with");
+        PARAKEET.iter().for_each(put);
+        assert!(reads(&root, Pack::English));
+        assert!(!ready(&root, Pack::English), "the new one is still to come");
+        assert_eq!(still_to_come(&root, Pack::English), 334_728_224, "and it's all there is to come");
+        fs::remove_dir_all(root.join("sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8")).unwrap();
+        ENGLISH.iter().filter(|part| is_cohere(part)).for_each(put);
+        assert!(reads(&root, Pack::English) && ready(&root, Pack::English), "a new Mac never has the old one");
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn the_old_english_model_is_only_fetched_when_chosen() {
+        let mut settings = Settings::default();
+        assert_eq!(wanted(&settings), [Pack::English]);
+        settings.english = English::Parakeet;
+        assert_eq!(wanted(&settings), [Pack::English, Pack::Parakeet]);
+    }
+
+    #[test]
+    fn old_models_of_languages_not_chosen_go() {
+        let root = std::env::temp_dir().join(format!("loudpaper-unchosen-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let (bangla, hindi) = (root.join("indic-conformer-bn-openvoiceos"), root.join("qwen3-asr-0.6b-hinglish-int8"));
+        fs::create_dir_all(&bangla).unwrap();
+        fs::create_dir_all(&hindi).unwrap();
+        clear_unchosen(&root, &[Language::English, Language::Bangla]);
+        assert!(bangla.is_dir() && !hindi.exists());
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
@@ -1014,6 +1105,20 @@ mod tests {
         assert!(fetch_part(&root, &part, |_| {}).is_err());
         assert!(!root.join("loudpaper-model.onnx").exists());
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn with_no_internet_what_is_in_stays_and_it_is_tried_again() {
+        let root = std::env::temp_dir().join(format!("loudpaper-fetch-offline-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        // nothing listens there
+        let part = Part { url: "https://127.0.0.1:1/m.onnx", sha256: Some("0"), size: 9, how: How::File("m.onnx") };
+        assert_eq!(fetch_part(&root, &part, |_| {}), Err(OFFLINE.to_string()));
+        let waiting = download_file(&root, &part);
+        fs::write(&waiting, "half").unwrap();
+        assert_eq!(fetch_part(&root, &part, |_| {}), Err(OFFLINE.to_string()));
+        assert_eq!(fs::read(&waiting).unwrap(), b"half");
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
@@ -1064,7 +1169,7 @@ mod tests {
     #[test]
     fn a_language_unticked_before_its_turn_isnt_fetched() {
         let fetcher = Fetcher::new(PathBuf::from("/nonexistent/loudpaper-models"));
-        fetcher.shared.lock().unwrap().queue.extend([Pack::Hindi, Pack::Hinglish, Pack::Summaries]);
+        fetcher.shared.lock().unwrap().queue.extend([Pack::Hindi, Pack::Summaries]);
         fetcher.only(&[Pack::English, Pack::Summaries]);
         assert_eq!(fetcher.status().waiting, [Pack::Summaries]);
     }
