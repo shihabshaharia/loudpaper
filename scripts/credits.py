@@ -20,8 +20,10 @@ OWNER = "2026 Shihab Shaharia"
 OTHERS = {"licenses/yogurt-MIT.txt": "2026 Frigade", "licenses/hex-MIT.txt": "2026 Christopher Langton"}
 MARKS = {".rs": "//", ".swift": "//", ".mjs": "//", ".py": "#", ".sh": "#", ".ps1": "#", ".toml": "#", ".yml": "#"}
 MARKS |= {".cff": "#", ".gitignore": "#", ".html": "<!--", ".svg": "<!--", ".md": "<!--"}
+# Windows' own
+MARKS |= {".gitattributes": "#", ".rc": "//", ".iss": ";", ".xml": "<!--"}
 # files of other kinds that take a # line
-NAMED = {"site/robots.txt": "#", "crates/core/data/hints.txt": "#", "crates/core/data/vocabulary.txt": "#"}
+NAMED = {"scripts/hooks/pre-commit": "#", "site/robots.txt": "#", "crates/core/data/hints.txt": "#", "crates/core/data/vocabulary.txt": "#"}
 # lines that have to stay as they are, by file
 KEPT = {
     "NOTICE": ["Copyright (c) 2026 Shihab Shaharia", "Based on Loudpaper, copyright (c) 2026 Shihab Shaharia"],
@@ -69,7 +71,7 @@ def lines(name, text):
 def place(name, text):
     """Where in `text` they go: after what has to come first."""
     # a picture's own element, so that the file still starts as one
-    first = re.match(r"<svg[^>]*>" if name.endswith(".svg") else r"#![^\[\n]*\n|<!doctype html>\n", text, re.I)
+    first = re.match(r"<svg[^>]*>" if name.endswith(".svg") else r"#![^\[\n]*\n|<!doctype html>\n|<\?xml[^>]*>\r?\n", text, re.I)
     return first.end() if first else 0
 
 
@@ -92,7 +94,7 @@ def main():
             wrong.append(f"{name}: its first lines should be\n{want}")
             continue
         at = place(name, text)
-        gap = "" if name.endswith((".svg", ".html", ".txt")) else "\n"
+        gap = "" if name.endswith((".svg", ".html", ".txt", ".xml")) else "\n"
         path.write_text(text[:at] + want + gap + text[at:], encoding="utf-8")
         print("added to", name)
     told = {"LICENSE", "NOTICE", "REUSE.toml"}
