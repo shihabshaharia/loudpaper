@@ -18,14 +18,22 @@ public static class Win {
   [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr extra);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int most);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int most);
+  public static string Seen = "";
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
   [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
   // how many windows of a process can be seen; each asked to close, as its X does, if `close`
   public static int Windows(uint wanted, bool close) {
-    int n = 0;
+    int n = 0; Seen = "";
     EnumWindows((window, _) => {
       uint process; GetWindowThreadProcessId(window, out process);
-      if (process == wanted && IsWindowVisible(window)) { n++; if (close) PostMessage(window, 0x10, IntPtr.Zero, IntPtr.Zero); }
+      if (process == wanted && IsWindowVisible(window)) {
+        var title = new StringBuilder(200); var kind = new StringBuilder(200);
+        GetWindowText(window, title, 200); GetClassName(window, kind, 200);
+        Seen += "  window: " + title + " (" + kind + ")\n";
+        n++; if (close) PostMessage(window, 0x10, IntPtr.Zero, IntPtr.Zero);
+      }
       return true;
     }, IntPtr.Zero);
     return n;
@@ -37,9 +45,11 @@ foreach ($window in "set-up", "meetings", "settings") {
   $app = Start-Process $Program "--$window" -PassThru -NoNewWindow -RedirectStandardError "stays/$window.log" -RedirectStandardOutput stays/out.log
   Start-Sleep 12
   Say "$window is open" ([Win]::Windows($app.Id, $false) -gt 0)
+  [Win]::Seen
   [Win]::Windows($app.Id, $true) | Out-Null
   Start-Sleep 5
   Say "$window closed: no window left" ([Win]::Windows($app.Id, $false) -eq 0)
+  [Win]::Seen
   Say "$window closed: still running" (-not $app.HasExited)
   if ($window -eq "meetings" -and -not $app.HasExited) {
     # the talk key with every window closed: heard, and the pill that says there's no microphone here comes and goes
