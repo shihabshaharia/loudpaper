@@ -51,7 +51,7 @@ if (-not $app.HasExited) { Stop-Process $app }
 "" | Set-Content looks/data/settings.txt
 $app = Start-Process target/debug/loudpaper.exe "--set-up" -PassThru -NoNewWindow -RedirectStandardError looks/talk-key.log -RedirectStandardOutput looks/talk-key.out.log
 Start-Sleep 8
-foreach ($n in 1..2) { [Keys]::keybd_event(0x0D, 0, 0, [UIntPtr]::Zero); [Keys]::keybd_event(0x0D, 0, 2, [UIntPtr]::Zero); Start-Sleep 2; Photo "talk-key-$n" }
+foreach ($n in 1..3) { [Keys]::keybd_event(0x0D, 0, 0, [UIntPtr]::Zero); [Keys]::keybd_event(0x0D, 0, 2, [UIntPtr]::Zero); Start-Sleep 2; Photo "talk-key-$n" }
 Start-Sleep 7; Photo "talk-key-unheard"
 [Keys]::keybd_event(0xA2, 0, 0, [UIntPtr]::Zero); [Keys]::keybd_event(0x5B, 0, 1, [UIntPtr]::Zero); Start-Sleep 1
 [Keys]::keybd_event(0x5B, 0, 3, [UIntPtr]::Zero); [Keys]::keybd_event(0xA2, 0, 2, [UIntPtr]::Zero); Start-Sleep 1; Photo "talk-key-heard"

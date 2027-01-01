@@ -21,6 +21,17 @@ public static class Win {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int most);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int most);
   public static string Seen = "";
+  [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr a, IntPtr b, uint flags, uint most, out IntPtr result);
+  // how long a process's windows take to answer, in ms: how busy its main thread is
+  public static long Answers(uint wanted) {
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    EnumWindows((window, _) => {
+      uint process; GetWindowThreadProcessId(window, out process);
+      IntPtr result; if (process == wanted && IsWindowVisible(window)) SendMessageTimeout(window, 0, IntPtr.Zero, IntPtr.Zero, 0, 10000, out result);
+      return true;
+    }, IntPtr.Zero);
+    return clock.ElapsedMilliseconds;
+  }
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
   [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
   // how many windows of a process can be seen; each asked to close, as its X does, if `close`
@@ -46,7 +57,9 @@ foreach ($window in "set-up", "meetings", "settings") {
   Start-Sleep 12
   Say "$window is open" ([Win]::Windows($app.Id, $false) -gt 0)
   [Win]::Seen
+  "it answers in $([Win]::Answers($app.Id)), $([Win]::Answers($app.Id)) and $([Win]::Answers($app.Id)) ms"
   [Win]::Windows($app.Id, $true) | Out-Null
+  "and while closing in $([Win]::Answers($app.Id)) ms"
   # how long it takes: this machine draws without a graphics chip
   $clock = [Diagnostics.Stopwatch]::StartNew()
   while ([Win]::Windows($app.Id, $false) -gt 0 -and $clock.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 100 }
