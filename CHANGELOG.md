@@ -9,6 +9,15 @@ Every version, newest first. The [download page](https://github.com/shihabshahar
 "- **Name**: what it does for people". Under each version, "elsewhere" says which of it the landing page and README show
 too, and what still has to be put there. A release stops while that line is missing or says "to do". -->
 
+## 0.1.3 (1 January 2027)
+
+<!-- elsewhere: nothing for the landing page or the README's list: these are fixes -->
+
+- **No more crash on mixed words**: a word with English and Bangla or Hindi letters in it, like "app-টা", closed Loudpaper and lost what you'd said
+- **No more stuck dictations**: some Bangla and Hindi went on being read for ever. If reading ever stops answering, it's now stopped and tried again
+- **Allowing typing on macOS 27.3**: the list in System Settings has changed, and setup now shows how to add Loudpaper to it
+- **Scrolling up stays up**: with the cursor at the end of a long question or note, the box kept jumping back down
+
 ## 0.1.2 (30 December 2026)
 
 <!-- elsewhere: README and landing page say that your own Claude or Codex can write summaries and answer, that action items have a page, that Ask can be spoken to, and that more AI apps connect and can tick one off; what leaves your Mac, in both and on the privacy page, says what goes to Google, Anthropic and OpenAI, and when; the README's pictures of the app are still of 0.1.0 -->

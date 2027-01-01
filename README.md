@@ -141,7 +141,7 @@ macOS doesn't stop it. [Read the script](site/install.sh) first if you like.
 
 **Or by hand:**
 
-1. Download `Loudpaper-0.1.2.dmg` from the [Releases page](https://github.com/shihabshaharia/loudpaper/releases), open it, and drag Loudpaper into Applications.
+1. Download `Loudpaper-0.1.3.dmg` from the [Releases page](https://github.com/shihabshaharia/loudpaper/releases), open it, and drag Loudpaper into Applications.
 2. Open Loudpaper from Applications. macOS says it can't check the app. Click **Done**.
 3. Open **System Settings > Privacy & Security**, scroll down, and click **Open Anyway** beside Loudpaper.
 4. Follow the setup. It asks which languages you speak, and downloads their speech models: 830 MB for English, 268 MB
@@ -153,31 +153,12 @@ themselves, and go in place when Loudpaper restarts.
 ## What's new
 
 <!-- what's new: from CHANGELOG.md, by scripts/whats-new.py -->
-**0.1.2**, 30 December 2026
+**0.1.3**, 1 January 2027
 
-- **Use the Claude or Codex you have**: with Claude Code or Codex on your Mac, signed in to your own plan, it can write your summaries and answer in Ask. No key and no 3.3 GB download. Off until you choose it: your meetings' words then go to Anthropic or OpenAI, and it counts towards your plan's limits
-- **Check Slack**: with Claude chosen, it can look for an action item in the Slack you've connected to it, when you click. It only reads. New, and not tried much yet
-- **Action items**: a page of what you said you'd do, what you were asked to do, and what you're waiting on from others, by person, in the words it was said in. Hear it again, if you keep meeting audio
-- **You choose**: when a summary is ready, Loudpaper asks which of them to keep. It finds what people said they'd do in English, Hindi and Bangla; requests are found best in English
-- **Before you meet**: an hour before a call with someone, the page says what you still owe them and what you're waiting for from them
-- **Is that one done?** Say "I sent the numbers" in a later call, and it asks whether to tick that one off
-- **Say it, don't type it**: every box to ask, add or reply in has a mic. Say three things to do and they're added as three; say what to tell someone, and it's written up as a message on your Mac, to change, copy and send yourself
-- **Earlier chats**: the Ask page keeps your questions and answers on your Mac, to open again, go on with or delete. A question can also go to an AI app you've connected
-- **Your own talk key**: press the key you want, or a few together, in setup or Settings, and hold that to talk
-- **Look it over first**: Return now stops hands-free and types your words without sending them. Press Return again to send
-- **Tidy grammar with Gemini**: fix slips in what you dictate with your own Gemini key, with no 3.3 GB download. English only, and off until you choose it in Settings, as the text goes to Google
-- **From an answer to your list**: ask for action items, tick the ones you want, and add them with one button
-- **A smaller Ask box**: who answers is one button, with the others in its list, and under an answer there's what to ask next
-- **You can see it working**: while an answer or a summary is written, the page moves and says for how long
-- **Setup that listens**: the face in setup moves its mouth with your voice as you try your first dictation
-- **Videos stay out of the summary**: one playing on your phone, a TV or another tab near a call isn't written up as if it was said in it
-- **Only the call**: in Google Meet, talk from before the others join or after they leave stays in the transcript and out of the summary. If nobody joins, there's no summary unless you ask
-- **Knows last time**: when a meeting comes again, its summary is written with the last one at hand, for names and what "that issue" was
-- **Music and video apps**: sound from Spotify, Music, TV, QuickTime, VLC and others like them isn't recorded in a meeting
-- **Action items in your AI app**: ask it what you have to do, let it tick one off when it's done, or click the button beside one to get help with it. You can put back what it ticked
-- **More AI apps**: VS Code, OpenCode and Gemini CLI connect in a click too, and any other app that takes MCP servers can be set up by pasting
-- **What's new**: a button in Settings opens this list on the website
-- **Credit**: Settings and the licence page say who made Loudpaper, and how to credit it if you build on it
+- **No more crash on mixed words**: a word with English and Bangla or Hindi letters in it, like "app-টা", closed Loudpaper and lost what you'd said
+- **No more stuck dictations**: some Bangla and Hindi went on being read for ever. If reading ever stops answering, it's now stopped and tried again
+- **Allowing typing on macOS 27.3**: the list in System Settings has changed, and setup now shows how to add Loudpaper to it
+- **Scrolling up stays up**: with the cursor at the end of a long question or note, the box kept jumping back down
 <!-- end of what's new -->
 
 Every version is in [CHANGELOG.md](CHANGELOG.md).
