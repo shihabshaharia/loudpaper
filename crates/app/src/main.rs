@@ -106,6 +106,8 @@ use wake::Wake;
 const TICK: Duration = Duration::from_millis(16);
 /// ...and the rest of the day, when only the shortcut matters.
 const IDLE_TICK: Duration = Duration::from_millis(25);
+/// A wait the person would notice.
+const SLOW: Duration = Duration::from_millis(400);
 /// What the pill says after the wake word, before its sound meter takes over.
 const GO_AHEAD: &str = "Go ahead";
 const GO_AHEAD_MS: u64 = 1_500;
@@ -476,9 +478,21 @@ impl VoiceApp {
         cx.spawn(async move |this, cx| {
             let mut next = TICK;
             loop {
+                let due = Instant::now() + next;
                 cx.background_executor().timer(next).await;
+                // while the app does something else, its windows don't answer and no key is heard: in the log, so it's
+                // known what was in the way
+                let late = due.elapsed();
+                if late >= SLOW {
+                    eprintln!("slow: {} ms until its turn", late.as_millis());
+                }
                 let idle = this.update(cx, |app, cx| {
+                    let (began, opened) = (Instant::now(), app.started.elapsed());
                     app.tick(cx);
+                    if began.elapsed() >= SLOW {
+                        let took = began.elapsed().as_millis();
+                        eprintln!("slow: a turn took {took} ms, {:.1} s after it was opened", opened.as_secs_f32());
+                    }
                     app.demo.is_none()
                         && matches!(app.window, PillWindow::Closed)
                         && !app.shortcut.as_ref().is_some_and(Shortcut::is_busy)
@@ -1556,14 +1570,23 @@ impl VoiceApp {
     }
 
     fn tick(&mut self, cx: &mut Context<Self>) {
+        let mut since = Instant::now();
+        let mut lap = |part: &str| {
+            if since.elapsed() >= SLOW {
+                eprintln!("slow: {part} took {} ms", since.elapsed().as_millis());
+            }
+            since = Instant::now();
+        };
         if self.fetched.1.elapsed() >= FETCH_LOOK {
             self.fetch_wanted();
             self.tend_updates();
         }
+        lap("downloads and updates");
         if self.forgot_at.elapsed() >= FORGET_EVERY {
             self.forgot_at = Instant::now();
             kept_audio::forget_old(kept_audio::days_kept(&self.saved), false);
         }
+        lap("old sound");
         while let Ok(event) = MenuEvent::receiver().try_recv() {
             if event.id == self.quit {
                 quitting::completely();
@@ -1610,6 +1633,7 @@ impl VoiceApp {
                 eprintln!("clipboard: {error}");
             }
         }
+        lap("the menu");
         // the mouse is on its way to the menu
         for event in TrayIconEvent::receiver().try_iter() {
             match event {
@@ -1626,6 +1650,7 @@ impl VoiceApp {
             meetings_window::close(cx);
             onboarding::close();
         }
+        lap("the tray");
         sounds::hush(self.meeting.is_some());
         let now = self.now();
         for hold in self.shortcut.as_mut().map(|s| s.events(now)).unwrap_or_default() {
@@ -1659,6 +1684,7 @@ impl VoiceApp {
         self.was_free |= self.shortcut.as_ref().is_some_and(Shortcut::is_hands_free);
         reply::set_dictating(self.session.is_listening());
         shortcut::listens_free(self.session.is_listening() && self.is_free() && self.demo.is_none());
+        lap("the keys");
         self.send_typed();
         self.paster.tick();
         self.play_demo(cx);
@@ -1699,6 +1725,7 @@ impl VoiceApp {
                 meeting.heard_so_far(side, sentence, text);
             }
         }
+        lap("the microphone");
         for (take, text, language) in self.reader.answers() {
             if let Some(meeting) = self.again.meeting().filter(|meeting| meeting.owns(take)) {
                 if text.is_err() {
@@ -1818,6 +1845,7 @@ impl VoiceApp {
                 self.dismiss(cx);
             }
         }
+        lap("what was read");
         self.ask_how_it_went(cx);
         self.tend_pill(cx);
         if let Some((view, until)) = self.wake_pill
@@ -1982,12 +2010,14 @@ impl VoiceApp {
             // its notes were opened when it stopped: whatever the window shows by now stays
             meetings_window::finished(cx);
         }
+        lap("meetings");
         let effects = self.session.tick(self.now());
         self.run(effects, cx);
         self.tend_calls(cx);
         self.tend_quitting(cx);
         self.tend_quiet(cx);
         self.tend_unfinished(cx);
+        lap("calls");
         self.tend_reminders(cx);
         self.tend_ready(cx);
         self.tend_card(cx);
@@ -2010,8 +2040,11 @@ impl VoiceApp {
         if SETUP_WANTED.swap(false, std::sync::atomic::Ordering::Relaxed) {
             self.open_setup(false, cx);
         }
+        lap("windows");
         self.tend_setup(cx);
+        lap("setup");
         self.tend_settings(cx);
+        lap("settings");
         if !self.session.is_listening()
             && let Some(shortcut) = &mut self.shortcut
         {

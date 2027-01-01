@@ -23,7 +23,6 @@ use voice_core::{
     common_words::{commonness, english_commonness, is_english_word, zipf},
     session::{ReadError, TakeId},
     spelled_english::{in_english, with_english_from_english_model, worth_reading_hinglish},
-    words::built_in_hints,
 };
 use voice_speech::{English, Error, LanguageId, Models, Spotter, Transcriber};
 
@@ -1178,15 +1177,9 @@ fn read(
     samples: &[f32],
     hints: &[String],
 ) -> Answer {
-    // Cohere listens for the person's own words only: the built-in ones are those Parakeet gets wrong, and the longer
-    // the list, the more ordinary words it bends
-    let own: Vec<String>;
-    let hints = if language == Language::English && models.english() == English::Cohere {
-        own = hints.iter().filter(|hint| !built_in_hints().contains(hint)).cloned().collect();
-        &own
-    } else {
-        hints
-    };
+    // Cohere isn't given the person's words to listen for: it bends ordinary ones to them (34 of 647 sentences came out
+    // worse with 300 names), and spelling what it wrote by its sound after gets as many names right
+    let hints = if language == Language::English && models.english() == English::Cohere { &[] } else { hints };
     transcriber(loaded, models, language).as_ref().map(|t| t.read(samples, hints)).map_err(|error| *error)
 }
 

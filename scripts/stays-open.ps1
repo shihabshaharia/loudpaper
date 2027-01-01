@@ -51,10 +51,18 @@ public static class Win {
   }
 }
 "@
+# the first time PowerShell runs this it gets ready: not the app's doing
+"with no app there: $([Win]::Answers(0)) and $([Win]::Answers(0)) ms"
 foreach ($window in "set-up", "meetings", "settings") {
   "$(if ($window -eq 'set-up') { '' } else { 'setup = done' })" | Set-Content stays/settings.txt
   $app = Start-Process $Program "--$window" -PassThru -NoNewWindow -RedirectStandardError "stays/$window.log" -RedirectStandardOutput stays/out.log
-  Start-Sleep 12
+  # asked as it opens, twice a second: when it doesn't answer, and for how long
+  $opening = [Diagnostics.Stopwatch]::StartNew()
+  while ($opening.Elapsed.TotalSeconds -lt 12) {
+    $at = $opening.Elapsed.TotalSeconds; $ms = [Win]::Answers($app.Id)
+    if ($ms -gt 200) { "  $([math]::Round($at, 1)) s after it was opened it took $ms ms to answer" }
+    Start-Sleep -Milliseconds 500
+  }
   Say "$window is open" ([Win]::Windows($app.Id, $false) -gt 0)
   [Win]::Seen
   "it answers in $([Win]::Answers($app.Id)), $([Win]::Answers($app.Id)) and $([Win]::Answers($app.Id)) ms"
