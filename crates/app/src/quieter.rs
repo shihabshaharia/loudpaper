@@ -130,11 +130,11 @@ pub fn close() {
 }
 
 /// For the speech helper, once nobody asks it anything more: if that's because Loudpaper is gone, puts the volume back.
+#[cfg(unix)]
 pub fn after_loudpaper() {
     let Some(file) = file() else { return };
     let Some(mut quieter) = left(&file) else { return };
     // the pipe closes a moment before the system says whose child this is now
-    #[cfg(unix)]
     if (0..20).any(|_| {
         thread::sleep(Duration::from_millis(25));
         std::os::unix::process::parent_id() == 1
@@ -144,6 +144,10 @@ pub fn after_loudpaper() {
         eprintln!("quieter: Loudpaper ended without warning; the volume is back");
     }
 }
+
+/// Nothing is lowered there yet.
+#[cfg(not(unix))]
+pub fn after_loudpaper() {}
 
 /// What Settings can say of the sound that comes out now.
 pub fn out() -> Out {
