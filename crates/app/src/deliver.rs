@@ -23,6 +23,9 @@ pub fn in_password_field() -> bool {
     system::secure_typing()
 }
 
+/// How long the app in front has to say whether the cursor is in a password field, before words are typed there. The
+/// first time it's asked can take a while on a slow PC.
+const ANSWERS_WITHIN: Duration = Duration::from_millis(2_000);
 /// How long the words stay on the clipboard before what was there goes back: as long as the pill offers ⌘V.
 const PUT_BACK_AFTER: Duration = Duration::from_millis(voice_core::session::PASTED_MS);
 /// And how long once they were seen to arrive, for an app that reads the clipboard slowly.
@@ -80,8 +83,14 @@ struct PutBack {
 
 impl Paster {
     pub fn type_into_front_app(&mut self, text: &str) -> Delivery {
-        if system::secure_typing() {
-            return Delivery::Secure;
+        match system::in_password_field(ANSWERS_WITHIN) {
+            Some(true) => return Delivery::Secure,
+            Some(false) => {}
+            // it could be one: the person pastes the words where they mean to
+            None => {
+                eprintln!("paste: the app in front didn't say whether it's a password field");
+                return self.copy(text);
+            }
         }
         // from the first of several quick dictations: the clipboard as the person left it, unless they've copied
         // something since, which is what goes back
@@ -602,6 +611,11 @@ mod system {
         unsafe { IsSecureEventInputEnabled() != 0 }
     }
 
+    /// The Mac knows at once.
+    pub fn in_password_field(_within: std::time::Duration) -> Option<bool> {
+        Some(secure_typing())
+    }
+
     /// The app's bundle identifier.
     pub fn own_id() -> Option<String> {
         use objc2::{class, msg_send, rc::Retained, runtime::NSObject};
@@ -799,9 +813,14 @@ mod system {
         }
     }
 
-    /// Whether the cursor is in a password field, as the app in front tells screen readers. One that doesn't answer in
-    /// time counts as not. On a thread of its own: asked from a window's own, it could wait for itself.
+    /// The quick look, for when the key goes down. Before words are typed anywhere it's asked again, with more time.
     pub fn secure_typing() -> bool {
+        in_password_field(Duration::from_millis(300)).unwrap_or(false)
+    }
+
+    /// Whether the cursor is in a password field, as the app in front tells screen readers. Nothing when it doesn't
+    /// answer in time. On a thread of its own: asked from a window's own, it could wait for itself.
+    pub fn in_password_field(within: Duration) -> Option<bool> {
         let (tell, told) = mpsc::channel();
         thread::spawn(move || {
             // SAFETY: COM is started and ended on this thread, and what's made with it is gone before that
@@ -815,7 +834,12 @@ mod system {
                 CoUninitialize();
             }
         });
-        told.recv_timeout(Duration::from_millis(300)).unwrap_or(false)
+        match told.recv_timeout(within) {
+            Ok(password) => Some(password),
+            Err(mpsc::RecvTimeoutError::Timeout) => None,
+            // it couldn't be asked at all
+            Err(mpsc::RecvTimeoutError::Disconnected) => Some(false),
+        }
     }
 
     pub fn ask_to_be_listed() {}
