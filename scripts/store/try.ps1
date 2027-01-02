@@ -51,12 +51,12 @@ Is "what it writes is kept with the package, and goes with it" (Test-Path "$data
 Get-Process loudpaper -ErrorAction SilentlyContinue | Stop-Process; Start-Sleep 2
 "setup = done`nwrite meeting summaries = no" | Set-Content "$data/settings.txt"
 Start-Process explorer.exe $opens
-$before = 0; $fetched = $false
+$fetched = $false
 foreach ($n in 1..60) {
   Start-Sleep 5
   $size = (Get-ChildItem $data -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
-  if ($size -eq $before -and $size -gt 600MB) { $fetched = $true; break }
-  $before = $size
+  # the app says so itself once a model is in and checked: sizes change with each new model
+  if (Select-String "$data/Loudpaper.log" -Pattern "^fetch: English ready to use" -Quiet -ErrorAction SilentlyContinue) { $fetched = $true; break }
 }
 Is "the speech models come: $([int]($size / 1MB)) MB" $fetched
 Start-Sleep 10
