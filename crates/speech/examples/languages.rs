@@ -872,7 +872,12 @@ fn lid(args: &[String]) -> Result<(), Box<dyn Error>> {
             // between English and Bangla only, as for someone who speaks those two
             let prob = |lang: &str| ours.iter().find(|p| p.lang == lang).map_or(0., |p| p.prob);
             let (en, bn) = (prob("en"), prob("bn"));
-            let _ = write!(pick, " [en/bn: {} {:.0}%]", if en >= bn { "en" } else { "bn" }, 100. * en.max(bn) / (en + bn).max(1e-9));
+            let _ = write!(
+                pick,
+                " [en/bn: {} {:.0}%]",
+                if en >= bn { "en" } else { "bn" },
+                100. * en.max(bn) / (en + bn).max(1e-9)
+            );
             (result.lang.trim_matches(|c| c == '<' || c == '>' || c == '|').to_string(), pick)
         };
         println!("\n{name} ({} MB):", files.bytes / 1_000_000);

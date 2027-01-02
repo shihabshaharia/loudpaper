@@ -21,6 +21,7 @@ pub mod names;
 pub mod numbers;
 pub mod onboarding;
 pub mod output;
+pub mod quieter;
 pub mod roman;
 pub mod router;
 pub mod session;

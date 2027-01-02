@@ -47,6 +47,12 @@ licence they name with their copyright holders. accesskit's source points to a C
 packages don't ship; the text is copied from its repository. sherpa-onnx's native libraries aren't
 Rust crates: what's in them, with their licences, is in [licenses/NATIVE-LIBRARIES.md](licenses/NATIVE-LIBRARIES.md).
 
+## Icons
+
+The icons in `crates/app/src/look.rs`, but for the logos and the stop sign, are [Lucide](https://lucide.dev)'s, version
+0.563.0, drawn with a thinner line. Copyright (c) 2026 Lucide Contributors, ISC licensed; some are from Feather,
+copyright (c) 2013-2026 Cole Bemis, MIT licensed: [licenses/lucide-ISC.txt](licenses/lucide-ISC.txt).
+
 ## Fonts
 
 Both come inside the app, from [google/fonts](https://github.com/google/fonts), under the SIL Open Font License 1.1.
@@ -62,15 +68,16 @@ Changed only in that each weight is a file of its own, made from the one file wi
 
 Models are downloaded by the app (or, for development, `scripts/fetch-models.sh`), never stored in this repo. Each keeps its own terms.
 
-- Parakeet TDT 0.6B v2 by NVIDIA: CC BY 4.0. Credited in Settings > General > About.
+- Parakeet TDT 0.6B v2 by NVIDIA: CC BY 4.0. Credited in Settings > General > About. Reads English where it's chosen,
+  or until Cohere's model is in.
 - Gemma 4 E2B (instruction-tuned, QAT Q4_0) by Google, for meeting summaries and Ask: Apache 2.0. Fetched by `scripts/fetch-notes-model.sh`.
 - Silero VAD: MIT.
-- Bangla IndicConformer by AI4Bharat, for Bangla dictation: MIT (its model card). The ONNX export used is OpenVoiceOS's
-  `ai4bharat-indicconformer-bn-onnx`, which states no licence of its own that I could find.
-- Hindi IndicConformer by AI4Bharat, for Hindi dictation: MIT (its model card). The ONNX export used is OpenVoiceOS's
-  `ai4bharat-indicconformer-hi-onnx`, which states no licence of its own either.
+- TinyASR by dkaraush and Telegram (https://github.com/dkaraush/tinyasr), its models for Bangla and for Hindi, Marathi
+  and Urdu, and the Silero VAD they come with: Apache 2.0, and MIT for Silero VAD. Fetched by the app, or by
+  `scripts/fetch-language-models.sh tinyasr`. Its code is in this repo, in [vendor/tinyasr](vendor/tinyasr), with its
+  [licence](vendor/tinyasr/LICENSE) and [what Loudpaper changed](vendor/tinyasr/LOUDPAPER.md).
 - Cohere Transcribe 2.0 Nano by Cohere, for English, as packed for transcribe.cpp (Q4_K_M) by Handy Computer: Apache
-  2.0. Fetched by the app on Windows. It runs on transcribe.cpp (https://github.com/handy-computer/transcribe.cpp) and ggml:
+  2.0. Fetched by the app. It runs on transcribe.cpp (https://github.com/handy-computer/transcribe.cpp) and ggml:
   MIT. Their code is in this repo, in [vendor/transcribe-cpp-sys](vendor/transcribe-cpp-sys), with its
   [licence](vendor/transcribe-cpp-sys/LICENSE) and
   [what Loudpaper changed](vendor/transcribe-cpp-sys/LOUDPAPER.md).
@@ -81,10 +88,6 @@ Models are downloaded by the app (or, for development, `scripts/fetch-models.sh`
   made by `scripts/make-word-lists.py` from wordfreq by Robyn Speer (https://github.com/rspeer/wordfreq): data
   CC BY-SA 4.0, which may be used in a GPLv3/AGPLv3 work. Built from Wikipedia, subtitles, news, books, web text,
   Twitter and Reddit; see wordfreq's README for each source.
-- Srota-Conv by moorlee (moorlee/srota-conv-qwen3-asr-0.6b-hinglish), a Hinglish fine-tune of Qwen3-ASR 0.6B by
-  Alibaba's Qwen team, both Apache 2.0, to read Hindi dictations with English in them a second time for their
-  English. The sherpa-onnx int8 export by scazzy (qwen3-asr-0.6b-hinglish-hiacc-v1-sherpa-onnx-int8, Apache 2.0,
-  952 MB) is fetched by `scripts/fetch-language-models.sh hinglish`; without it, Hindi dictations are read as before.
 - English pronunciations (crates/core/words/en-sounds.txt), the common words' entries from CMUdict by Carnegie Mellon
   University (https://github.com/cmusphinx/cmudict): BSD 2-Clause. Copyright (C) 1993-2015 Carnegie Mellon
   University. All rights reserved; the full licence is crates/core/words/en-sounds.LICENSE. Made by

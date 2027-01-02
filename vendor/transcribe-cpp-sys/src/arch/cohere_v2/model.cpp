@@ -533,8 +533,8 @@ const transcribe::PhraseBoost * vocabulary_boost(CohereV2Session * s, CohereV2Mo
         const char * v = transcribe::env::str(name);
         return v != nullptr && v[0] != '\0' ? static_cast<float>(std::atof(v)) : otherwise;
     };
-    const std::pair<float, float> scores{ strength("TRANSCRIBE_COHERE_V2_BOOST", 4.0f),
-                                          strength("TRANSCRIBE_COHERE_V2_BOOST_FIRST", 2.0f) };
+    const std::pair<float, float> scores{ strength("TRANSCRIBE_COHERE_V2_BOOST", 6.0f),
+                                          strength("TRANSCRIBE_COHERE_V2_BOOST_FIRST", 4.0f) };
     if (terms != s->boost_terms || scores != s->boost_scores || s->boost.empty()) {
         std::vector<std::vector<int32_t>> phrases;
         for (const std::string & term : terms) {

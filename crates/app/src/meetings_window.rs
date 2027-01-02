@@ -89,6 +89,8 @@ const LONGEST_NOTES: usize = 20_000;
 const FOUND: usize = 7;
 /// And how many dictations, under them.
 const FOUND_SAID: usize = 3;
+/// And the most settings.
+const FOUND_SET: usize = 6;
 
 /// What a question is asked about. Each carries where to look.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -105,7 +107,14 @@ pub enum Scope {
 pub trait AskBackend: Send + Sync {
     /// Takes as long as it needs: it runs off the app's own thread. An error is shown to the person as it is.
     /// `before`: the questions this one goes on from, with their answers.
-    fn ask(&self, question: &str, before: &[(String, String)], scope: Scope) -> Result<(String, Vec<PathBuf>), String>;
+    /// `so_far` is told what's written so far, each time there's more, by those that say.
+    fn ask(
+        &self,
+        question: &str,
+        before: &[(String, String)],
+        scope: Scope,
+        so_far: &dyn Fn(&str),
+    ) -> Result<(String, Vec<PathBuf>), String>;
 }
 
 /// What was clicked here for the app itself to do.
@@ -225,6 +234,8 @@ enum LookIn {
 enum Found {
     Meeting(usize),
     Dictation(usize),
+    /// One of [`preferences::SETTINGS`].
+    Setting(usize),
 }
 
 /// What's still to come of the shown meeting.
@@ -547,7 +558,8 @@ fn is_plain(field: &Entity<TextField>, event: &KeyDownEvent, window: &Window, cx
 impl MeetingsWindow {
     fn new(root: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let question = cx.new(|cx| TextField::lines(LONGEST_QUESTION, "", cx));
-        let search = cx.new(|cx| TextField::bare(LONGEST_SEARCH, "Search meetings", cx));
+        let (mut asked_at, mut written_at) = (field::Place::default(), field::Place::default());
+        let search = cx.new(|cx| TextField::bare(LONGEST_SEARCH, "Search meetings and settings", cx));
         let find = cx.new(|cx| TextField::bare(LONGEST_SEARCH, "Find in what was said", cx));
         let title = cx.new(|cx| TextField::new(LONGEST_TITLE, cx));
         let speaker = cx.new(|cx| TextField::new(LONGEST_NAME, cx));
@@ -580,19 +592,19 @@ impl MeetingsWindow {
             cx.observe(&find, |_, _, cx| cx.notify()),
             // what had the keys is gone, as when a menu closes: the window has them again
             cx.on_focus_lost(window, |this, window, cx| window.focus(&this.focus, cx)),
-            cx.observe(&question, |this, question, cx| {
-                if question.read(cx).at_end() {
+            cx.observe(&question, move |this, question, cx| {
+                if asked_at.came_to_end(question.read(cx).place()) {
                     this.answers.question_scroll.scroll_to_bottom();
                 }
                 cx.notify();
             }),
-            cx.observe(&pad, |this, pad, cx| {
+            cx.observe(&pad, move |this, pad, cx| {
                 let written = this.pad_of.as_ref().and_then(|path| this.meeting_in(path));
                 let same = written.is_some_and(|meeting| meeting.notes.mine == written_lines(pad.read(cx).text()));
                 if !same && this.unsaved.is_none() {
                     this.unsaved = Some(Instant::now());
                 }
-                if pad.read(cx).at_end() && this.following_end(&this.scroll) {
+                if written_at.came_to_end(pad.read(cx).place()) && this.following_end(&this.scroll) {
                     this.scroll.scroll_to_bottom();
                 }
                 cx.notify();
@@ -1218,6 +1230,12 @@ impl MeetingsWindow {
         self.settings.update(cx, |settings, cx| settings.go(page, window, cx));
     }
 
+    /// Shows one of [`preferences::SETTINGS`].
+    fn show_setting(&mut self, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.go(if preferences::SETTINGS[n].page.is_some() { Page::Settings } else { Page::AiApps }, window, cx);
+        self.settings.update(cx, |settings, cx| settings.show(n, window, cx));
+    }
+
     /// Shows the meeting in this file.
     fn show(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
         if self.meeting_in(path).is_none() {
@@ -1657,9 +1675,16 @@ impl MeetingsWindow {
         let said = self.look_in == LookIn::Everywhere && !typed.is_empty();
         let dictations = self.dictations.iter().enumerate().filter(|(_, said_then)| said && has(&said_then.text));
         let dictations: Vec<Found> = dictations.map(|(n, _)| Found::Dictation(n)).collect();
-        let all = meetings.len() + dictations.len();
-        let meetings = meetings.into_iter().take(FOUND).map(Found::Meeting);
-        (meetings.chain(dictations.into_iter().take(FOUND_SAID)).collect(), all)
+        let everywhere = self.look_in == LookIn::Everywhere;
+        let settings = if everywhere { preferences::matching(&typed) } else { Vec::new() };
+        let all = meetings.len() + dictations.len() + settings.len();
+        // a meeting of that name is what's meant; one where the word was only said comes after the settings
+        let named = meetings.iter().any(|&n| has(&self.meetings[n].title()));
+        let meetings: Vec<Found> = meetings.into_iter().take(FOUND).map(Found::Meeting).collect();
+        let settings: Vec<Found> = settings.into_iter().take(FOUND_SET).map(Found::Setting).collect();
+        let dictations: Vec<Found> = dictations.into_iter().take(FOUND_SAID).collect();
+        let found = if named { [meetings, settings, dictations] } else { [settings, meetings, dictations] };
+        (found.concat(), all)
     }
 
     /// Goes to the chosen one of those found; the last line asks about all of them instead.
@@ -1668,6 +1693,7 @@ impl MeetingsWindow {
         match self.searching.and_then(|n| found.get(n)).filter(|_| !ask) {
             Some(Found::Meeting(n)) => self.open_hit(&self.meetings[*n].path.clone(), &typed, window, cx),
             Some(Found::Dictation(_)) => self.go(Page::Dictation, window, cx),
+            Some(Found::Setting(n)) => self.show_setting(*n, window, cx),
             None if typed.is_empty() => {}
             None => {
                 self.go(Page::Ask, window, cx);

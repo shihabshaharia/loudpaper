@@ -179,7 +179,10 @@ fn count() {
     let Some(today) = When::now().map(|now| format!("{}-{:02}-{:02}", now.year, now.month, now.day)) else { return };
     let Some(counted) = settings::beside("Counted.txt") else { return };
     // builds for development aren't anyone's
-    if cfg!(debug_assertions) || std::fs::read_to_string(&counted).is_ok_and(|day| day.trim() == today) {
+    if cfg!(debug_assertions)
+        || settings::is_test_copy()
+        || std::fs::read_to_string(&counted).is_ok_and(|day| day.trim() == today)
+    {
         return;
     }
     let file = format!("{VERSIONS}/download/v{}/daily-count.txt", env!("CARGO_PKG_VERSION"));

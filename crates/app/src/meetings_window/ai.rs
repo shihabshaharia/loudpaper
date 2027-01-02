@@ -386,7 +386,7 @@ impl MeetingsWindow {
         } else {
             "Ask Claude, Codex or another AI app about your meetings and action items. Install one, then come back here."
         };
-        let head = div().flex().flex_col().gap(px(6.)).px(px(8.)).child(title("AI apps", 30.)).child(quiet(how));
+        let head = div().flex().flex_col().gap(px(6.)).px(px(8.)).child(title("AI", 30.)).child(quiet(how));
         let body = super::pages::column()
             .gap(px(24.))
             .child(head)
@@ -542,7 +542,7 @@ impl MeetingsWindow {
                 this.go(Page::AiApps, window, cx);
             }),
         );
-        let sign = if claude { logo(Logo::Claude, 20.) } else { icon(Icon::Plug, 16., CLAY).into_any_element() };
+        let sign = if claude { logo(Logo::Claude, 20.) } else { icon(Icon::Sparkles, 16., CLAY).into_any_element() };
         Some(offer(
             sign,
             "Ask Claude about your meetings",
@@ -625,7 +625,7 @@ impl MeetingsWindow {
             })
             .collect();
         let none = apps.is_empty().then(|| {
-            line("ask-connect".into(), own(Icon::Plug), "Connect an AI app".into()).on_click(cx.listener(
+            line("ask-connect".into(), own(Icon::Sparkles), "Connect an AI app".into()).on_click(cx.listener(
                 |this, _, window, cx| {
                     this.menu = None;
                     this.go(Page::AiApps, window, cx);

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 # Downloads the models the languages example compares for Bangla and Hindi, each into its own folder in models/
-# (about 3 GB to download, more once unpacked). Pass a model's short name (indic, indic-bn, indic-hi, omni, omni-full, qwen,
+# (about 3 GB to download, more once unpacked). Pass a model's short name (tinyasr, indic, indic-bn, indic-hi, omni, omni-full, qwen,
 # rumble, vosk, turbo, tiny, voxlingua, hinglish) to fetch just that one. omni-full, the unquantised Omnilingual model (1.3 GB), is only fetched when named.
 # Mozilla AI's Bangla Whisper isn't published for sherpa-onnx: scripts/export-whisper-bn.sh makes it.
 set -eu
@@ -11,6 +11,9 @@ cd "$(dirname "$0")/.."
 mkdir -p models
 base=https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models
 hf=https://huggingface.co
+
+# not on Windows, which has the other in Git's shell
+command -v shasum >/dev/null || shasum() { shift 2; sha256sum "$@"; }
 
 # fetch URL FILE SHA256 ("-" where the publisher gives no checksum; Whisper's are pinned to what was downloaded)
 fetch() {
@@ -64,6 +67,16 @@ want "$only" indic-bn && openvoiceos bn 46053d8f1c1b1ed12eb1b34f3f7ccf8512fb08b1
   800f1dd216bc85ebd0ab9b18f35e83d34665b61f24db382683a68616922bf753 0d9b40979a36302b1e673fe45d90c81bc3f0a82882988b32ae004b866e30290a
 want "$only" indic-hi && openvoiceos hi 8960b8611af5b8c375d442d52907360176410c8b \
   c2044177b6d44494fe40be755466845a4c7bd1b5a5d1f6a15b33b2b4ba6011cd 152e58dc9469feb8f74fb006245616ad7cd91b3f7a5ace72ec53f970db10c981
+
+# TinyASR (Apache-2.0), by dkaraush and Telegram: what the app reads Bangla and Hindi with, and its silence filter
+if want "$only" tinyasr; then
+  dir=models/tinyasr
+  mkdir -p $dir
+  at=$hf/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models
+  fetch $at/bn.tzf.gz $dir/bn.tzf.gz acf676cdf33b97072f83224a5af7af105f1a4d86d7e448b6a4afc5d387cba791
+  fetch $at/hi-mr-ur.tzf.gz $dir/hi-mr-ur.tzf.gz e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed
+  fetch $at/silero_vad.onnx.gz $dir/silero_vad.onnx.gz 4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13
+fi
 
 want "$only" omni && release sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-v2-int8-2026-02-05 \
   951b32409aade32bd525310bb39e9666773ba3fc611a39e817f620936d76c631

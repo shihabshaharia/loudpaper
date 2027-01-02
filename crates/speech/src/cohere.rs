@@ -5,7 +5,7 @@
 //! listen for names, says how sure it was, and stops it when it repeats itself.
 
 use crate::{Error, SAMPLE_RATE};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use transcribe_cpp::{Error as Failed, Model, RunOptions, Session, SessionOptions, TimestampKind, Transcript};
 
 /// A recording it gets stuck on is read in halves, and those once more in halves, before what it has is kept.
@@ -15,6 +15,8 @@ const HALVE_FROM: usize = 2 * SAMPLE_RATE as usize;
 
 pub struct Cohere {
     session: RefCell<Session>,
+    /// How sure it was of what it last wrote without hints.
+    sure: Cell<Option<f32>>,
 }
 
 impl Cohere {
@@ -23,9 +25,13 @@ impl Cohere {
             eprintln!("speech: Cohere: {error}");
             Error::ModelRejected("speech")
         };
+        if !crate::runs_cohere() {
+            eprintln!("speech: this processor is too old for Cohere's engine");
+            return Err(Error::ModelRejected("speech"));
+        }
         let model = Model::load(file).map_err(rejected)?;
         let options = SessionOptions { n_threads: threads, ..Default::default() };
-        Ok(Self { session: RefCell::new(model.session_with(&options).map_err(rejected)?) })
+        Ok(Self { session: RefCell::new(model.session_with(&options).map_err(rejected)?), sure: Cell::new(None) })
     }
 
     /// What was said, and how sure it was: the mean log chance of what it wrote. `hints` are names and words to listen
@@ -45,7 +51,15 @@ impl Cohere {
         let text: Vec<&str> = heard.iter().map(|part| part.text.trim()).filter(|text| !text.is_empty()).collect();
         let sure: Vec<f32> = heard.iter().flat_map(|part| &part.tokens).map(|token| token.p.max(1e-6).ln()).collect();
         let mean = (!sure.is_empty()).then(|| sure.iter().sum::<f32>() / sure.len() as f32);
+        if hints.is_empty() {
+            self.sure.set(mean);
+        }
         (text.join(" "), mean)
+    }
+
+    /// How sure it was of what it last wrote without hints, as [`Self::read`] gives it.
+    pub fn sureness(&self) -> Option<f32> {
+        self.sure.get()
     }
 
     fn read_part(&self, samples: &[f32], options: &RunOptions, halves: u32, heard: &mut Vec<Transcript>) {

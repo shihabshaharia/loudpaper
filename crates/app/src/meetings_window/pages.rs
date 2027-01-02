@@ -29,7 +29,8 @@ use crate::{
     },
     meeting, meeting_bar, mic_list,
     motion::{self, Glide},
-    preferences, shortcut,
+    preferences::{self, SETTINGS},
+    shortcut,
 };
 use gpui::{
     AnyElement, Context, Div, Focusable, FontWeight, MouseButton, MouseDownEvent, NavigationDirection, SharedString,
@@ -298,12 +299,12 @@ impl MeetingsWindow {
             .border_1()
             .border_color(rgba(FIELD_EDGE))
             .press()
-            .aria_label("Search meetings")
+            .aria_label("Search meetings and settings")
             .cursor_text()
             .hover(|style| style.border_color(rgb(INK_QUIET)))
             .on_click(cx.listener(|this, _, window, cx| this.open_search(window, cx)))
             .child(icon(Icon::Search, 15., INK))
-            .child(quiet("Search meetings").flex_1().min_w_0().truncate())
+            .child(quiet("Search").flex_1().min_w_0().truncate())
             .child(small_key(if cfg!(target_os = "macos") { "⌘K" } else { "Ctrl+K" }).text_color(rgb(INK_BODY)));
         let settings = line(
             "settings".into(),
@@ -2239,10 +2240,12 @@ impl MeetingsWindow {
         };
         let mut lines: Vec<AnyElement> = Vec::new();
         let first_dictation = found.iter().position(|found| matches!(found, Found::Dictation(_)));
+        let first_meeting = found.iter().position(|found| matches!(found, Found::Meeting(_)));
+        let first_setting = found.iter().position(|found| matches!(found, Found::Setting(_)));
         for (at, found) in found.iter().enumerate() {
             match *found {
                 Found::Meeting(n) => {
-                    if at == 0 {
+                    if first_meeting == Some(at) {
                         lines.push(heading(if typed.is_empty() { "Latest" } else { "Meetings" }).into_any_element());
                     }
                     let meeting = &self.meetings[n];
@@ -2270,6 +2273,26 @@ impl MeetingsWindow {
                     lines.push(
                         line(at, Icon::Doc, meeting.notes.place.and_then(Logo::of), words, day)
                             .on_click(cx.listener(move |this, _, window, cx| this.open_hit(&path, &typed, window, cx)))
+                            .into_any_element(),
+                    );
+                }
+                Found::Setting(n) => {
+                    if first_setting == Some(at) {
+                        lines.push(heading("Settings").into_any_element());
+                    }
+                    let setting = &SETTINGS[n];
+                    let marked = places(setting.title, &sought);
+                    let name = div().truncate().font_weight(FontWeight::MEDIUM);
+                    let words = div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(1.))
+                        .child(name.child(with_mark(setting.title, &marked)))
+                        .child(quiet(setting.place()).text_size(px(13.)).truncate());
+                    let now = self.settings.read(cx).now(n).unwrap_or_default().into_any_element();
+                    lines.push(
+                        line(at, setting.icon(), None, words, now)
+                            .on_click(cx.listener(move |this, _, window, cx| this.show_setting(n, window, cx)))
                             .into_any_element(),
                     );
                 }

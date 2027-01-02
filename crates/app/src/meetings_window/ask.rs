@@ -49,6 +49,9 @@ type Waiting = (u64, usize, Option<OwnAi>, Instant);
 /// The questions being answered, as their chat and place in it, and by which of their own AI apps if it's one: a window opened meanwhile says so too.
 static WAITING: Mutex<Vec<Waiting>> = Mutex::new(Vec::new());
 
+/// What's written so far of the answers being written, by their chat and place in it.
+static SO_FAR: Mutex<Vec<((u64, usize), String)>> = Mutex::new(Vec::new());
+
 /// What the window holds of what was asked.
 pub(super) struct Answers {
     pub chats: Chats,
@@ -93,6 +96,22 @@ impl Answers {
         if let Ok(mut waiting) = WAITING.lock() {
             waiting.retain(|(of, at, ..)| (*of, *at) != (id, turn));
         }
+        Self::wrote(id, turn, "");
+    }
+
+    /// Keeps what's written so far of an answer: nothing, for "".
+    fn wrote(id: u64, turn: usize, text: &str) {
+        if let Ok(mut so_far) = SO_FAR.lock() {
+            so_far.retain(|(of, _)| *of != (id, turn));
+            if !text.trim().is_empty() {
+                so_far.push(((id, turn), text.to_string()));
+            }
+        }
+    }
+
+    fn so_far(id: u64, turn: usize) -> Option<String> {
+        let so_far = SO_FAR.lock().ok()?;
+        so_far.iter().find(|(of, _)| *of == (id, turn)).map(|(_, text)| text.clone())
     }
 
     /// Whether it's still being answered, by whom, and since when.
@@ -391,7 +410,9 @@ impl MeetingsWindow {
         Answers::waits(id, turn, own);
         let backend = self.backend.clone();
         // the real one reads every note, and may take a while: the window stays usable meanwhile
-        let asking = cx.background_executor().spawn(async move { backend.ask(&question, &before, scope) });
+        let asking = cx
+            .background_executor()
+            .spawn(async move { backend.ask(&question, &before, scope, &|text| Answers::wrote(id, turn, text)) });
         cx.spawn(async move |this, cx| {
             let mut reply = Some(asking.await);
             Answers::came(id, turn);
@@ -677,7 +698,17 @@ impl MeetingsWindow {
                 says(By::answer_is_there(name), there.then(|| format!("Ask it in {name} again")), cx)
             }
             (None, None) => match Answers::waiting(id, n) {
-                Some((by, since)) => self.thinking(key, by, since, cx),
+                Some((by, since)) => {
+                    let lines: Vec<_> =
+                        Answers::so_far(id, n).iter().flat_map(|text| text.lines()).filter_map(weave::line).collect();
+                    if lines.is_empty() {
+                        self.thinking(key, by, since, cx)
+                    } else {
+                        let text = written_with(&lines, false, None, |_| None);
+                        let stop = div().flex().child(self.stop_answer(key, cx));
+                        div().flex().flex_col().gap(px(10.)).child(text).child(stop).into_any_element()
+                    }
+                }
                 None => says(failed.unwrap_or_else(|| "This wasn’t answered.".into()), again(), cx),
             },
         };

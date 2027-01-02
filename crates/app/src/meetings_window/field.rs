@@ -44,6 +44,19 @@ struct Drag {
     from: Range<usize>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Place {
+    caret: usize,
+    written: usize,
+}
+
+impl Place {
+    /// Goes on to `now`. Whether that's the end, newly come to by typing, pasting or moving the caret.
+    pub fn came_to_end(&mut self, now: Self) -> bool {
+        std::mem::replace(self, now) != now && now.caret == now.written
+    }
+}
+
 pub struct TextField {
     focus: FocusHandle,
     edit: Edit,
@@ -99,9 +112,10 @@ impl TextField {
         field
     }
 
-    /// The caret is after everything written.
-    pub fn at_end(&self) -> bool {
-        self.edit.caret() == self.edit.text.len()
+    /// Where the caret is and how much is written. The same while the field is only drawn again, as for the caret's blink:
+    /// what follows the end as it's typed goes by this, or it would pull back someone who scrolled up to read.
+    pub fn place(&self) -> Place {
+        Place { caret: self.edit.caret(), written: self.edit.text.len() }
     }
 
     pub fn text(&self) -> &str {
@@ -733,4 +747,22 @@ impl Element for Line {
 /// ⌘ on a Mac, Control elsewhere.
 pub fn command_held(held: &gpui::Modifiers) -> bool {
     if cfg!(target_os = "macos") { held.platform } else { held.control }
+}
+
+#[cfg(test)]
+mod place_tests {
+    use super::Place;
+
+    #[test]
+    fn only_typing_or_moving_the_caret_comes_to_the_end() {
+        let at = |caret, written| Place { caret, written };
+        let mut place = Place::default();
+        assert!(place.came_to_end(at(40, 40)), "dictated into it");
+        for _blink in 0..3 {
+            assert!(!place.came_to_end(at(40, 40)), "only drawn again: whoever scrolled up stays there");
+        }
+        assert!(place.came_to_end(at(41, 41)), "typed on");
+        assert!(!place.came_to_end(at(10, 41)), "the caret is further up");
+        assert!(place.came_to_end(at(41, 41)), "moved back to the end");
+    }
 }

@@ -58,6 +58,7 @@ impl Licence {
                 marked(include_str!("../../../../THIRD_PARTY_NOTICES.md")),
                 titled("Yogurt’s licence", include_str!("../../../../licenses/yogurt-MIT.txt")),
                 titled("Hex’s licence", include_str!("../../../../licenses/hex-MIT.txt")),
+                titled("Lucide’s licence", include_str!("../../../../licenses/lucide-ISC.txt")),
                 titled("CMUdict’s licence", include_str!("../../../core/words/en-sounds.LICENSE")),
                 marked(include_str!("../../../../licenses/logos.md")),
             ]

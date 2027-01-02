@@ -119,7 +119,7 @@ jobs:
           path: target/release/loudpaper.exe
           retention-days: 1
 
-  # that it goes on with every window closed, and how fast it reads on four threads of a server, about an older laptop
+  # that it goes on with every window closed, types a dictation of four minutes, and how fast it reads on four threads of a server, about an older laptop
   stays-and-speed:
     runs-on: windows-latest
     needs: installer
@@ -136,16 +136,9 @@ jobs:
           key: models-${{ hashFiles('scripts/fetch-models.sh') }}
       - run: scripts/fetch-models.sh
         shell: bash
-      # as it was: Parakeet, before Cohere's model is here
+      - run: scripts/fetch-language-models.sh tinyasr
+        shell: bash
       - run: ./scripts/stays-open.ps1 got/loudpaper.exe
-      - shell: bash
-        if: always()
-        run: |
-          mkdir -p models/cohere-transcribe-2.0-nano
-          curl -fsSL -o models/cohere-transcribe-2.0-nano/cohere-transcribe-2.0-nano-Q4_K_M.gguf https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q4_K_M.gguf
-          echo "96685bb54510d43e6cd7c729d02931a232466721cc4de3cec5d5d4f3438bcf81  models/cohere-transcribe-2.0-nano/cohere-transcribe-2.0-nano-Q4_K_M.gguf" | sha256sum -c
-      - if: always()
-        run: ./scripts/stays-open.ps1 got/loudpaper.exe
       - if: always()
         run: |
           $env:LOUDPAPER_MODELS = "$PWD/models"

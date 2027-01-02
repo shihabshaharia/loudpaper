@@ -109,13 +109,18 @@ impl MeetingsWindow {
     }
 
     /// While an answer is worked out: by whom, and the way to stop it when it's not Loudpaper.
-    pub(super) fn thinking(&self, id: usize, by: Option<OwnAi>, since: Instant, cx: &mut Cx) -> AnyElement {
-        let stop = by.map(|_| {
-            button("stop-asking", "Stop", false).id(("stop-asking", id)).on_click(cx.listener(|_, _, _, cx| {
+    pub(super) fn stop_answer(&self, id: usize, cx: &mut Cx) -> AnyElement {
+        button("stop-asking", "Stop", false)
+            .id(("stop-asking", id))
+            .on_click(cx.listener(|_, _, _, cx| {
                 own_ai::stop_asking();
                 cx.notify();
             }))
-        });
+            .into_any_element()
+    }
+
+    pub(super) fn thinking(&self, id: usize, by: Option<OwnAi>, since: Instant, cx: &mut Cx) -> AnyElement {
+        let stop = by.map(|_| self.stop_answer(id, cx));
         let what = by.map_or("Thinking".into(), |by| format!("{} is reading your meetings", own_ai::name(by)));
         answer_to_come(working(what, since, motion::beat(self.made)).children(stop), motion::beat(self.made))
     }

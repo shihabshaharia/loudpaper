@@ -59,6 +59,9 @@ pub fn ask_for_accessibility() {
         forget_earlier_versions();
     }
     ask_to_press_keys();
+    if crate::onboarding::is_added_to_a_list() {
+        system::ask_to_be_listed();
+    }
     crate::onboarding::open_settings(crate::onboarding::ACCESSIBILITY_SETTINGS);
 }
 
@@ -591,6 +594,7 @@ mod system {
     unsafe extern "C" {
         fn AXIsProcessTrusted() -> u8;
         fn CGPreflightPostEventAccess() -> bool;
+        fn CGRequestPostEventAccess() -> bool;
     }
 
     pub fn secure_typing() -> bool {
@@ -607,6 +611,12 @@ mod system {
             msg_send![&*bundle, bundleIdentifier]
         };
         id.map(|id| id.to_string())
+    }
+
+    /// From macOS 27.3 this shows nothing, but puts the app under "Recently Requested" behind the list's +.
+    pub fn ask_to_be_listed() {
+        // SAFETY: takes nothing, returns a bool
+        unsafe { CGRequestPostEventAccess() };
     }
 
     /// Accessibility permission. Only looks; never asks.
@@ -807,6 +817,8 @@ mod system {
         });
         told.recv_timeout(Duration::from_millis(300)).unwrap_or(false)
     }
+
+    pub fn ask_to_be_listed() {}
 
     /// Windows needs no permission for it.
     pub fn may_press_keys() -> bool {

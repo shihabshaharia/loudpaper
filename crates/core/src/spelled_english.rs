@@ -51,7 +51,7 @@ const SHORT_NATIVE_ZIPF: f32 = 4.;
 /// How common, at least, the stem of a Bangla word with an ending must be on its own.
 const STEM_ZIPF: f32 = 3.7;
 /// Native words common enough, and spelled just as an English word would be, checked by hand.
-const NATIVE: [&str; 206] = [
+const NATIVE: [&str; 207] = [
     "अंदर",
     "अगली",
     "अन्दर",
@@ -258,9 +258,11 @@ const NATIVE: [&str; 206] = [
     "হাল",
     "হিম",
     "হুম",
+    // a hostage, not Jimmy
+    "জিম্মি",
 ];
 /// Spelled like two English words, and the less common one: लेट is "late", not "let".
-const RATHER: [(&str, &str); 15] = [
+const RATHER: [(&str, &str); 19] = [
     ("लेट", "late"),
     ("रेड", "red"),
     ("রেড", "red"),
@@ -276,6 +278,10 @@ const RATHER: [(&str, &str); 15] = [
     ("ফেল", "fail"),
     ("फेल", "fail"),
     ("ফ্লো", "flow"),
+    ("নোট", "note"),
+    ("नोट", "note"),
+    ("नोट्स", "notes"),
+    ("পেস্ট", "paste"),
 ];
 
 /// English words that are names, spelled as English writes them: "फ्राइडे" is "Friday", "इंडिया" "India", "গুগল"
@@ -695,333 +701,6 @@ fn tidy(sound: String) -> String {
     out.replace("iyA", "iA").replace("IyA", "IA")
 }
 
-/// A Hindi dictation, read by the Hindi model, as worth reading again with the Hinglish one: enough of its words are
-/// English in Devanagari, or not Hindi words at all (English the Hindi model clipped, "क्लाइट", "एनोइंग"). A word or
-/// two of either is common in plain Hindi (कंपनी, a name), so it takes two English, or three of both, and one word in
-/// eight.
-pub fn worth_reading_hinglish(text: &str) -> bool {
-    let words =
-        text.split_whitespace().map(bare).filter(|w| w.chars().any(|c| script_of(c) == Some(Script::Devanagari)));
-    let (mut all, mut found, mut strange) = (0, 0, 0);
-    for word in words {
-        all += 1;
-        if english(word).is_some() {
-            found += 1;
-        } else if zipf(word, Language::Hindi) == 0. && word.chars().count() > 1 {
-            strange += 1;
-        }
-    }
-    (found >= 2 || (found >= 1 && found + strange >= 3)) && (found + strange) * 8 >= all
-}
-
-/// A Hindi dictation as the Hindi model read it, with the English the Hinglish model heard put in.
-///
-/// The Hindi model is the better at Hindi and writes English as it sounds ("आईल फिनिश द रिपो"); the Hinglish model
-/// writes English in English ("I have finished the report") but gets Hindi wrong more often ("अगले महीने" as
-/// "अखिलियमाने"). The two are lined up word by word by sound, an English word against the Devanagari that sounds like
-/// it, and each English word goes in place of what the Hindi model wrote there; everything else is the Hindi model's.
-pub fn with_english_from(hindi: &str, hinglish: &str) -> String {
-    let h: Vec<&str> = hindi.split_whitespace().collect();
-    let q: Vec<&str> = hinglish.split_whitespace().collect();
-    let steps = line_up(&h, &q);
-    // which steps put in an English word of the Hinglish model's
-    let mut put_in: Vec<bool> = steps
-        .iter()
-        .map(|step| match *step {
-            Step::Both(i, j, cost) => {
-                is_latin(q[j]) && is_devanagari(h[i]) && (cost <= LIKE || (known(q[j]) && !plainly_hindi(h[i])))
-            }
-            _ => false,
-        })
-        .collect();
-    // whether English was put in on either side, past words only one reading has
-    let near_english = |put_in: &[bool], at: usize| {
-        let skip = |k: &usize| match steps[*k] {
-            Step::OnlyHinglish(j) => !is_latin(q[j]) || is_short(q[j]),
-            Step::OnlyHindi(_) => true,
-            Step::Both(..) => false,
-        };
-        let before = (0..at).rev().find(|k| !skip(k));
-        let after = (at + 1..steps.len()).find(|k| !skip(k));
-        let english =
-            |k: usize| put_in[k] || matches!(steps[k], Step::OnlyHinglish(j) if is_latin(q[j]) && !is_short(q[j]));
-        (before.is_some_and(english), after.is_some_and(english))
-    };
-    // a common Hindi word against English, with English put in on both sides, is likelier English misheard (इन in
-    // "send me the इन invoices")
-    let inside: Vec<usize> = (0..steps.len())
-        .filter(|at| matches!(steps[*at], Step::Both(i, j, _) if !put_in[*at] && known(q[j]) && is_devanagari(h[i])))
-        .filter(|at| near_english(&put_in, *at) == (true, true))
-        .collect();
-    for at in inside {
-        put_in[at] = true;
-    }
-    let mut out: Vec<&str> = Vec::with_capacity(h.len());
-    for (at, step) in steps.iter().enumerate() {
-        match *step {
-            Step::Both(i, j, _) => out.push(if put_in[at] { q[j] } else { h[i] }),
-            // English the Hindi model wrote nothing for, beside English put in: a word it ran into the next
-            Step::OnlyHinglish(j) => {
-                // a word of one or two letters only inside English: "जल्दी से ये addicted" isn't "से he addicted"
-                let (before, after) = near_english(&put_in, at);
-                if known(q[j]) && (before && after || (!is_short(q[j]) && (before || after))) {
-                    out.push(q[j]);
-                }
-            }
-            // a word of the Hindi model's the Hinglish one had nothing for, inside English put in: part of an English
-            // word it split ("टू नाइट" for "tonight")
-            Step::OnlyHindi(i) => {
-                let (before, after) = near_english(&put_in, at);
-                if !(before && after) && !((before || after) && !plainly_hindi(h[i]) && english(bare(h[i])).is_none()) {
-                    out.push(h[i]);
-                }
-            }
-        }
-    }
-    out.join(" ")
-}
-
-/// The same with the English model's reading in place of the Hinglish one's: that model is in memory already, but
-/// writes the Hindi it hears in English letters too ("asarki hai", "key" for की), so it's trusted less. An English
-/// word goes in only for a Devanagari word that sounds like it and isn't common Hindi, and Hindi words are dropped
-/// only between English put in, and only when not common.
-pub fn with_english_from_english_model(hindi: &str, english: &str) -> String {
-    let h: Vec<&str> = hindi.split_whitespace().collect();
-    let q: Vec<&str> = english.split_whitespace().collect();
-    let steps = line_up(&h, &q);
-    let english_at = |k: usize| match steps[k] {
-        Step::Both(_, j, _) | Step::OnlyHinglish(j) => surely_english(q[j]),
-        Step::OnlyHindi(_) => false,
-    };
-    let mut out: Vec<&str> = Vec::with_capacity(h.len());
-    let mut at = 0;
-    while at < steps.len() {
-        // a stretch the English model wrote in English, allowing a word it wrote for nothing the Hindi model heard
-        let mut end = at;
-        while end < steps.len() && (english_at(end) || matches!(steps[end], Step::OnlyHindi(_)) && end > at) {
-            end += 1;
-        }
-        while end > at && !english_at(end - 1) {
-            end -= 1;
-        }
-        let hindi_words: Vec<&str> = steps[at..end]
-            .iter()
-            .filter_map(|step| match *step {
-                Step::Both(i, ..) | Step::OnlyHindi(i) => Some(h[i]),
-                Step::OnlyHinglish(_) => None,
-            })
-            .collect();
-        let english_words = steps[at..end].iter().filter(|step| !matches!(step, Step::OnlyHindi(_))).count();
-        let common = hindi_words.iter().filter(|w| common_hindi(w)).count();
-        // two English words or more, over Hindi that's mostly not common Hindi: the English model's
-        if english_words >= ENGLISH_STRETCH && common * 3 <= hindi_words.len() {
-            out.extend(steps[at..end].iter().filter_map(|step| match *step {
-                Step::Both(_, j, _) | Step::OnlyHinglish(j) => Some(q[j]),
-                Step::OnlyHindi(_) => None,
-            }));
-            at = end;
-            continue;
-        }
-        if let Step::Both(i, ..) | Step::OnlyHindi(i) = steps[at] {
-            out.push(h[i]);
-        }
-        at += 1;
-    }
-    out.join(" ")
-}
-
-/// How many English words in a row, at least, the English model's reading must have to replace the Hindi model's.
-const ENGLISH_STRETCH: usize = 2;
-
-/// How unlike, at most, an English word and the Devanagari it's lined up with may sound for the English to replace
-/// a common Hindi word: 0 the same, 1 nothing alike.
-const LIKE: f32 = 0.5;
-/// What leaving a word unmatched costs, against matching it with one unlike it: two of these are a full mismatch.
-const UNMATCHED: f32 = 0.45;
-
-#[derive(Clone, Copy, Debug)]
-enum Step {
-    /// A word of each, and how unlike they sound.
-    Both(usize, usize, f32),
-    OnlyHindi(usize),
-    OnlyHinglish(usize),
-}
-
-/// The two readings lined up, word by word, at the least cost.
-fn line_up(h: &[&str], q: &[&str]) -> Vec<Step> {
-    let sounds_h: Vec<Vec<String>> = h.iter().map(|w| sounds_of(w)).collect();
-    let sounds_q: Vec<Vec<String>> = q.iter().map(|w| sounds_of(w)).collect();
-    let unlike = |i: usize, j: usize| -> f32 {
-        let (a, b) = (bare(h[i]), bare(q[j]));
-        if a.to_lowercase() == b.to_lowercase() || english(a).is_some_and(|(e, _)| e.eq_ignore_ascii_case(b)) {
-            return 0.;
-        }
-        let mut best: f32 = if is_latin(a) != is_latin(b) && sounds_q[j].is_empty() { 0.6 } else { 1. };
-        for x in &sounds_h[i] {
-            for y in &sounds_q[j] {
-                best = best.min(distance(x, y));
-            }
-        }
-        best
-    };
-    let (n, m) = (h.len(), q.len());
-    let mut cost = vec![vec![0f32; m + 1]; n + 1];
-    for i in 0..=n {
-        for j in 0..=m {
-            cost[i][j] = match (i, j) {
-                (0, 0) => 0.,
-                (0, _) => cost[0][j - 1] + UNMATCHED,
-                (_, 0) => cost[i - 1][0] + UNMATCHED,
-                _ => (cost[i - 1][j - 1] + unlike(i - 1, j - 1))
-                    .min(cost[i - 1][j] + UNMATCHED)
-                    .min(cost[i][j - 1] + UNMATCHED),
-            };
-        }
-    }
-    let (mut i, mut j, mut steps) = (n, m, Vec::new());
-    while i > 0 || j > 0 {
-        if i > 0 && j > 0 {
-            let both = unlike(i - 1, j - 1);
-            if (cost[i][j] - (cost[i - 1][j - 1] + both)).abs() < 1e-4 {
-                steps.push(Step::Both(i - 1, j - 1, both));
-                (i, j) = (i - 1, j - 1);
-                continue;
-            }
-        }
-        if i > 0 && (j == 0 || (cost[i][j] - (cost[i - 1][j] + UNMATCHED)).abs() < 1e-4) {
-            steps.push(Step::OnlyHindi(i - 1));
-            i -= 1;
-        } else {
-            steps.push(Step::OnlyHinglish(j - 1));
-            j -= 1;
-        }
-    }
-    steps.reverse();
-    steps
-}
-
-/// The ways a word sounds: a Devanagari word's one, or the ways Hindi spells an English word (none for one not among
-/// the common ones).
-fn sounds_of(word: &str) -> Vec<String> {
-    let word = bare(word);
-    if !word.is_empty() && word.chars().all(|c| script_of(c) == Some(Script::Devanagari)) {
-        return vec![sound(word, Script::Devanagari)];
-    }
-    let lower = word.to_lowercase();
-    pronunciations().get(lower.as_str()).map_or(Vec::new(), |all| {
-        all.iter().flat_map(|phones| spell(&phones.split(' ').collect::<Vec<_>>(), Script::Devanagari)).collect()
-    })
-}
-
-/// Each common English word's pronunciations.
-fn pronunciations() -> &'static HashMap<&'static str, Vec<&'static str>> {
-    static BY_WORD: OnceLock<HashMap<&str, Vec<&str>>> = OnceLock::new();
-    BY_WORD.get_or_init(|| {
-        let mut all: HashMap<&str, Vec<&str>> = HashMap::new();
-        for line in PRONUNCIATIONS.lines() {
-            let mut parts = line.split('\t');
-            if let (Some(word), Some(_), Some(phones)) = (parts.next(), parts.next(), parts.next()) {
-                all.entry(word).or_default().push(phones);
-            }
-        }
-        for (word, phones) in SHORT_WORDS {
-            all.entry(word).or_default().push(phones);
-        }
-        all
-    })
-}
-
-/// English words of one or two letters, which the word list leaves out (too short to tell in Hindi's letters) but a
-/// Hinglish reading lines up by: "I should be there" against "आई शुड बी देयर".
-const SHORT_WORDS: [(&str, &str); 24] = [
-    ("i", "AY1"),
-    ("a", "AH0"),
-    ("to", "T UW1"),
-    ("in", "IH0 N"),
-    ("is", "IH1 Z"),
-    ("it", "IH1 T"),
-    ("of", "AH1 V"),
-    ("on", "AA1 N"),
-    ("we", "W IY1"),
-    ("be", "B IY1"),
-    ("me", "M IY1"),
-    ("he", "HH IY1"),
-    ("my", "M AY1"),
-    ("so", "S OW1"),
-    ("do", "D UW1"),
-    ("go", "G OW1"),
-    ("no", "N OW1"),
-    ("at", "AE1 T"),
-    ("an", "AE1 N"),
-    ("or", "AO1 R"),
-    ("if", "IH1 F"),
-    ("up", "AH1 P"),
-    ("by", "B AY1"),
-    ("us", "AH1 S"),
-];
-
-/// How unlike two sounds are: the letters to change, over the longer's length.
-fn distance(a: &str, b: &str) -> f32 {
-    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
-    let mut row: Vec<usize> = (0..=b.len()).collect();
-    for (i, x) in a.iter().enumerate() {
-        let mut before = row[0];
-        row[0] = i + 1;
-        for (j, y) in b.iter().enumerate() {
-            let here = row[j + 1];
-            row[j + 1] = (row[j + 1] + 1).min(row[j] + 1).min(before + usize::from(x != y));
-            before = here;
-        }
-    }
-    row[b.len()] as f32 / a.len().max(b.len()).max(1) as f32
-}
-
-/// A word of one or two letters ("he", "I"): too short to say much about what's beside it.
-fn is_short(word: &str) -> bool {
-    bare(word).chars().count() <= 2
-}
-
-/// An English word in English letters among the common ones. The Hinglish model sometimes writes Hindi in English
-/// letters ("Bimhari Kendriya" for बीमारी केंद्रीय), or half a word ("transpor").
-fn known(word: &str) -> bool {
-    let word = bare(word);
-    is_latin(word) && (zipf(word, Language::English) > 0. || word.chars().all(|c| c.is_ascii_uppercase()))
-}
-
-/// An English word the English model wouldn't write for Hindi it heard: common in English, or an acronym.
-fn surely_english(word: &str) -> bool {
-    let word = bare(word);
-    is_latin(word) && (zipf(word, Language::English) >= SURELY_ENGLISH || word.chars().all(|c| c.is_ascii_uppercase()))
-}
-
-/// A Hindi word too common to be English the Hindi model wrote in its letters, unless its dictionary says it is.
-fn common_hindi(word: &str) -> bool {
-    let word = bare(word);
-    zipf(word, Language::Hindi) >= COMMON_HINDI && english(word).is_none()
-}
-
-const SURELY_ENGLISH: f32 = 3.0;
-const COMMON_HINDI: f32 = 5.0;
-
-fn is_devanagari(word: &str) -> bool {
-    word.chars().any(|c| script_of(c) == Some(Script::Devanagari))
-}
-
-fn is_latin(word: &str) -> bool {
-    word.chars().any(|c| c.is_ascii_alphabetic())
-}
-
-/// Every letter Devanagari and the word common in Hindi (a misheard English word rarely is), and not English.
-fn plainly_hindi(word: &str) -> bool {
-    let word = bare(word);
-    !is_latin(word) && zipf(word, Language::Hindi) >= 5. && english(word).is_none()
-}
-
-/// A word without the punctuation around it.
-fn bare(word: &str) -> &str {
-    word.trim_matches(|c: char| c.is_ascii_punctuation() || c == '।' || c == '॥')
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1082,26 +761,6 @@ mod tests {
     }
 
     #[test]
-    fn the_hinglish_models_english_goes_in_where_the_hindi_one_misheard() {
-        let hindi = "आईल फिनिश द रिपो टू नाइट लेकिन कल सुबह थोड़ा लेट आऊंगा";
-        let hinglish = "I have finished the report tonight, लेकिन काल सुबह थोड़ा लेट आऊंगा.";
-        assert_eq!(with_english_from(hindi, hinglish), "I have finished the report tonight, लेकिन कल सुबह थोड़ा लेट आऊंगा");
-        // Hindi the Hindi model had right stays, however the Hinglish one heard it
-        let hindi = "कुछ मिनट्स मैं वापस आती हूं";
-        let merged = with_english_from(hindi, "कुछ minutes में वो पसंदीदा हूं");
-        assert_eq!(in_english(&merged), "कुछ minutes मैं वापस आती हूं");
-        // English of one or two letters lines up too, but goes in alone only inside English
-        let hindi = "मैं अभी घर से निकल रहा हूँ आई शुड बी देयर इन ट्वेंटी मिनट्स";
-        let hinglish = "मैं अभी घर से निकल रहा हूं। I should be there in twenty minutes.";
-        assert_eq!(with_english_from(hindi, hinglish), "मैं अभी घर से निकल रहा हूँ I should be there in twenty minutes.");
-        let hindi = "आई मीन कितना जल्दी से ये डिक्टेट कर पा रहा है";
-        let hinglish = "I mean कितना जल्दी से he addicted कर पा रहा है";
-        assert_eq!(with_english_from(hindi, hinglish), "I mean कितना जल्दी से ये addicted कर पा रहा है");
-        assert!(worth_reading_hinglish("कल का मीटिंग कैंसल हो गया है नया टाइम मैं आपको बाद में बताऊगा"));
-        assert!(!worth_reading_hinglish("कल हम घर जाएंगे और कंपनी में मिलेंगे"));
-    }
-
-    #[test]
     fn hindi_and_bangla_words_that_sound_english_stay() {
         for text in ["कल काम पर दिन बात थोड़ा पास", "কাল কাজ দিন কথা পাশ মন কেন", "हम आपको बाद में बताएंगे"]
         {
@@ -1131,28 +790,6 @@ mod collisions {
                     println!("{file}\t{word}\t{z}\t{english}\t{ez}");
                 }
             }
-        }
-    }
-
-    #[test]
-    fn english_model_puts_in_its_stretches_of_english_and_leaves_hindi() {
-        // read from the recordings of these lines
-        let cases = [
-            (
-                "प्लीस सैंड वथ थ इन वोसे बा फ्राइदे वर्ना पायमेंट अगले महीने होगा",
-                "Please send me the invoices by Friday.",
-                "Please send me the invoices by Friday. वर्ना पायमेंट अगले महीने होगा",
-            ),
-            (
-                "मैं अभी घर से निकल रहा हूँ ई शुल् बे थेर इन त्वेंटी मैट",
-                "I should be there in twenty minutes.",
-                "मैं अभी घर से निकल रहा हूँ I should be there in twenty minutes.",
-            ),
-            // nothing heard in English: the Hindi stays as it was
-            ("कल का मीटिंग कैंसल हो गया है", "", "कल का मीटिंग कैंसल हो गया है"),
-        ];
-        for (hindi, english, merged) in cases {
-            assert_eq!(with_english_from_english_model(hindi, english), merged, "{hindi}");
         }
     }
 }

@@ -4,6 +4,7 @@
 //! Decides what a finished piece of speech means: text to type, a command to run, or nothing.
 
 use crate::lang::{Language, match_key};
+use std::{collections::HashMap, sync::OnceLock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Edit {
@@ -340,8 +341,8 @@ const ENGLISH: Phrases = Phrases {
     press: &["press", "hit"],
 };
 
-/// First draft, to be checked by native speakers. The Bangla speech model writes borrowed English words in Bangla
-/// script, so "send it" has to be here as সেন্ড ইট too.
+/// First draft, to be checked by native speakers. Borrowed English words are here in Bangla script, and count in
+/// English too ([`BORROWED`]).
 const BANGLA: Phrases = Phrases {
     type_prefix: &["লেখো", "লিখো", "টাইপ করো", "টাইপ"],
     send: &["পাঠাও", "পাঠিয়ে দাও", "সেন্ড করো", "সেন্ড ইট"],
@@ -382,8 +383,8 @@ const BANGLA: Phrases = Phrases {
     press: &[],
 };
 
-/// First draft, to be checked by native speakers. Like Bangla's, the Hindi speech model writes borrowed English words
-/// in its own script: "send it" is सेंड इट here.
+/// First draft, to be checked by native speakers. Borrowed English words are here in
+/// Devanagari, and count in English too ([`BORROWED`]).
 const HINDI: Phrases = Phrases {
     type_prefix: &["लिखो", "टाइप करो", "टाइप"],
     send: &["भेज दो", "भेज दीजिए", "सेंड करो", "सेंड इट", "सेन्ड इट"],
@@ -463,7 +464,7 @@ pub struct AppCatalog {
 
 impl AppCatalog {
     pub fn new(installed: impl IntoIterator<Item = String>) -> Self {
-        let mut names: Vec<(String, String)> = installed.into_iter().map(|n| (match_key(&n), n)).collect();
+        let mut names: Vec<(String, String)> = installed.into_iter().map(|n| (command_key(&n), n)).collect();
         // "open Chrome" for Google Chrome, "open Word" for Microsoft Word
         for maker in ["google ", "microsoft "] {
             let short: Vec<_> = names
@@ -475,16 +476,63 @@ impl AppCatalog {
         }
         for (said, name) in INDIC_APP_NAMES {
             if names.iter().any(|(_, n)| n == name) {
-                names.push((match_key(said), name.to_string()));
+                names.push((command_key(said), name.to_string()));
             }
         }
         Self { names }
     }
 
     pub fn find(&self, said: &str) -> Option<&str> {
-        let key = match_key(said);
+        let key = command_key(said);
         self.names.iter().find(|(k, _)| *k == key).map(|(_, name)| name.as_str())
     }
+}
+
+/// English words said in commands, as Bangla and Hindi write them. The speech models write either ("स्क्रीन लॉक करो",
+/// "Screen lock करो"), and the app puts some back in English itself ("undo करो").
+const BORROWED: &[(&str, &[&str])] = &[
+    ("all", &["অল", "ऑल"]),
+    ("copy", &["কপি", "कॉपी"]),
+    ("down", &["ডাউন", "डाउन"]),
+    ("escape", &["এস্কেপ", "एस्केप"]),
+    ("it", &["ইট", "इट"]),
+    ("line", &["লাইন", "लाइन"]),
+    ("lock", &["লক", "लॉक"]),
+    ("mute", &["মিউট", "म्यूट"]),
+    ("new", &["নিউ", "न्यू"]),
+    ("note", &["নোট"]),
+    ("notes", &["नोट्स"]),
+    ("open", &["ওপেন", "ओपन"]),
+    ("paste", &["পেস্ট", "पेस्ट"]),
+    ("redo", &["রিডু", "रीडू"]),
+    ("refresh", &["রিফ্রেশ", "रिफ्रेश"]),
+    ("reload", &["রিলোড", "रीलोड"]),
+    ("screen", &["স্ক্রিন", "स्क्रीन"]),
+    ("screenshot", &["স্ক্রিনশট", "स्क्रीनशॉट"]),
+    ("scroll", &["স্ক্রল", "स्क्रॉल"]),
+    ("select", &["সিলেক্ট", "सेलेक्ट"]),
+    ("send", &["সেন্ড", "सेंड", "सेन्ड"]),
+    ("shot", &["शॉट"]),
+    ("sound", &["সাউন্ড"]),
+    ("tab", &["ট্যাব", "टैब"]),
+    ("tab টা", &["ট্যাবটা", "tabটা"]),
+    ("type", &["টাইপ", "टाइप"]),
+    ("undo", &["আনডু", "अनडू"]),
+    ("up", &["আপ", "अप"]),
+    ("volume", &["ভলিউম", "वॉल्यूम"]),
+];
+
+/// `text`'s [`match_key`], with English words said in commands in English whichever letters they came in.
+fn command_key(text: &str) -> String {
+    static ENGLISH_OF: OnceLock<HashMap<String, &str>> = OnceLock::new();
+    let key = match_key(text);
+    if key.is_ascii() {
+        return key;
+    }
+    let english_of = ENGLISH_OF.get_or_init(|| {
+        BORROWED.iter().flat_map(|(english, said)| said.iter().map(|s| (match_key(s), *english))).collect()
+    });
+    key.split(' ').map(|word| english_of.get(word).copied().unwrap_or(word)).collect::<Vec<_>>().join(" ")
 }
 
 /// `text` after its first words, if those are `phrase`.
@@ -496,7 +544,7 @@ fn after_phrase<'a>(text: &'a str, phrase: &str) -> Option<&'a str> {
         rest = rest[end..].trim_start();
     }
     let head = &text[..text.len() - rest.len()];
-    (!rest.is_empty() && match_key(head) == match_key(phrase)).then_some(rest)
+    (!rest.is_empty() && command_key(head) == command_key(phrase)).then_some(rest)
 }
 
 /// `text` before its last words, if those are `phrase`.
@@ -508,12 +556,12 @@ fn before_phrase<'a>(text: &'a str, phrase: &str) -> Option<&'a str> {
         rest = rest[..start].trim_end();
     }
     let end = &text[rest.len()..];
-    (!rest.is_empty() && match_key(end) == match_key(phrase)).then_some(rest)
+    (!rest.is_empty() && command_key(end) == command_key(phrase)).then_some(rest)
 }
 
 /// A volume from 0 to 100, if that is all `said` is: "50", "50%", "50 percent", "fifty", "a hundred", "max".
 fn percent(said: &str) -> Option<u8> {
-    let key = match_key(said);
+    let key = command_key(said);
     let mut words: Vec<&str> = key.split_whitespace().collect();
     if words.last() == Some(&"percent") {
         words.pop();
@@ -647,7 +695,7 @@ const KEY_NAMES: &[(&str, Key)] = &[
 /// Keys said by name, if that is all `said` is: modifiers in any order, then one key. "command shift t", "Cmd+C",
 /// "control tab", "enter". A letter, digit or mark needs a modifier with it: "press 1" is more likely talk.
 fn chord(said: &str) -> Option<Chord> {
-    let key = match_key(said);
+    let key = command_key(said);
     let words: Vec<&str> = key.split_whitespace().collect();
     let mut chord = Chord::key(Key::Escape);
     let mut found = None;
@@ -705,9 +753,9 @@ fn chord(said: &str) -> Option<Chord> {
 }
 
 /// The commands after the wake word other than editing, if `text` is one: tabs, scrolling, sound, screen, keys by name
-/// and meeting notes. `key` is `text`'s [`match_key`].
+/// and meeting notes. `key` is `text`'s [`command_key`].
 fn awake_command(text: &str, key: &str, phrases: &Phrases) -> Option<Route> {
-    let is = |list: &[&str]| list.iter().any(|p| match_key(p) == key);
+    let is = |list: &[&str]| list.iter().any(|p| command_key(p) == key);
     if let Some((action, _)) = phrases.actions.iter().find(|(_, said)| is(said)) {
         return Some(Route::Do(*action));
     }
@@ -724,15 +772,22 @@ fn awake_command(text: &str, key: &str, phrases: &Phrases) -> Option<Route> {
 /// What `text` means. Commands in every language of `languages` work, whichever one the speech model listens for.
 pub fn route(text: &str, heard: Heard, languages: &[Language], apps: &AppCatalog) -> Route {
     let text = text.trim();
-    let key = match_key(text);
+    let key = command_key(text);
     if key.is_empty() {
         return Route::Ignored;
     }
     if heard == Heard::PushToTalk {
         return Route::Type(text.to_string());
     }
-    let is = |list: &[&str]| list.iter().any(|p| match_key(p) == key);
+    let is = |list: &[&str]| list.iter().any(|p| command_key(p) == key);
     let mut not_found = None;
+
+    // "type" with nothing after it yet, in any language: "type करो" isn't "करो" to type
+    let only_type = languages.iter().any(|l| is(phrases(*l).type_prefix));
+    // the longest that fits, as English's and Bangla's "type" start Hindi's "type करो" too
+    let to_type = (languages.iter().flat_map(|l| phrases(*l).type_prefix))
+        .filter_map(|p| Some((p.split(' ').count(), after_phrase(text, p)?)))
+        .max_by_key(|(words, _)| *words);
 
     for phrases in languages.iter().map(|l| phrases(*l)) {
         // whole sentences only: "I'll send it tomorrow" must never press Enter
@@ -750,11 +805,10 @@ pub fn route(text: &str, heard: Heard, languages: &[Language], apps: &AppCatalog
         {
             return command;
         }
-        // "type" with nothing after it yet
-        if is(phrases.type_prefix) {
+        if only_type {
             continue;
         }
-        if let Some(rest) = phrases.type_prefix.iter().find_map(|p| after_phrase(text, p)) {
+        if let Some((_, rest)) = to_type {
             return Route::Type(rest.to_string());
         }
         let name = (phrases.open_prefix.iter().find_map(|p| after_phrase(text, p)))
@@ -853,18 +907,15 @@ fn asked(
             return (head, Some(Command::Send));
         }
     }
-    // the Bangla and Hindi models write no punctuation: there only the borrowed "send it" ends a message, as "পাঠাও" and
-    // "भेज दो" are just as likely part of it ("ওকে টাকাটা পাঠাও", "उसे पैसे भेज दो": send him the money)
-    let send_it: &[(Language, &str)] =
-        &[(Language::Bangla, "সেন্ড ইট"), (Language::Hindi, "सेंड इट"), (Language::Hindi, "सेन्ड इट")];
-    for (language, said) in send_it {
-        if languages.contains(language)
-            // a word of its own: "রিসেন্ড ইট" is no "send it"
-            && let Some(head) = body.strip_suffix(said).filter(|head| head.ends_with(char::is_whitespace)).map(str::trim_end)
-            && head.split_whitespace().count() >= 2
-        {
-            return (head.to_string(), Some(Command::Send));
-        }
+    // Bangla and Hindi often come with no punctuation: there only the borrowed "send it" ends a message, as "পাঠাও" and
+    // "भेज दो" are just as likely part of it ("ওকে টাকাটা পাঠাও", "उसे पैसे भेज दो": send him the money). In English
+    // it's as likely too ("can you send it"), so there must be Bangla or Hindi in it.
+    if languages.iter().any(|l| *l != Language::English)
+        && body.chars().any(|c| ('\u{0900}'..='\u{09FF}').contains(&c))
+        && let Some(head) = before_phrase(body, "send it")
+        && head.split_whitespace().count() >= 2
+    {
+        return (head.to_string(), Some(Command::Send));
     }
     (text.to_string(), None)
 }
@@ -914,13 +965,13 @@ const THANKING: &[&str] = &[
 
 /// A request without the words that only ask nicely around it, in words alone; None if there were none, or nothing else.
 fn without_courtesy(text: &str) -> Option<String> {
-    let mut words: Vec<String> = match_key(text).split(' ').map(str::to_string).collect();
+    let mut words: Vec<String> = command_key(text).split(' ').map(str::to_string).collect();
     let starts = |words: &[String], phrase: &str| {
-        let said: Vec<String> = match_key(phrase).split(' ').map(str::to_string).collect();
+        let said: Vec<String> = command_key(phrase).split(' ').map(str::to_string).collect();
         words.starts_with(&said).then_some(said.len())
     };
     let ends = |words: &[String], phrase: &str| {
-        let said: Vec<String> = match_key(phrase).split(' ').map(str::to_string).collect();
+        let said: Vec<String> = command_key(phrase).split(' ').map(str::to_string).collect();
         words.ends_with(&said).then_some(said.len())
     };
     let before = words.len();
@@ -1336,6 +1387,42 @@ mod tests {
         assert_eq!(run("स्क्रीन लॉक करो", Heard::Awake), did(Action::LockScreen));
         assert_eq!(run("नोट्स लेना शुरू करो", Heard::Awake), Route::Notes { start: true });
         assert_eq!(run("अगला गाना बहुत अच्छा था", Heard::Awake), Route::Unrecognised);
+    }
+
+    #[test]
+    fn commands_with_english_words_count_in_either_letters() {
+        for (said, action) in [
+            ("Screen lock करो.", Action::LockScreen),
+            ("screen लॉक करो", Action::LockScreen),
+            ("Screenshot लो.", Action::Screenshot),
+            ("नया tab खोलो.", Action::NewTab),
+            ("tab টা বন্ধ করো।", Action::CloseTab),
+            ("নতুন tab খোলো।", Action::NewTab),
+            ("Volume कम करो.", Action::VolumeDown),
+        ] {
+            assert_eq!(asked(said), (String::new(), Some(Command::Do(action))), "{said}");
+        }
+        let edit = |edit| (String::new(), Some(Command::Edit(edit)));
+        assert_eq!(dictated("Undo करो."), edit(Edit::Undo));
+        assert_eq!(dictated("undo করো"), edit(Edit::Undo));
+        assert_eq!(dictated("नई line."), edit(Edit::NewLine));
+        assert_eq!(dictated("Slack open करो."), (String::new(), Some(Command::Open("Slack".into()))));
+        let sent = |s: &str| (s.to_string(), Some(Command::Send));
+        assert_eq!(dictated("मैं थोड़ी देर में आ रहा हूँ send it."), sent("मैं थोड़ी देर में आ रहा हूँ"));
+        assert_eq!(dictated("আমি একটু পরে আসছি send ইট"), sent("আমি একটু পরে আসছি"));
+        assert_eq!(dictated("can you please send it"), ("can you please send it".into(), None), "English is text");
+        // every phrase still works once its English words are back in English
+        for (language, phrases) in [(Language::Bangla, &BANGLA), (Language::Hindi, &HINDI)] {
+            let all = (phrases.edits.iter().flat_map(|(_, said)| said.iter()))
+                .chain(phrases.actions.iter().flat_map(|(_, said)| said.iter()))
+                .chain(phrases.send.iter().chain(phrases.start_notes).chain(phrases.stop_notes));
+            for phrase in all {
+                let written = crate::spelled_english::in_english(phrase);
+                let does = |text: &str| request(text, &[language], &AppCatalog::default(), true);
+                assert_eq!(does(&written), does(phrase), "{phrase}, written {written}");
+                assert!(does(phrase).1.is_some(), "{phrase}");
+            }
+        }
     }
 
     #[test]

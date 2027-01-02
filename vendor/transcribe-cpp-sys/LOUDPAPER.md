@@ -7,7 +7,7 @@ This folder is [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp
 2027, for Cohere Transcribe 2.0 only; each change has "Loudpaper" in a comment beside it:
 
 - `src/arch/cohere_v2/model.cpp`, `cohere_v2.h` and `capabilities.cpp`: the model can be given names and words to listen
-  for, as Parakeet could already. The first piece of one gets a push of 2 and the rest 4, in natural-log units.
+  for, as Parakeet could already. The first piece of one gets a push of 4 and the rest 6, in natural-log units.
 - `src/transcribe-phrase-boost.h` and `.cpp`: a word's first piece may have a push of its own.
 - `src/arch/cohere_v2/model.cpp`: each token says how sure the model was of it, and reading stops when the text starts
   to repeat itself.

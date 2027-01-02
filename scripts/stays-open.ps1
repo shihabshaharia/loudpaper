@@ -100,4 +100,16 @@ Get-Content stays/demo.log -Tail 25
 Say "dictated with no window open" ([bool](Select-String -Path stays/demo.log -Pattern "ready .* s after it was asked for" -Quiet))
 Say "Quit ends it" ($app.HasExited)
 "it ran for $([int]((Get-Date) - $began).TotalSeconds) s"
+# four minutes without a stop, as hands-free: a long one once ended the app on the Mac. With all three languages, each
+# model is loaded and has its say about which was spoken.
+"setup = done`nlanguages = English, Bangla, Hindi" | Set-Content stays/settings.txt
+$long = "$PWD/stays/long.wav"
+python -c "import sys, wave; r = wave.open(sys.argv[1]); w = wave.open(sys.argv[2], 'wb'); w.setparams(r.getparams()); d = r.readframes(r.getnframes()); [w.writeframes(d) for _ in range(32)]; w.close()" $clip $long
+$app = Start-Process $Program "--demo", "`"$long`"" -PassThru -NoNewWindow -RedirectStandardError stays/long.log -RedirectStandardOutput stays/long.out.log
+$app.WaitForExit(480000) | Out-Null
+Get-Content stays/long.log -Tail 25
+Say "four minutes were read" ([bool](Select-String -Path stays/long.log -Pattern "ready .* s after it was asked for" -Quiet))
+Say "and it went on until it was done" ($app.HasExited -and $app.ExitCode -eq 0)
+Say "nothing in the log says it broke" (-not (Select-String -Path stays/long.log -Pattern "panicked" -Quiet))
+if (-not $app.HasExited) { Stop-Process $app }
 exit $wrong

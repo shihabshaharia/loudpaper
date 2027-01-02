@@ -32,12 +32,13 @@ pub fn keep() {
     if !is_lost() {
         return;
     }
+    let name = if crate::settings::is_test_copy() { "Loudpaper Test" } else { "Loudpaper" };
     let folder = if cfg!(target_os = "macos") {
         std::env::home_dir().map(|home| home.join("Library/Logs"))
     } else {
         crate::store::local_data()
     };
-    let Some(file) = folder.map(|folder| folder.join("Loudpaper").join("Loudpaper.log")) else { return };
+    let Some(file) = folder.map(|folder| folder.join(name).join("Loudpaper.log")) else { return };
     if start(&file).is_err() {
         return;
     }

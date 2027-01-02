@@ -265,6 +265,12 @@ pub fn keep_place(_window: &Window) -> impl FnOnce() + use<> {
     || {}
 }
 
+// TODO(windows): GetWindowPlacement, kept beside the settings
+#[cfg(not(target_os = "macos"))]
+pub fn keep_place(_window: &Window) -> impl FnOnce() + use<> {
+    || {}
+}
+
 #[cfg(not(target_os = "macos"))]
 fn mouse(window: &Window) -> Option<(Point<Pixels>, bool)> {
     use windows::Win32::{

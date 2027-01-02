@@ -10,6 +10,15 @@ sherpa-onnx 2.0.4 comes as libraries built by its authors, with these inside.
 | utf8proc, Copyright (c) 2014-2021 Steven G. Johnson, Jiahao Chen, Tony Kelman, Jonas Fonseca, and other contributors; Copyright (c) 2009, 2013 Public Software Group e. V., Berlin, Germany | MIT, below; its Unicode data has a notice of its own, below |
 | KISS FFT, Copyright (c) 2003-2010 Mark Borgerding | BSD 3-Clause, below |
 
+transcribe.cpp, which reads English with Cohere's model, is built from source in this repo, with these inside.
+
+| Part | Licence |
+| --- | --- |
+| transcribe.cpp, Copyright (c) 2026 The transcribe.cpp authors | MIT, below |
+| ggml, Copyright (c) 2023-2026 The ggml authors | MIT, below |
+| miniz, Copyright 2013-2014 RAD Game Tools and Valve Software; Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC | MIT, below |
+| Silero VAD, Copyright (c) 2020-present Silero Team | MIT, below |
+
 ONNX Runtime has other projects' code in it too: its own list is
 https://github.com/microsoft/onnxruntime/blob/main/ThirdPartyNotices.txt
 

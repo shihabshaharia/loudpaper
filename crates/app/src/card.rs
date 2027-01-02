@@ -57,6 +57,8 @@ enum Kind {
     Coming,
     /// The app closed while notes were being taken.
     GoOn,
+    /// The app closed in the middle of a dictation.
+    CutOff,
     /// Quit Completely, while notes are being taken.
     Quitting,
     /// The same, while the last ones are finished.
@@ -172,6 +174,11 @@ impl Card {
     /// The app closed while it was taking notes of this one: go on with them?
     pub fn go_on(title: SharedString) -> Self {
         Self::new("Resume your notes?".into(), title, Kind::GoOn)
+    }
+
+    /// The app closed in the middle of a dictation this long: type the rest of it out?
+    pub fn cut_off(length: &str) -> Self {
+        Self::new("Finish your dictation?".into(), format!("{length}, cut off").into(), Kind::CutOff)
     }
 
     /// The summary of the meeting `title` is ready, and has this many things to do.
@@ -355,6 +362,11 @@ impl Render for Card {
                 .pr(px(3.))
                 .child(button("no", "Not now", false).h(px(32.)).on_click(answer(false)))
                 .child(button("yes", "Resume", true).on_click(answer(true))),
+            Kind::CutOff => buttons
+                .gap(px(6.))
+                .pr(px(3.))
+                .child(button("no", "Delete it", false).h(px(32.)).on_click(answer(false)))
+                .child(button("yes", "Finish it", true).on_click(answer(true))),
             Kind::Coming => buttons
                 .gap(px(4.))
                 .child(button("yes", "Join & take notes", true).on_click(answer(true)))

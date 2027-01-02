@@ -208,7 +208,7 @@ impl MeetingsWindow {
         wish(Wish::Say);
         if which != MicBox::Question {
             // the model's ready for when they stop talking
-            crate::tidy::warm();
+            crate::tidy::warm(voice_core::settings::Tidy::Mac);
         }
         self.mic = Some(Say { into: which, reading: false });
         window.focus(&self.field_of(which).read(cx).focus_handle(cx), cx);

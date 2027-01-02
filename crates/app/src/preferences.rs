@@ -4,9 +4,11 @@
 //! The Settings pages, in the main window. Each choice is saved as it's made; the app picks it up from there, and what
 //! the menu or the pill changes shows here.
 
+mod find;
 mod licences;
 mod pages;
 
+pub use find::{SETTINGS, matching};
 pub use pages::{REPORT, WHATS_NEW};
 
 use crate::{
@@ -16,7 +18,7 @@ use crate::{
     meetings_window::{self, Wish, field::TextField, wish},
     mic::{self, Microphone},
     onboarding::{self, MICROPHONE_SETTINGS, open_settings},
-    settings,
+    quieter, settings,
     shortcut::recording::{Asking, Look},
     system_audio, text_box, updates, word_list,
 };
@@ -41,6 +43,9 @@ use voice_core::{
 /// Long enough for "Hey Loudpaper", short enough to say in one breath.
 const LONGEST_WAKE_WORD: usize = 24;
 const LONGEST_WORD: usize = 200;
+const LONGEST_SEARCH: usize = 60;
+/// How long a setting that was found stays lit.
+const LIT_FOR: Duration = Duration::from_millis(2200);
 /// How often it looks at what changes outside the app: permissions, microphones, the word list.
 const LOOK_EVERY: Duration = Duration::from_secs(2);
 
@@ -48,6 +53,8 @@ const LOOK_EVERY: Duration = Duration::from_secs(2);
 pub enum Page {
     General,
     Dictation,
+    /// The microphone, other sound during a dictation, and Loudpaper's own.
+    Sound,
     Meetings,
     Words,
     /// Letters in each app, from the Dictation page.
@@ -70,6 +77,9 @@ enum Choosing {
     /// How long before a meeting it's offered to join it.
     Remind,
     Microphone,
+    /// What happens to other sound during a dictation.
+    OtherSound,
+    QuietTo,
     Languages,
     /// The model that reads English.
     English,
@@ -103,6 +113,8 @@ pub struct Preferences {
     microphones: Vec<Microphone>,
     /// The Mac's own choice of them.
     default_microphone: Option<Microphone>,
+    /// What sound comes out of, and whether its volume can be changed.
+    speaker: quieter::Out,
     checks: Checks,
     /// System audio: 0 allowed, 1 turned off, 2 not asked yet.
     other_side: i64,
@@ -115,6 +127,11 @@ pub struct Preferences {
     asking: Option<Asking>,
     wake_word: Entity<TextField>,
     new_word: Entity<TextField>,
+    /// What's looked for in Settings, and which of those found is chosen.
+    search: Entity<TextField>,
+    chosen: usize,
+    /// Since when a setting that was found is lit.
+    lit: Option<Instant>,
     /// Giving their own Gemini key.
     adding: Adding,
     /// Their own Claude or Codex, being tried for the summaries.
@@ -141,10 +158,15 @@ impl Preferences {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let wake_word = cx.new(|cx| TextField::bare(LONGEST_WAKE_WORD, "", cx));
         let new_word = cx.new(|cx| TextField::bare(LONGEST_WORD, "Add a name or word", cx));
+        let search = cx.new(|cx| TextField::bare(LONGEST_SEARCH, "Search settings", cx));
         let typed = wake_word.read(cx).focus_handle(cx);
         let watching = vec![
             cx.on_blur(&typed, window, |this, window, cx| this.save_wake_word(window, cx)),
             cx.observe(&new_word, |_, _, cx| cx.notify()),
+            cx.observe(&search, |this, _, cx| {
+                this.chosen = 0;
+                cx.notify();
+            }),
         ];
         let saved = settings::load();
         wake_word.update(cx, |field, cx| field.fill(&saved.wake_word, window, cx));
@@ -156,6 +178,7 @@ impl Preferences {
             looked: Instant::now(),
             microphones: Vec::new(),
             default_microphone: None,
+            speaker: quieter::Out::Works,
             checks: onboarding::checks(),
             other_side: system_audio::permission(),
             at_login: None,
@@ -166,6 +189,9 @@ impl Preferences {
             asking: None,
             wake_word,
             new_word,
+            search,
+            chosen: 0,
+            lit: None,
             adding: Adding::No,
             trying: None,
             problem: None,
@@ -186,6 +212,8 @@ impl Preferences {
         self.save_wake_word(window, cx);
         self.page = page;
         self.choosing = None;
+        self.lit = None;
+        find::put_out();
         if self.adding != Adding::Checking {
             self.adding = Adding::No;
         }
@@ -196,6 +224,39 @@ impl Preferences {
         self.reading_scroll.reset(self.reading.len() + 1);
         window.focus(&self.focus, cx);
         self.look_outside();
+        cx.notify();
+    }
+
+    /// Shows one of [`SETTINGS`]: its page, scrolled to it, lit for a moment.
+    pub fn show(&mut self, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.search.update(cx, |field, cx| field.clear(window, cx));
+        let Some(page) = SETTINGS[n].page else { return cx.emit(Went::ToAiApps) };
+        cx.emit(Went::Here);
+        self.go(page, window, cx);
+        find::light(n, &self.scroll);
+        self.lit = Some(Instant::now());
+    }
+
+    /// The keys of the box to look for a setting in.
+    fn search_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let field = self.search.read(cx);
+        let held = &event.keystroke.modifiers;
+        if field.is_composing() || held.platform || held.control || held.alt {
+            return;
+        }
+        let found = matching(field.text());
+        match event.keystroke.key.as_str() {
+            "down" => self.chosen = (self.chosen + 1).min(found.len().saturating_sub(1)),
+            "up" => self.chosen = self.chosen.saturating_sub(1),
+            "enter" => match found.get(self.chosen) {
+                Some(n) => self.show(*n, window, cx),
+                None => return,
+            },
+            "escape" if !field.text().is_empty() => self.search.update(cx, |field, cx| field.clear(window, cx)),
+            "escape" => window.focus(&self.focus, cx),
+            _ => return,
+        }
+        cx.stop_propagation();
         cx.notify();
     }
 
@@ -217,6 +278,10 @@ impl Preferences {
             Look::Same => {}
             Look::Changed => cx.notify(),
             Look::Chosen(key) => self.change(cx, |s| s.talk_key = key),
+        }
+        if self.lit.take_if(|since| since.elapsed() >= LIT_FOR).is_some() {
+            find::put_out();
+            cx.notify();
         }
         if self.news != updates::news() {
             self.news = updates::news();
@@ -249,10 +314,11 @@ impl Preferences {
                 set(&mut self.other_side, system_audio::permission(), &mut changed);
                 set(&mut self.at_login, login_item::state(), &mut changed);
             }
-            Page::Dictation => {
-                set(&mut self.checks, onboarding::checks(), &mut changed);
+            Page::Dictation => set(&mut self.checks, onboarding::checks(), &mut changed),
+            Page::Sound => {
                 set(&mut self.microphones, mic::all(), &mut changed);
                 set(&mut self.default_microphone, mic::the_default(), &mut changed);
+                set(&mut self.speaker, quieter::out(), &mut changed);
             }
             Page::Words => set(&mut self.words, word_list::load(), &mut changed),
             Page::Meetings => set(&mut self.calendar, calendar::permission(), &mut changed),
@@ -378,7 +444,7 @@ impl Preferences {
     }
 
     fn allow_pasting(&mut self) {
-        crate::deliver::ask_for_accessibility();
+        crate::onboarding::let_it_paste();
     }
 
     fn show_notes_folder(&mut self, cx: &mut Context<Self>) {

@@ -33,7 +33,6 @@ struct Target<'a> {
 
 /// `text` with words that sound like one of `words`, and aren't everyday ones, spelled as on the list.
 pub fn spell_by_sound(text: &str, words: &[Word]) -> String {
-    let letters = |s: &str| s.chars().filter(char::is_ascii_alphabetic).collect::<String>().to_ascii_lowercase();
     let targets: Vec<Target> = words
         .iter()
         .filter(|word| !word.spelling.chars().any(|c| c.is_alphabetic() && !c.is_ascii()))
@@ -93,6 +92,152 @@ pub fn spell_by_sound(text: &str, words: &[Word]) -> String {
     }
     out.push_str(&text[at..]);
     out
+}
+
+/// How unlike what was read a listed word may sound when the model, listening for the list, wrote it there. Farther than
+/// [`UNLIKE`], as it was heard as well.
+const HEARD_UNLIKE: f32 = 0.35;
+/// And than one everyday word: in meetings, most of those the model made a name of weren't it.
+const HEARD_UNLIKE_EVERYDAY: f32 = 0.2;
+
+/// Whether listening for `words` could change what was read: something in `text` isn't one of them but sounds like it.
+pub fn worth_hearing_again(text: &str, words: &[String]) -> bool {
+    let (spans, targets) = (spans(text), listed(words));
+    let heard: Vec<String> = spans.iter().map(|(from, to)| letters(without_s(&text[*from..*to]))).collect();
+    (0..heard.len()).any(|at| {
+        targets.iter().any(|target| {
+            (1..=target.words + 1).any(|n| heard.get(at..at + n).is_some_and(|run| target.fits(run).is_some()))
+        })
+    })
+}
+
+/// `text`, with the listed `words` that the model wrote in `again`, where it was listening for them. Only those, and only
+/// in place of something that sounds like them: listening for names, it bends ordinary words to them too.
+pub fn with_words_heard(text: &str, again: &str, words: &[String]) -> String {
+    let targets = listed(words);
+    let (spans, others) = (spans(text), spans(again));
+    let read = |text: &str, spans: &[(usize, usize)]| -> Vec<String> {
+        spans.iter().map(|(from, to)| letters(without_s(&text[*from..*to]))).collect()
+    };
+    let (heard, heard_again) = (read(text, &spans), read(again, &others));
+    let listed_already: HashSet<&str> = targets.iter().map(|target| target.letters.as_str()).collect();
+    let pairs = in_both(&heard, &heard_again);
+    let mut swaps: Vec<(usize, usize, &str)> = Vec::new();
+    let mut at = 0;
+    while at < heard_again.len() {
+        let found = targets.iter().filter_map(|target| {
+            let n = (1..=target.words + 1)
+                .find(|n| heard_again.get(at..at + n).is_some_and(|run| run.concat() == target.letters))?;
+            Some((n, target))
+        });
+        let Some((n, target)) = found.max_by_key(|(n, _)| *n) else {
+            at += 1;
+            continue;
+        };
+        // what was read between the words on both sides that both have
+        let from = pairs.iter().rev().find(|(_, b)| *b < at).map_or(0, |(a, _)| a + 1);
+        let to = pairs.iter().find(|(_, b)| *b >= at + n).map_or(heard.len(), |(a, _)| *a);
+        let from = from.max(swaps.last().map_or(0, |(_, to, _)| *to));
+        let there =
+            || (from..to).flat_map(|a| (1..=target.words + 1).map(move |n| (a, a + n))).filter(|(_, b)| *b <= to);
+        // it may be there already, or be taken for itself
+        if !there().any(|(a, b)| heard[a..b].concat() == target.letters) {
+            let best = there()
+                .filter(|(a, b)| !heard[*a..*b].iter().any(|word| listed_already.contains(word.as_str())))
+                .filter_map(|(a, b)| Some((target.fits(&heard[a..b])?, a, b)))
+                .min_by(|a, b| a.0.total_cmp(&b.0));
+            if let Some((_, a, b)) = best {
+                swaps.push((a, b, target.spelling));
+            }
+        }
+        at += n;
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut done = 0;
+    for (a, b, spelling) in swaps {
+        let (from, to) = (spans[a].0, spans[b - 1].1);
+        out.push_str(&text[done..from]);
+        out.push_str(spelling);
+        out.push_str(&text[from + without_s(&text[from..to]).len()..to]);
+        done = to;
+    }
+    out.push_str(&text[done..]);
+    out
+}
+
+/// A listed word, to be found where something that sounds like it was read.
+struct Listed<'a> {
+    spelling: &'a str,
+    letters: String,
+    sounds: Vec<char>,
+    words: usize,
+}
+
+impl Listed<'_> {
+    /// How unlike it these words sound, if they're near enough to be it.
+    fn fits(&self, run: &[String]) -> Option<f32> {
+        let whole = run.concat();
+        let there = |n| run.windows(n).any(|part| part.concat() == self.letters);
+        if whole.is_empty() || (1..=run.len()).any(there) {
+            return None;
+        }
+        let apart = self.apart(&whole);
+        let near = match run {
+            [word] if commonness(word) >= EVERYDAY => apart <= HEARD_UNLIKE_EVERYDAY,
+            [_] => apart <= HEARD_UNLIKE,
+            // it's only all of them if it's less like each alone
+            _ => apart <= HEARD_UNLIKE && run.iter().all(|word| apart < self.apart(word)),
+        };
+        near.then_some(apart)
+    }
+
+    /// From 0, the same sounds, to 1, none of them.
+    fn apart(&self, heard: &str) -> f32 {
+        let heard = sounds(heard);
+        distance(&heard, &self.sounds) / heard.len().max(self.sounds.len()) as f32
+    }
+}
+
+fn listed(words: &[String]) -> Vec<Listed<'_>> {
+    let mut seen = HashSet::new();
+    let words = words.iter().filter(|word| !word.chars().any(|c| c.is_alphabetic() && !c.is_ascii()));
+    words
+        .map(|word| (word, letters(word)))
+        .filter(|(_, letters)| seen.insert(letters.clone()))
+        .map(|(word, letters)| Listed {
+            spelling: word,
+            sounds: sounds(&letters),
+            letters,
+            words: word.split_whitespace().count(),
+        })
+        .filter(|word| word.sounds.len() >= LEAST_SOUNDS)
+        .collect()
+}
+
+/// The words both have, in the same order, as many as can be: where each is in `a` and in `b`.
+fn in_both(a: &[String], b: &[String]) -> Vec<(usize, usize)> {
+    let mut most = vec![vec![0_u32; b.len() + 1]; a.len() + 1];
+    for i in (0..a.len()).rev() {
+        for j in (0..b.len()).rev() {
+            most[i][j] = if a[i] == b[j] { most[i + 1][j + 1] + 1 } else { most[i + 1][j].max(most[i][j + 1]) };
+        }
+    }
+    let (mut pairs, mut i, mut j) = (Vec::new(), 0, 0);
+    while i < a.len() && j < b.len() {
+        if a[i] == b[j] {
+            pairs.push((i, j));
+            (i, j) = (i + 1, j + 1);
+        } else if most[i + 1][j] >= most[i][j + 1] {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    pairs
+}
+
+fn letters(text: &str) -> String {
+    text.chars().filter(char::is_ascii_alphabetic).collect::<String>().to_ascii_lowercase()
 }
 
 /// Without the 's of "Nasrat's".
@@ -279,5 +424,64 @@ mod tests {
     fn a_name_thats_right_already_stays() {
         check("Nusrat and Nasrat", "Nusrat", "Nusrat and Nusrat");
         check("Rehan met Rihan", "Rehan\nRihan", "Rehan met Rihan");
+    }
+
+    #[track_caller]
+    fn check_again(text: &str, again: &str, words: &[&str], typed: &str) {
+        let words: Vec<String> = words.iter().map(|w| w.to_string()).collect();
+        assert_eq!(with_words_heard(text, again, &words), typed);
+        assert!(text == typed || worth_hearing_again(text, &words));
+    }
+
+    #[test]
+    fn a_listed_word_heard_the_second_time_is_taken_where_it_sounds_alike() {
+        check_again("Ask knows rat about it.", "Ask Nusrat about it.", &["Nusrat"], "Ask Nusrat about it.");
+        check_again(
+            "I saw Deb Asheesh's notes, yes.",
+            "I saw Debashish's notes, yes.",
+            &["Debashish"],
+            "I saw Debashish's notes, yes.",
+        );
+        check_again("Nozrat and Raffy came", "Nusrat and Ravi came", &["Nusrat", "Ravi"], "Nusrat and Ravi came");
+    }
+
+    #[test]
+    fn nothing_else_from_the_second_time_is_taken() {
+        check_again("We ship it on Monday.", "We shipped on a Monday.", &["Nusrat"], "We ship it on Monday.");
+        // nothing there sounds like it
+        check_again("The meeting is at ten.", "Nusrat is at ten.", &["Nusrat"], "The meeting is at ten.");
+        check_again("Yes.", "Yes. Nusrat Nusrat", &["Nusrat"], "Yes.");
+        // somewhere else in the sentence
+        check_again(
+            "Nozrat said the bill is due",
+            "Nozrat said the bill is Nusrat",
+            &["Nusrat"],
+            "Nozrat said the bill is due",
+        );
+        // an everyday word, and not near enough
+        check_again("We need a doctor today", "We need a Victor today", &["Victor"], "We need a doctor today");
+        check_again("", "Nusrat", &["Nusrat"], "");
+        check_again("Nozrat", "", &["Nusrat"], "Nozrat");
+        check_again("Nozrat", "Nusrat", &[], "Nozrat");
+    }
+
+    #[test]
+    fn another_listed_word_that_was_read_stays() {
+        check_again("Rihan came", "Rehan came", &["Rehan", "Rihan"], "Rihan came");
+    }
+
+    #[test]
+    fn a_word_thats_there_already_isnt_written_twice() {
+        check_again("Nusrat asked", "Nusrat asked", &["Nusrat"], "Nusrat asked");
+        check_again("nusrat nozrat", "Nusrat", &["Nusrat"], "nusrat nozrat");
+    }
+
+    #[test]
+    fn listening_again_is_only_worth_it_near_a_listed_word() {
+        let words = ["Nusrat".to_string(), "Debashish".to_string()];
+        assert!(worth_hearing_again("Ask Nozrat", &words));
+        assert!(!worth_hearing_again("Ask Nusrat", &words));
+        assert!(!worth_hearing_again("We could go home", &words));
+        assert!(!worth_hearing_again("", &words) && !worth_hearing_again("Ask Nozrat", &[]));
     }
 }

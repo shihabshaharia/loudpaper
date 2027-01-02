@@ -18,7 +18,7 @@ mod voiceprint;
 
 pub use language_id::LanguageId;
 pub use listener::{Eagerness, Heard, Listener};
-pub use models::{English, Models, Parakeet};
+pub use models::{English, Models, Parakeet, runs_cohere};
 pub use spotter::Spotter;
 pub use threads::threads;
 pub use transcriber::Transcriber;

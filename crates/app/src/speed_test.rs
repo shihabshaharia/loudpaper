@@ -4,9 +4,10 @@
 //! `loudpaper --speed-test`: how fast the English models read on this computer, written to a file to show. The sentence
 //! they read is said by the computer's own voice, so nobody's words are in it, and nothing is sent anywhere.
 
-use std::{fmt::Write, fs, path::PathBuf, time::Instant};
+use std::{fmt::Write, fs, time::Instant};
 use voice_speech::{Models, Parakeet, Transcriber};
 
+#[cfg(windows)]
 const SENTENCE: &str = "Please send the second draft to the whole team before lunch tomorrow, and tell them that we \
                         moved the meeting to Thursday afternoon because two people are away.";
 /// Each reads this many times after the first, and the middle one counts.
@@ -67,6 +68,9 @@ pub fn run(models: &Models, recording: Option<String>) {
     try_one("Parakeet, quicker search, 4 threads", &|| {
         Transcriber::parakeet_with(models, Parakeet::V2English, 4, false)
     });
+    // not their language, but as long a recording: they write less of it, so these are only about as slow as the real thing
+    try_one("Bangla", &|| Transcriber::bangla(models));
+    try_one("Hindi", &|| Transcriber::hindi(models));
     finish(&said);
 }
 
@@ -93,7 +97,8 @@ pub fn full_speed() {
 
 #[cfg(windows)]
 mod system {
-    use super::{PathBuf, SENTENCE};
+    use super::SENTENCE;
+    use std::path::PathBuf;
     use windows::Win32::System::{
         SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX},
         Threading::{

@@ -26,13 +26,13 @@ use serde_json::json;
 use std::{
     path::{Path, PathBuf},
     sync::Mutex,
-    time::{Duration, SystemTime},
+    time::{Duration, Instant, SystemTime},
 };
 use voice_core::settings::{OwnAi, Settings};
-use voice_notes::{Engine, Error, Meeting, Message, Role, chat, day, engine::guess, meeting::id_from};
+use voice_notes::{Engine, Error, Meeting, Message, Role, ask::gather, chat, day, engine::guess, meeting::id_from};
 
 pub use models::{Model, all as models};
-pub use run::{stop_all, stop_asking};
+pub use run::{Early, stop_all, stop_asking};
 pub use slack::{Found, Promised, check_slack};
 
 /// What it may call of Loudpaper's.
@@ -295,14 +295,26 @@ impl Server {
     }
 }
 
+/// Their Claude, started to do what `about` says to a few lines it's given later.
+pub fn early(about: &str) -> Result<Early, String> {
+    let program = program(OwnAi::Claude).ok_or(Trouble::NotInstalled);
+    program.and_then(|program| Early::claude(&program, about)).map_err(|trouble| trouble.says(OwnAi::Claude))
+}
+
 /// Ask, answered by whoever they chose: the model on this Mac (or Gemini) until they choose one of their own.
 pub struct Chosen;
 
 impl AskBackend for Chosen {
-    fn ask(&self, question: &str, before: &[(String, String)], scope: Scope) -> Result<(String, Vec<PathBuf>), String> {
+    fn ask(
+        &self,
+        question: &str,
+        before: &[(String, String)],
+        scope: Scope,
+        so_far: &dyn Fn(&str),
+    ) -> Result<(String, Vec<PathBuf>), String> {
         match answers_by() {
-            None => LocalAsk.ask(question, before, scope),
-            Some(ai) => ask(ai, question, before, &scope),
+            None => LocalAsk.ask(question, before, scope, so_far),
+            Some(ai) => ask(ai, question, before, &scope, so_far),
         }
     }
 }
@@ -313,11 +325,13 @@ fn ask(
     question: &str,
     before: &[(String, String)],
     scope: &Scope,
+    so_far: &dyn Fn(&str),
 ) -> Result<(String, Vec<PathBuf>), String> {
     let says = |trouble: Trouble| trouble.says(ai);
     let program = program(ai).ok_or(Trouble::NotInstalled).map_err(says)?;
     let server = ai_apps::server().filter(|server| server.is_file());
-    ask_with(ai, &program, server, &going_on(question, before), scope)
+    let last = before.last().map(|(asked, _)| asked.as_str());
+    ask_with(ai, &program, server, (&going_on(question, before), question, last), scope, so_far)
 }
 
 /// The question, after the last few asked before it and what was answered: "and what about Riley?" says little alone.
@@ -338,8 +352,10 @@ fn ask_with(
     ai: OwnAi,
     program: &Path,
     server: Option<PathBuf>,
-    question: &str,
+    // as it's asked, with those before it; by itself, to look for; and the one before
+    (question, sought, last): (&str, &str, Option<&str>),
     scope: &Scope,
+    so_far: &dyn Fn(&str),
 ) -> Result<(String, Vec<PathBuf>), String> {
     let says = |trouble: Trouble| trouble.says(ai);
     let today = day::today().map(|today| format!(" Today is {today}.")).unwrap_or_default();
@@ -357,9 +373,20 @@ fn ask_with(
                 settings: settings::path().ok_or("Loudpaper has no folder on this Mac.")?,
                 tools: if matches!(scope, Scope::All(_)) { &READS } else { &READS_IN_FOLDER },
             };
+            // found here already: each thing it looks up itself takes a couple of seconds
+            let scoped = matches!(scope, Scope::Folder(_));
+            let found = day::today().map(|today| gather(root, scoped, sought, last, today));
+            let found = match found {
+                Some(Ok(found)) => found,
+                Some(Err(error)) => return Err(format!("Couldn’t read the meetings: {error}")),
+                None => String::new(),
+            };
             (
                 format!(
-                    "Answer from the person’s meetings, which you read with the Loudpaper tools.{today} {RULES} End with \
+                    "What Loudpaper found in the person’s meetings for the question. Each starts with the meeting’s id. In \
+                     what was said, “You” is the person asking, “Them” the other side.\n<found>\n{found}</found>\n\n\
+                     Answer from that, at once if it’s enough: looking anything up makes the person wait, and a meeting with “All that was said” has nothing more. Only if it’s \
+                     not, use the Loudpaper tools, everything you need in one go.{today} {RULES} End with \
                      one more line, “{FROM} ” and the ids of the meetings the answer is from, separated by “ | ”.\n\n\
                      Question: {question}"
                 ),
@@ -368,11 +395,19 @@ fn ask_with(
         }
     };
     let asked = match ai {
-        OwnAi::Claude => Asked::claude(server.as_ref()),
+        OwnAi::Claude => Asked::claude(server.as_ref()).telling(),
         OwnAi::Codex => Asked::codex(server.as_ref()),
     }
     .with(model(ai).as_deref());
-    let answer = run::run(program, &asked, &prompt).map_err(says)?.text;
+    let since = Instant::now();
+    let said = run::run_telling(program, &asked, &prompt, &|text| so_far(without_from(text))).map_err(says)?;
+    eprintln!(
+        "own ai: {} answered in {:.1} s, after looking up {} things",
+        name(ai),
+        since.elapsed().as_secs_f32(),
+        said.called.len()
+    );
+    let answer = said.text;
     Ok(match scope {
         Scope::Meeting(path) => (answer, vec![path.clone()]),
         Scope::Folder(root) | Scope::All(root) => with_sources(&answer, root),
@@ -385,6 +420,14 @@ const RULES: &str = "Use only what the meetings say, and say so plainly when the
     each on its own line as “- [ ] what to do”, short, those of the person asking under “**For you**” and each other \
     person’s under “**For [name]**”, with the name they have in the meeting in place of [name]. Loudpaper shows a button under them to add the ones they \
     tick, so don’t say you can’t add them, and don’t say you have.";
+
+/// What's written so far, without a last line that names the meetings, or that's on its way to.
+fn without_from(text: &str) -> &str {
+    let at = text.trim_end().rfind('\n').map_or(0, |at| at + 1);
+    let last = text[at..].trim().trim_start_matches(['*', '_', '`']);
+    let is_from = !last.is_empty() && (FROM.starts_with(last) || last.starts_with(FROM));
+    if is_from { text[..at].trim_end() } else { text }
+}
 
 /// The answer without its last line, and the meetings that line names, those that are there.
 fn with_sources(answer: &str, root: &Path) -> (String, Vec<PathBuf>) {

@@ -4,8 +4,9 @@
 //! How the Settings pages are drawn.
 
 use super::{
-    Choosing, Page, Preferences, Went,
+    Choosing, LIT_FOR, Page, Preferences, SETTINGS, Went, find,
     licences::{Licence, Piece},
+    matching,
 };
 use crate::scroll_bar::scroll_bar;
 use crate::{
@@ -17,12 +18,14 @@ use crate::{
     login_item::State,
     look::{
         CARD, CHOSEN, CLAY, HAIRLINE, INK, INK_BODY, INK_QUIET, Icon, LINE, Logo, PAGE, Press, RED, SIDE, SOFT, SOFTER,
-        TYPING, app_icon, button, icon, key, logo, rgb, rgba, switch,
+        TYPING, YOURS, app_icon, button, icon, key, logo, rgb, rgba, switch,
     },
     meetings_window::parts::{SIDE_WIDTH, backdrop, focus_on, handle, icon_button, over, quiet, raised, title},
     meetings_window::{app_sign, field::TextField},
+    mic::Kind,
     onboarding::{KEYBOARD_SETTINGS, language_name as name, open_settings},
     own_ai::{self, Trying},
+    quieter::{self, Out},
     quitting, settings,
     shortcut::recording::Asking,
     store,
@@ -30,17 +33,21 @@ use crate::{
     word_list,
 };
 use gpui::{
-    Anchor, AnyElement, App, Context, Div, ElementId, Entity, Focusable, FontWeight, MouseButton, Pixels, SharedString,
-    Stateful, Window, anchored, div, list, prelude::*, px,
+    Anchor, Animation, AnimationExt, AnyElement, App, Context, Div, ElementId, Entity, Focusable, FontWeight,
+    MouseButton, Pixels, SharedString, Stateful, Window, anchored, canvas, div, list, prelude::*, px,
 };
 use voice_core::{
     Language,
     hold::TalkKey,
     onboarding::Permission,
     output::Format,
-    settings::{AUDIO_DAYS, English, Look, OwnAi, REMIND_MINUTES, Tidy},
+    settings::{AUDIO_DAYS, English, Look, OtherSound, OwnAi, QUIET_TO, REMIND_MINUTES, Tidy},
 };
 
+/// This computer, as one that tidies.
+const THIS_ONE: &str = if cfg!(windows) { "This PC" } else { "This Mac" };
+/// Whose microphone is used where none is chosen.
+const OWN_CHOICE: &str = if cfg!(windows) { "Windows’ own choice" } else { "the Mac’s own choice" };
 const LOGIN_SETTINGS: &str = "x-apple.systempreferences:com.apple.LoginItems-Settings.extension";
 /// Opened in the browser when its button is clicked.
 pub const REPORT: &str = concat!(
@@ -61,6 +68,7 @@ impl Render for Preferences {
         let mut body = match self.page {
             Page::General => self.general(cx),
             Page::Dictation => self.dictation(window, cx),
+            Page::Sound => self.sound(cx),
             Page::Meetings => self.meetings(cx),
             Page::Words => self.words_page(window, cx),
             Page::Apps => self.apps(cx),
@@ -147,15 +155,42 @@ fn group(about: &'static str, rows: Vec<Div>) -> AnyElement {
 fn row(what: impl Into<SharedString>, note: impl Into<SharedString>, with: impl IntoElement) -> Div {
     let note = note.into();
     let note = (!note.is_empty()).then(|| quiet(note).text_size(px(13.)).line_height(px(18.)));
+    let what = what.into();
+    let lit = find::is_lit(&what).then(lit);
     div()
+        .relative()
+        .children(lit)
         .flex()
         .items_center()
         .gap(px(12.))
         .min_h(px(56.))
         .px(px(16.))
         .py(px(8.))
-        .child(div().flex_1().min_w_0().flex().flex_col().gap(px(1.)).child(what.into()).children(note))
+        .child(div().flex_1().min_w_0().flex().flex_col().gap(px(1.)).child(what).children(note))
         .child(with)
+}
+
+/// Behind the row of a setting that was looked for, going out by itself. It has the page scroll to it.
+fn lit() -> AnyElement {
+    let place = canvas(
+        |bounds, window, _| {
+            if find::is_at(bounds.top()) {
+                window.refresh();
+            }
+        },
+        |_, _, _, _| {},
+    );
+    div()
+        .absolute()
+        .inset_0()
+        .rounded(px(13.))
+        .bg(rgba(YOURS))
+        .child(place.size_full())
+        .with_animation("lit", Animation::new(LIT_FOR), |lit, part| {
+            // stays, then goes
+            lit.opacity(((1. - part) * 2.5).min(1.))
+        })
+        .into_any_element()
 }
 
 /// The line round a field: in colour while it's typed in.
@@ -200,7 +235,10 @@ fn option(
 fn english_name(model: English) -> (&'static str, &'static str) {
     match model {
         English::Cohere => ("Cohere Nano", "Quicker, less memory, better in noise"),
-        English::Parakeet => ("Parakeet v2", "The one before"),
+        English::Parakeet => (
+            "Parakeet v2",
+            if fetch::here(Pack::Parakeet) { "The one before" } else { "The one before, a 662 MB download" },
+        ),
     }
 }
 
@@ -257,17 +295,18 @@ impl Preferences {
                 .child(icon(shape, 16., if on { CLAY } else { INK_QUIET }))
                 .child(label)
         };
-        let page = |id: &'static str, shape: Icon, label: &'static str, to: Page, cx: &mut Cx| {
+        let page = |id: &'static str, to: Page, cx: &mut Cx| {
             let on = match self.page {
                 Page::Apps => to == Page::Dictation,
                 Page::Licences | Page::Licence(_) => to == Page::General,
                 page => page == to,
             };
-            line(id, shape, label, on && !ai).on_click(cx.listener(move |this, _, window, cx| {
+            line(id, to.icon(), to.name(), on && !ai).on_click(cx.listener(move |this, _, window, cx| {
                 cx.emit(Went::Here);
                 this.go(to, window, cx);
             }))
         };
+        let typed = !self.search.read(cx).text().trim().is_empty();
         let back = div()
             .id("settings-back")
             .flex()
@@ -314,28 +353,88 @@ impl Preferences {
             .border_color(rgba(HAIRLINE))
             .child(handle(div()))
             .child(back)
-            .child(
-                quiet("Settings").px(px(18.)).pt(px(14.)).pb(px(6.)).text_size(px(12.)).font_weight(FontWeight::MEDIUM),
-            )
-            .child(
+            .child(self.search_field(cx))
+            .child(if typed {
+                self.results(cx)
+            } else {
+                let pages = [Page::General, Page::Dictation, Page::Sound, Page::Words, Page::Meetings];
+                let ids =
+                    ["settings-general", "settings-dictation", "settings-sound", "settings-words", "settings-meetings"];
+                let pages = pages.into_iter().zip(ids).filter(|(to, _)| crate::MEETINGS || *to != Page::Meetings);
+                let pages = pages.map(|(to, id)| page(id, to, cx)).collect::<Vec<_>>();
+                let apps = line("settings-ai", Icon::Sparkles, "AI", ai)
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(Went::ToAiApps)));
                 div()
                     .flex()
                     .flex_col()
                     .gap(px(1.))
                     .px(px(10.))
-                    .child(page("settings-general", Icon::Gear, "General", Page::General, cx))
-                    .child(page("settings-dictation", Icon::Mic, "Dictation", Page::Dictation, cx))
-                    .when(crate::MEETINGS, |d| {
-                        d.child(page("settings-meetings", Icon::People, "Meetings", Page::Meetings, cx))
-                    })
-                    .child(page("settings-words", Icon::Book, "Words", Page::Words, cx))
-                    .when(crate::MEETINGS, |d| {
-                        d.child(
-                            line("settings-ai", Icon::Plug, "AI apps", ai)
-                                .on_click(cx.listener(|_, _, _, cx| cx.emit(Went::ToAiApps))),
-                        )
-                    }),
-            )
+                    .children(pages)
+                    .children(crate::MEETINGS.then_some(apps))
+                    .into_any_element()
+            })
+    }
+
+    /// The box to look for a setting in.
+    fn search_field(&self, cx: &mut Cx) -> Div {
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(8.))
+            .h(px(32.))
+            .mx(px(10.))
+            .mt(px(12.))
+            .mb(px(10.))
+            .px(px(9.))
+            .rounded(px(9.))
+            .bg(rgba(SOFTER))
+            .text_size(px(14.))
+            .cursor_text()
+            .on_mouse_down(MouseButton::Left, focus_on(&self.search, cx))
+            .on_key_down(cx.listener(Self::search_key))
+            .child(icon(Icon::Search, 14., INK_QUIET))
+            .child(div().flex_1().min_w_0().child(self.search.clone()))
+    }
+
+    /// The settings that have what's typed, in place of the pages.
+    fn results(&self, cx: &mut Cx) -> AnyElement {
+        let found = matching(self.search.read(cx).text());
+        if found.is_empty() {
+            return quiet("No setting has that").px(px(18.)).py(px(6.)).text_size(px(13.)).into_any_element();
+        }
+        let lines = found.into_iter().enumerate().map(|(at, n)| {
+            let setting = &SETTINGS[n];
+            let on = at == self.chosen;
+            let page = quiet(setting.page.map_or("AI", Page::name)).text_size(px(12.)).line_height(px(16.));
+            div()
+                .id(("setting", n))
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(8.))
+                .px(px(8.))
+                .py(px(5.))
+                .rounded(px(8.))
+                .press()
+                .when(on, |d| d.bg(rgba(CHOSEN)))
+                .when(!on, |d| d.hover(|style| style.bg(rgba(SOFTER))))
+                .child(icon(setting.icon(), 16., if on { CLAY } else { INK_QUIET }))
+                .child(div().flex_1().min_w_0().child(div().truncate().child(setting.title)).child(page))
+                .on_click(cx.listener(move |this, _, window, cx| this.show(n, window, cx)))
+        });
+        div()
+            .id("settings-found")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap(px(1.))
+            .px(px(10.))
+            .pb(px(10.))
+            .children(lines)
+            .into_any_element()
     }
 
     /// A button that says what's chosen, and the list it opens.
@@ -423,11 +522,6 @@ impl Preferences {
             let note = "";
             row(what, note, switch("at-login", on).on_click(change))
         }));
-        let sounds = switch("sounds", self.saved.sounds)
-            .on_click(cx.listener(|this, _, _, cx| this.change(cx, |s| s.sounds = !s.sounds)));
-        let note = if crate::MEETINGS { "Off during meetings" } else { "" };
-        first.push(row("Sounds", note, sounds));
-
         let microphone = match self.checks.microphone {
             Permission::Allowed => allowed("Allowed"),
             Permission::NotAsked => button("allow-microphone", "Allow", false)
@@ -443,6 +537,10 @@ impl Preferences {
             button("allow-pasting", "Turn on", false)
                 .on_click(cx.listener(|this, _, _, _| this.allow_pasting()))
                 .into_any_element()
+        };
+        let lands = match crate::onboarding::is_added_to_a_list() {
+            true => "So your words land where the cursor is. macOS calls it System & App Protection Override",
+            false => "So your words land where the cursor is",
         };
         let other_side = match self.other_side {
             0 => allowed("Allowed"),
@@ -498,24 +596,27 @@ impl Preferences {
             ),
         ];
         // the Store brings its own
-        if !store::is_from_store() {
-            about.extend([
-                row("New versions", versions, newer),
-                row(
-                    "Look for new versions",
-                    "Once a day, on GitHub, which counts it. Nothing about you is sent",
-                    tells,
-                ),
-                row(
-                    "Update by itself",
-                    "Downloads a new version, and puts it in place the next time Loudpaper restarts",
-                    itself,
-                ),
-            ]);
-        }
+        let updates = (!store::is_from_store()).then(|| {
+            group(
+                "Updates",
+                vec![
+                    row("New versions", versions, newer),
+                    row(
+                        "Look for new versions",
+                        "Once a day, on GitHub, which counts it. Nothing about you is sent",
+                        tells,
+                    ),
+                    row(
+                        "Update by itself",
+                        "Downloads a new version, and puts it in place the next time Loudpaper restarts",
+                        itself,
+                    ),
+                ],
+            )
+        });
         about.push(row(
-            concat!("Loudpaper ", env!("CARGO_PKG_VERSION")),
-            "© 2026 Shihab Shaharia. Free software, under the GNU AGPL v3. English speech model: Parakeet TDT 0.6B v2 by NVIDIA, CC BY 4.0",
+            find::ABOUT,
+            "© 2026 Shihab Shaharia. Free software, under the GNU AGPL v3. English speech models: Cohere Transcribe 2.0 Nano, Apache 2.0, and Parakeet TDT 0.6B v2 by NVIDIA, CC BY 4.0",
             div()
                 .flex()
                 .gap(px(8.))
@@ -535,13 +636,16 @@ impl Preferences {
                     true => vec![row("Microphone", "So Loudpaper can hear you", microphone)],
                     false => vec![
                         row("Microphone", "So Loudpaper can hear you", microphone),
-                        row("Accessibility", "So your words land where the cursor is", pasting),
+                        row("Accessibility", lands, pasting),
                         row("System audio", "So meeting notes include the other side", other_side),
                     ],
                 },
             ),
-            group("About", about),
         ]
+        .into_iter()
+        .chain(updates)
+        .chain([group("About", about)])
+        .collect()
     }
 
     fn licences(&self, cx: &mut Cx) -> Vec<AnyElement> {
@@ -661,10 +765,24 @@ impl Preferences {
                 "Start talking",
                 vec![hold, row("Hands-free", again, keys(talk.hands_free())), row("Wake word", wake_note, wake)],
             ),
-            group("Microphone", vec![self.microphone_row(cx)]),
-            group("Before it types", vec![self.tidy_row(cx)]),
             group("Languages", self.language_rows(cx)),
+            group("Before it types", vec![self.tidy_row(cx)]),
         ]
+    }
+
+    fn sound(&self, cx: &mut Cx) -> Vec<AnyElement> {
+        let sounds = switch("sounds", self.saved.sounds)
+            .on_click(cx.listener(|this, _, _, cx| this.change(cx, |s| s.sounds = !s.sounds)));
+        let note = match crate::MEETINGS {
+            true => "When you start, stop and tick off. Off during meetings",
+            false => "When you start and stop",
+        };
+        vec![head("Sound"), group("What it hears", vec![self.microphone_row(cx)])]
+            .into_iter()
+            // TODO(windows): see quieter.rs
+            .chain((!cfg!(windows)).then(|| group("While you dictate", self.other_sound_rows(cx))))
+            .chain([group("Loudpaper’s own", vec![row("Sounds", note, sounds)])])
+            .collect()
     }
 
     /// Who tidies what's dictated. Gemini is chosen here by itself: a key given for meetings doesn't turn it on.
@@ -679,6 +797,11 @@ impl Preferences {
                              free key, Google may use it. If it’s slow or you’re offline, your words are typed as said"
                     .into()
             }
+            Tidy::Claude => {
+                "English only. What you dictate goes to Anthropic as text, except into password fields, and counts \
+                 towards your Claude plan’s limits. If it’s slow or you’re offline, your words are typed as said"
+                    .into()
+            }
             Tidy::Mac if here => {
                 "English only. Takes a second or two more, and 3.3 GB of memory while you dictate".into()
             }
@@ -690,7 +813,8 @@ impl Preferences {
         let says = match now {
             Tidy::Off => "Off",
             Tidy::Gemini => "Gemini",
-            Tidy::Mac => "This Mac",
+            Tidy::Claude => "Claude",
+            Tidy::Mac => THIS_ONE,
         };
         let options = move |cx: &mut Cx| {
             let gemini = match gemini::key() {
@@ -698,7 +822,17 @@ impl Preferences {
                 None => "Add your own key first",
             };
             let mac = if here { "Nothing leaves it" } else { "Nothing leaves it. A 3.3 GB download" };
-            let all = [(Tidy::Off, "Off", ""), (Tidy::Gemini, "Gemini", gemini), (Tidy::Mac, "This Mac", mac)];
+            let claude = match own_ai::program(OwnAi::Claude) {
+                Some(_) => "On your plan. Words go to Anthropic",
+                None if cfg!(windows) => "Needs Claude Code on this PC. Click to get it",
+                None => "Needs Claude Code on this Mac. Click to get it",
+            };
+            let all = [
+                (Tidy::Off, "Off", ""),
+                (Tidy::Claude, "Claude", claude),
+                (Tidy::Gemini, "Gemini", gemini),
+                (Tidy::Mac, THIS_ONE, mac),
+            ];
             all.into_iter()
                 .enumerate()
                 .map(|(n, (by, name, note))| {
@@ -712,6 +846,10 @@ impl Preferences {
 
     fn tidy_with(&mut self, by: Tidy, window: &mut Window, cx: &mut Cx) {
         self.choosing = None;
+        if by == Tidy::Claude && own_ai::program(OwnAi::Claude).is_none() {
+            open_settings(own_ai::get(OwnAi::Claude));
+            return cx.notify();
+        }
         if by == Tidy::Gemini && gemini::key().is_none() {
             // that's where a key is added
             self.go(Page::Meetings, window, cx);
@@ -723,21 +861,13 @@ impl Preferences {
     fn microphone_row(&self, cx: &mut Cx) -> Div {
         let chosen = self.saved.microphone.as_ref();
         let plugged_in = chosen.and_then(|name| self.microphones.iter().find(|m| m.name == *name));
-        let (what, note) = match (chosen, plugged_in) {
-            (Some(_), Some(used)) => (used.label().to_string(), used.note().unwrap_or_default().to_string()),
-            (Some(name), None) => (
-                name.clone(),
-                if cfg!(windows) {
-                    "Not plugged in, so Windows’ own choice is used"
-                } else {
-                    "Not plugged in, so the Mac’s own choice is used"
-                }
-                .into(),
-            ),
-            (None, _) => (
-                self.default_microphone.as_ref().map_or("No microphone", |m| m.label()).to_string(),
-                if cfg!(windows) { "Windows’ own choice" } else { "The Mac’s own choice" }.into(),
-            ),
+        let note = match (chosen, plugged_in) {
+            (Some(_), Some(used)) => used.note().unwrap_or_default().to_string(),
+            (Some(_), None) => format!("Not plugged in, so {OWN_CHOICE} is used"),
+            (None, _) => match &self.default_microphone {
+                Some(used) => format!("{}, {OWN_CHOICE}", used.label()),
+                None => "There’s none".into(),
+            },
         };
         let says = chosen.map_or("Auto".to_string(), |name| plugged_in.map_or(name.clone(), |m| m.label().to_string()));
         let options = |cx: &mut Cx| {
@@ -755,7 +885,72 @@ impl Preferences {
             });
             [auto].into_iter().chain(each).collect()
         };
-        row(what, note, self.select("microphone", says, Choosing::Microphone, options, cx))
+        row("Microphone", note, self.select("microphone", says, Choosing::Microphone, options, cx))
+    }
+
+    /// Turning music, videos and calls down during a dictation. How, and a try of it, only once it's wanted.
+    fn other_sound_rows(&self, cx: &mut Cx) -> Vec<Div> {
+        let now = self.saved.other_sound;
+        let what_name = |does| match does {
+            OtherSound::Leave => "Leave it alone",
+            OtherSound::Quieter => "Make it quieter",
+            OtherSound::Silent => "Silence it",
+        };
+        let choices = |cx: &mut Cx| {
+            let each = OtherSound::ALL.into_iter().enumerate();
+            each.map(|(n, does)| {
+                option(("other-sound", n), what_name(does), "", does == now).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.choosing = None;
+                        this.change(cx, |s| s.other_sound = does);
+                    },
+                ))
+            })
+            .collect()
+        };
+        let chosen = self.saved.microphone.as_ref();
+        let used = chosen.and_then(|name| self.microphones.iter().find(|m| m.name == *name));
+        let bluetooth = used.or(self.default_microphone.as_ref()).is_some_and(|m| m.kind == Kind::Bluetooth);
+        let note = match &self.speaker {
+            _ if now == OtherSound::Leave => "Music, videos and calls can go quiet while you talk".to_string(),
+            Out::Fixed(name) => format!("{name} has a volume only its own buttons change, so it stays as it is"),
+            _ if bluetooth => {
+                "Not in the headphones whose microphone you’re using: they change their volume then".into()
+            }
+            _ => "Music, videos and calls. It comes back when you stop".into(),
+        };
+        let mut rows = vec![row(
+            "Other sound",
+            note,
+            self.select("other-sound", what_name(now), Choosing::OtherSound, choices, cx),
+        )];
+        if now == OtherSound::Leave {
+            return rows;
+        }
+        if now == OtherSound::Quieter {
+            let to = self.saved.quiet_to;
+            let amounts = |cx: &mut Cx| {
+                QUIET_TO
+                    .into_iter()
+                    .map(|share| {
+                        option(("quiet-to", share as usize), format!("{share}%"), "", share == to).on_click(
+                            cx.listener(move |this, _, _, cx| {
+                                this.choosing = None;
+                                this.change(cx, |s| s.quiet_to = share);
+                            }),
+                        )
+                    })
+                    .collect()
+            };
+            let select = self.select("quiet-to", format!("{to}%"), Choosing::QuietTo, amounts, cx);
+            rows.push(row("How quiet", "Of the volume you had", select));
+        }
+        let headphones = switch("not-in-headphones", self.saved.not_in_headphones)
+            .on_click(cx.listener(|this, _, _, cx| this.change(cx, |s| s.not_in_headphones = !s.not_in_headphones)));
+        rows.push(row("Leave it alone in headphones", "The microphone doesn’t hear those", headphones));
+        let hear = button("try-quieter", "Try it", false).on_click(|_, _, _| quieter::try_it());
+        rows.push(row("Hear what it does", "Play something first. It goes down for two seconds, then back", hear));
+        rows
     }
 
     fn language_rows(&self, cx: &mut Cx) -> Vec<Div> {
@@ -766,9 +961,6 @@ impl Preferences {
         let note = match chosen.as_slice() {
             _ if !fetching.is_empty() => fetching.as_str(),
             [_, _, ..] => "Each extra one uses more memory",
-            [Language::Bangla] => "No punctuation yet, and English words come out in Bangla letters",
-            [Language::Hindi] if output.hindi == Format::Roman => "No punctuation yet",
-            [Language::Hindi] => "No punctuation yet, and English words come out in Hindi letters",
             _ => "",
         };
         let options = |cx: &mut Cx| {
@@ -780,8 +972,7 @@ impl Preferences {
             .collect()
         };
         let mut rows = vec![row("You speak", note, self.select("languages", names, Choosing::Languages, options, cx))];
-        // only where there's one to choose: Cohere's isn't downloaded by the app yet
-        if chosen.contains(&Language::English) && crate::models().has_cohere() {
+        if chosen.contains(&Language::English) {
             let now = self.saved.english;
             let options = |cx: &mut Cx| {
                 let each = English::ALL.into_iter().enumerate();
@@ -1288,7 +1479,10 @@ fn our_menu() -> &'static str {
 /// How the models for these languages are coming, if any aren't in yet: "Downloading Bangla, 30% of 250 MB".
 fn fetch_note(languages: &[Language]) -> String {
     let status = fetch::fetcher().map(fetch::Fetcher::status).unwrap_or_default();
-    let packs = Pack::for_languages(languages);
+    let mut packs = Pack::for_languages(languages);
+    if settings::load().english == English::Parakeet {
+        packs.push(Pack::Parakeet);
+    }
     if let Some((pack, why)) = status.failures.iter().find(|(pack, _)| packs.contains(pack)) {
         return format!("{} couldn’t be downloaded: {why}. Choose Set up… {} to try again", pack.name(), our_menu());
     }

@@ -386,7 +386,7 @@ fn in_stretches(text: &str) -> String {
         .into_iter()
         .map(|(latin, words)| {
             let stretch = words.join(" ");
-            if latin { clean_spoken(&stretch, Language::English) } else { clean_spoken(&stretch, Language::Bangla) }
+            clean_stretch(&stretch, if latin { Language::English } else { Language::Bangla })
         })
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
@@ -450,6 +450,12 @@ pub fn clean_spoken(text: &str, language: Language) -> String {
     if (has_bangla(text) || has_devanagari(text)) && text.chars().any(|c| c.is_ascii_alphabetic()) {
         return in_stretches(text);
     }
+    clean_stretch(text, language)
+}
+
+/// The same for what isn't divided further. A word can have letters of both, like "app-টা": it's as Bangla or Hindi here,
+/// as dividing it again would never end.
+fn clean_stretch(text: &str, language: Language) -> String {
     // amounts in digits once the endings are on their words: "পাঁচ টা" is "পাঁচটা", and stays said
     if has_bangla(text) {
         return in_digits(&tidy_bangla(&repair_indic(text)));
@@ -483,6 +489,26 @@ pub fn looks_english(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_word_in_two_alphabets_is_cleaned_and_ends() {
+        let both = "Send it to the app-টা today";
+        assert_eq!(clean_spoken(both, Language::English), both);
+        assert_eq!(clean_spoken("app-টা", Language::Bangla), "app-টা");
+        assert_eq!(clean_spoken("app-को खोलो", Language::Hindi), "app-को खोलो");
+        // whatever stands beside whatever: that each comes back at all is the test
+        let parts =
+            ["app-টা", "appকে", "को-app", "Zoomে", "টা", "ঠিক", "ठीक", "okay", "um", "2027", "২০", "é", "—", "।", "a।"];
+        for a in parts {
+            for b in parts {
+                for c in parts {
+                    for language in Language::ALL {
+                        clean_spoken(&format!("{a} {b} {c}"), language);
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_dictation_is_spaced_from_the_words_on_both_sides_of_the_cursor() {
